@@ -33,4 +33,13 @@ echo "== doctor"
 if [ -z "$EXTERNAL_IP" ]; then
   EXTERNAL_IP=$(ssh "$HOST" "hostname -I | cut -d' ' -f1")
 fi
-ssh "$HOST" "cd $DEPLOY_DIR && docker compose exec -T aicc aicc doctor --host-addrs $EXTERNAL_IP,127.0.0.1 --wait 60s"
+# This deployment advertises FS_EXTERNAL_IP (the public NAT address) for
+# media, and doctor checks it against --host-addrs. The address is not on the
+# host's interfaces, so pass it explicitly beside the host's own address;
+# without it every deploy reports EXTERNAL_IP_NOT_ON_HOST.
+PUBLIC_IP=$(ssh "$HOST" "cd $DEPLOY_DIR && grep '^FS_EXTERNAL_IP=' .env | head -1 | cut -d= -f2-")
+HOST_ADDRS="$EXTERNAL_IP,127.0.0.1"
+if [ -n "$PUBLIC_IP" ] && [ "$PUBLIC_IP" != "$EXTERNAL_IP" ]; then
+  HOST_ADDRS="$HOST_ADDRS,$PUBLIC_IP"
+fi
+ssh "$HOST" "cd $DEPLOY_DIR && docker compose exec -T aicc aicc doctor --host-addrs $HOST_ADDRS --wait 60s"
