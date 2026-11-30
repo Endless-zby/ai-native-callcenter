@@ -276,7 +276,21 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 	transferDescription := "Hand the caller to a human agent. Call this as soon as it is " +
 		"needed, without announcing it first; say the transfer line afterwards, when the " +
 		"result tells you to."
-	messageDescription := "Take a message for a callback, for when no agent can take the call."
+	messageDescription := "Record a guest request made during the call that the AI cannot " +
+		"complete online and that needs hotel staff or an on-site action. Use it for " +
+		"deliveries (drinking water, slippers, toothbrushes, towels, bedding, children's " +
+		"items), repairs (air conditioning, TV, network, plumbing, electricity, door lock), " +
+		"invoice requests, luggage storage or porter service, extra bed or bedding, room " +
+		"cleaning, wake-up calls, restaurant or mahjong-room bookings, and anything else " +
+		"that needs front desk, housekeeping or engineering follow-up. In message, always " +
+		"include the room number, the exact request, and the quantity or time needed; " +
+		"confirm the room number first when it is not known. If the guest asks for several " +
+		"things, call once per item or list every item in message. Tell the guest it is " +
+		"recorded or arranged only after the tool returns successfully; never promise " +
+		"before. For emergencies (fire, flooding, injury, theft, power outage, door-lock " +
+		"failure), complaints, billing disputes, checkout or extension, or ID verification, " +
+		"call transfer_to_agent; do not only take a message. Fill callbackNumber only when " +
+		"the guest gives a different number to call back on; otherwise leave it empty."
 	// When, not how fast (#484): "as soon as the caller wants to finish" had a
 	// model answer the caller's first question and end the call in the same
 	// reply. The guards in the runtime and the orchestrator back this text; the
@@ -313,7 +327,15 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 			"不要告诉客户你在记录。"
 		transferDescription = "转接人工坐席。需要转人工时立即调用，不要先播报；" +
 			"工具返回后再按提示播报转接话术。"
-		messageDescription = "记录留言与回电号码，用于无人接听或非营业时间。"
+		messageDescription = "记录住客在通话中提出的、AI 无法在线完成、需要酒店人员或现场处理的需求。" +
+			"适用于送物（饮用水、拖鞋、牙具、毛巾、床品、儿童用品等）、维修报修（空调、电视、网络、" +
+			"水电、门锁等）、开发票、行李寄存或搬运、加床/加被子、打扫房间、叫醒服务、预订餐厅或棋牌室，" +
+			"以及其他需要前台、客房部、工程部跟进的事项。调用时 message 必须写清房号、具体需求和数量/时间等" +
+			"必要信息；房号未确认时先确认房号。同一通电话有多个需求时，逐个调用或在 message 中逐条写清，" +
+			"不要遗漏。工具成功返回后才能告诉住客已记录/已安排，返回前不要承诺。紧急情况（火警、漏水、" +
+			"受伤、失窃、停电、门锁故障）以及投诉、账务争议、退房/续住、核验证件等需要立即人工处理的，" +
+			"调用 transfer_to_agent，不要只用 take_message；当前环节的规则要求转人工时，以环节规则为准。" +
+			"callbackNumber 仅在住客提供另一个回拨号码时填写，否则留空。"
 		hangupDescription = "结束通话。只在以下情况调用：来电者已经道别；来电者要求结束通话；" +
 			"你问过还有没有其他需要，来电者说没有了；或者当前环节的指令要求你结束通话。" +
 			"来电者说这通电话打错了（拨错号码、不小心打来，或者要找的是别人），就是要求结束通话：" +
@@ -336,8 +358,8 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 			Parameters: json.RawMessage(`{
 				"type": "object",
 				"properties": {
-					"message": {"type": "string", "description": "What the caller wants passed on"},
-					"callbackNumber": {"type": "string", "description": "Only when the caller gives another number to be called back on: its digits, nothing else (for example 13800138000). Leave it empty when they want to be called back on the number they are calling from; never write words that describe a number."}
+					"message": {"type": "string", "description": "Room number + the exact request + quantity or time needed (for example: 1208, two bottles of water, before 8pm). List every item when the guest asks for several. 房号+具体需求+数量/时间；多个需求逐条写清。"},
+					"callbackNumber": {"type": "string", "description": "Only when the guest gives a different number to call back on: its digits, nothing else (for example 13800138000). Leave it empty when they want to be called back on the number they are calling from; never write words that describe a number. 仅在住客提供另一个回拨号码时填写。"}
 				},
 				"required": ["message"]
 			}`),
