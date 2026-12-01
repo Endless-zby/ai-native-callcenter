@@ -91,6 +91,11 @@ docker compose exec -T aicc aicc doctor --host-addrs <host-ip>,127.0.0.1 --wait 
 容器，不强制重建会出现“部署成功但还在跑旧镜像”。脚本只重建 `aicc`，PostgreSQL
 和 FreeSWITCH 保持运行。
 
+For a host-local upgrade after signing in as `home` and running `sudo -i`, use
+[`scripts/upgrade-prod.sh`](scripts/upgrade-prod.sh). The copy/run instructions,
+maintenance-window requirement and failure behavior are in
+[the host-local upgrade guide](docs/production-upgrade.md).
+
 ### 2.3 手工等价命令（脚本不可用时）
 
 ```sh
