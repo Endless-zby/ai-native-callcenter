@@ -486,6 +486,14 @@ func TestTheModelIsOfferedOnlyTheQueuesThatExist(t *testing.T) {
 	if len(got) != 2 || got[0] != "support-en" || got[1] != "support-zh" {
 		t.Errorf("queue enum = %v, want exactly the deployment's queues", got)
 	}
+	// The model may transfer knowing only that the caller needs a person: the
+	// platform routes to the number's own queue when no argument says
+	// otherwise, so requiring one would make it refuse a transfer it can make.
+	if required, ok := parameters["required"]; ok {
+		if list, _ := required.([]any); len(list) > 0 {
+			t.Errorf("transfer_to_agent parameters are required: %v; want none", list)
+		}
+	}
 }
 
 // A deployment with no queues configured still gets a callable tool: an enum
