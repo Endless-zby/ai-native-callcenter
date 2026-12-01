@@ -45,12 +45,12 @@ SELECT * FROM queues ORDER BY name;
 
 -- name: UpdateQueue :one
 UPDATE queues
-SET display_name = $2, strategy = $3, moh_sound = $4,
-    max_wait_sec = $5, max_wait_no_agent_sec = $6,
-    announce_sound = $7, announce_frequency_sec = $8, tier_rules = $9,
-    discard_abandoned_after_sec = $10, is_abandoned_resume_allowed = $11,
-    sla_threshold_sec = $12, is_recording_enabled = $13,
-    hours = $14, overflow = $15, is_enabled = $16, updated_at = now()
+SET ext_number = $2, display_name = $3, strategy = $4,
+    moh_sound = $5, max_wait_sec = $6, max_wait_no_agent_sec = $7,
+    announce_sound = $8, announce_frequency_sec = $9, tier_rules = $10,
+    discard_abandoned_after_sec = $11, is_abandoned_resume_allowed = $12,
+    sla_threshold_sec = $13, is_recording_enabled = $14,
+    hours = $15, overflow = $16, is_enabled = $17, updated_at = now()
 WHERE id = $1
 RETURNING *;
 

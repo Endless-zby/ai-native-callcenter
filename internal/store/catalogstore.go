@@ -295,6 +295,7 @@ func (c *CatalogStore) UpdateQueue(ctx context.Context, q catalog.Queue) (catalo
 	}
 	row, err := c.q.UpdateQueue(ctx, queries.UpdateQueueParams{
 		ID:                       q.ID,
+		ExtNumber:                q.ExtNumber,
 		DisplayName:              q.DisplayName,
 		Strategy:                 string(q.Strategy),
 		MohSound:                 q.MohSound,
