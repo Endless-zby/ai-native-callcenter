@@ -17,6 +17,18 @@ DEPLOY_DIR=/opt/aicc/deploy
 # rather than written down here.
 EXTERNAL_IP="${AICC_PROD_IP:-}"
 
+echo "== $HOST: check the build checkout is clean"
+# The production checkout is a build source, never an edit target. Refuse to
+# reset over somebody's local change: it would be destroyed silently, and the
+# image would look deployable while the code it was built from was never in
+# the repository. Untracked deployment artifacts (.env, flows/, backups) are
+# not reported by --untracked-files=no and do not block.
+if ! ssh "$HOST" "cd /opt/aicc && test -z \"\$(git status --porcelain --untracked-files=no)\""; then
+  echo "refusing: /opt/aicc has uncommitted tracked changes; edit locally, push, then deploy" >&2
+  ssh "$HOST" "cd /opt/aicc && git status --short --untracked-files=no" >&2 || true
+  exit 1
+fi
+
 echo "== $HOST: pull $BRANCH"
 ssh "$HOST" "cd /opt/aicc && git fetch origin --prune && git checkout '$BRANCH' && git reset --hard 'origin/$BRANCH' && git log --oneline -1"
 

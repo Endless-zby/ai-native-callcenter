@@ -6,6 +6,10 @@
 >
 > **日常改动上线流程**（本地提交 → 生产机构建 → 重启验证）见
 > [`CUSTOM-WORKFLOW.md`](CUSTOM-WORKFLOW.md)；流程有变化时更新那份文档。
+>
+> **铁律：代码只在本地改、提交、推送，由生产机拉取后构建。禁止直接修改生产机
+> `/opt/aicc` 里的源码或脚本**；`scripts/deploy-prod.sh` 会拒绝带未提交改动的构建。
+> 详见 `CUSTOM-WORKFLOW.md` §0。
 
 ## 分支模型
 
