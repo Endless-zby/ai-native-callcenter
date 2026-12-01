@@ -373,9 +373,13 @@ func (o *Orchestrator) onCallEnded(dialog *voice.Dialog) {
 	// The media counters are atomics the session kept all along; teardown is
 	// where reading them costs nothing and where they are finally complete.
 	if dialog.RTP != nil {
-		sent, _, late := dialog.RTP.Health()
+		sent, idle, late := dialog.RTP.Health()
 		lost, dropped, filled := dialog.RTP.JitterStats()
 		obs.RecordRTPHealth(sent, late, lost, dropped, filled)
+		dialog.Logger().Info("ai rtp summary", "event", "AUDIO_SUMMARY",
+			"framesSent", sent, "idleFrames", idle, "lateTicks", late,
+			"framesLost", lost, "framesDroppedLate", dropped, "framesFilled", filled,
+			"framesDroppedRx", dialog.RTP.RxDropped())
 	}
 }
 
@@ -1057,6 +1061,17 @@ func (o *Orchestrator) answerToolCall(ctx context.Context, event Event, batch *t
 	node := runtime.Engine().NodeID()
 	var output, moved string
 	isGuardRefusal, isReplayOwed := false, false
+	started := time.Now()
+	log.Info("model tool requested", "event", "TOOL_CALL_REQUESTED",
+		"turn", event.Turn, "tool", event.ToolName[:min(len(event.ToolName), 128)], "toolCallId", event.ToolCallID[:min(len(event.ToolCallID), 128)],
+		"node", node)
+	defer func() {
+		log.Info("model tool handled", "event", "TOOL_CALL_HANDLED",
+			"turn", event.Turn, "tool", event.ToolName[:min(len(event.ToolName), 128)], "toolCallId", event.ToolCallID[:min(len(event.ToolCallID), 128)],
+			"node", node, "movedTo", moved, "isGuardRefusal", isGuardRefusal,
+			"isOk", flow.IsToolOutputOK(output),
+			"durationMs", time.Since(started).Milliseconds())
+	}()
 	var replay *openCut
 	switch {
 	case o.refusesHangup(event, guard, runtime, actions, log):

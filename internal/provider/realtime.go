@@ -1731,11 +1731,15 @@ func (r *Realtime) traceEvent(event *wireEvent) {
 		return
 	}
 	itemType := ""
+	responseID := event.ResponseID
+	if responseID == "" && event.Response != nil {
+		responseID = event.Response.ID
+	}
 	if event.Item != nil {
 		itemType = event.Item.Type
 	}
 	r.log.Debug("provider event", "type", event.Type, "itemId", event.ItemID,
-		"responseId", event.ResponseID, "itemType", itemType, "name", event.Name,
+		"responseId", responseID, "itemType", itemType, "name", event.Name,
 		"deltaBytes", len(event.Delta), "transcriptBytes", len(event.Transcript))
 }
 

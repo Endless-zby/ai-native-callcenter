@@ -4,6 +4,7 @@
  * re-exports them under their established names.
  */
 import type { components } from '@/generated/api'
+import { diagnostic, diagnosticRoute } from './diagnostics'
 
 /** Machine-readable error codes; the UI renders errors.<CODE>. */
 export type ErrorCode = components['schemas']['ErrorCode']
@@ -49,6 +50,8 @@ const CSRF_HEADER = 'X-AICC-Csrf'
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = init.method ?? 'GET'
+  const started = performance.now()
+  const route = diagnosticRoute(path)
   const headers = new Headers(init.headers)
   if (init.body !== undefined) headers.set('Content-Type', 'application/json')
   if (method !== 'GET' && method !== 'HEAD') headers.set(CSRF_HEADER, '1')
@@ -65,12 +68,22 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     // An abort is the caller's own doing (a cancelled query, a timeout) and
     // stays what it is; anything else means the server was not reached.
     if (error instanceof DOMException && error.name === 'AbortError') throw error
+    diagnostic('HTTP_NETWORK_ERROR', { method, route }, true)
     throw new NetworkError(error)
   }
 
+  const requestId = response.headers.get('X-Request-ID') ?? undefined
   if (response.status === 204) return undefined as T
 
-  const text = await response.text()
+  let text: string
+  try {
+    text = await response.text()
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) {
+      diagnostic('HTTP_BODY_ERROR', { method, route, requestId, status: response.status }, true)
+    }
+    throw error
+  }
   // A proxy in front of a restarting server answers 502 or 503 with an HTML
   // page. That is the server failing, not a body to parse: it becomes the same
   // ApiError any other refusal is, so callers tell "unreachable" by status.
@@ -78,10 +91,17 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   try {
     payload = text ? JSON.parse(text) : null
   } catch (error) {
-    if (response.ok) throw error
+    if (response.ok) {
+      diagnostic('HTTP_PARSE_ERROR', { method, route, requestId, status: response.status }, true)
+      throw error
+    }
   }
 
   if (!response.ok) {
+    diagnostic('HTTP_REQUEST_FAILED', {
+      method, route, requestId, status: response.status,
+      durationMs: Math.round(performance.now() - started),
+    }, true)
     const body = (payload as { error?: ApiErrorBody } | null)?.error
     throw new ApiError(
       response.status,

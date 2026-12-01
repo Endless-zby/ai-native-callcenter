@@ -1260,6 +1260,8 @@ func (c *Coordinator) Answer(ctx context.Context, callID, agentID uuid.UUID) err
 	if err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "call command requested", "event", "CALL_COMMAND_REQUESTED",
+		"callId", callID, "channelId", channelID, "operation", "ANSWER")
 	return c.adapter.Answer(channelID)
 }
 
@@ -1269,6 +1271,8 @@ func (c *Coordinator) Hold(ctx context.Context, callID, agentID uuid.UUID) error
 	if err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "call command requested", "event", "CALL_COMMAND_REQUESTED",
+		"callId", callID, "channelId", channelID, "operation", "HOLD")
 	return c.adapter.Hold(channelID)
 }
 
@@ -1277,6 +1281,8 @@ func (c *Coordinator) Retrieve(ctx context.Context, callID, agentID uuid.UUID) e
 	if err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "call command requested", "event", "CALL_COMMAND_REQUESTED",
+		"callId", callID, "channelId", channelID, "operation", "RETRIEVE")
 	return c.adapter.Retrieve(channelID)
 }
 
@@ -1446,6 +1452,8 @@ func (c *Coordinator) Hangup(ctx context.Context, callID, agentID uuid.UUID) err
 	if err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "call command requested", "event", "CALL_COMMAND_REQUESTED",
+		"callId", callID, "channelId", channelID, "operation", "HANGUP", "cause", cause)
 	return c.adapter.Hangup(channelID, cause)
 }
 

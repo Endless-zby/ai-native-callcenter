@@ -1291,16 +1291,23 @@ func (s *Session) handleModelEvent(event provider.Event) {
 			// greeting, and then the opening is owed once more.
 			s.noteUnqueuedOpeningCut(turn)
 		}
+		s.log.Info("model response interrupted", "event", "MODEL_RESPONSE_INTERRUPTED",
+			"turn", turn, "reason", event.InterruptedBy, "isCurrent", isCurrent)
 		s.emit(Event{Type: EventTypeTurnDone, Turn: turn, IsInterrupted: true, IsAside: isAside,
 			soFar: responseSoFar{text: s.turnWords()}})
 
 	case provider.EventTypeResponseStarted:
 		s.beginTurn(event.IsSpokenLine, event.IsLineAskedAgain)
+		s.log.Info("model response started", "event", "MODEL_RESPONSE_STARTED",
+			"turn", s.currentTurn(), "isSpokenLine", event.IsSpokenLine)
 		s.onReplyStartedForReplay()
 
 	case provider.EventTypeResponseDone:
 		hasAudio := s.finishTurn(event.IsAbandoned)
 		turn, isAside := s.turnState()
+		s.log.Info("model response finished", "event", "MODEL_RESPONSE_FINISHED",
+			"turn", turn, "hasAudio", hasAudio, "isAbandoned", event.IsAbandoned,
+			"isAside", isAside)
 		s.emit(Event{Type: EventTypeTurnDone, Turn: turn, HasAudio: hasAudio, IsAside: isAside,
 			soFar: responseSoFar{text: s.turnWords()}})
 
@@ -1889,6 +1896,8 @@ func (s *Session) watchPlayback() {
 			continue
 		}
 		s.noteOpeningHeard(marker.turn, marker.hasAudio)
+		s.log.Info("model playback drained", "event", "MODEL_PLAYBACK_DRAINED",
+			"turn", marker.turn, "hasAudio", marker.hasAudio, "isAside", marker.isAside)
 		s.emit(Event{Type: EventTypePlaybackDone, Turn: marker.turn, HasAudio: marker.hasAudio,
 			IsAside: marker.isAside})
 		if s.afterPlaybackDone != nil {

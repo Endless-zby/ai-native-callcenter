@@ -6,6 +6,7 @@ import { applyCampaignUpdated, campaignPayloadOf } from './campaigns'
 import { CALLBACKS_KEY, CDRS_KEY, REPORTS_KEY } from './ledger'
 import { connectEvents, type AiccEvent, type EventType } from './events'
 import { ALL_BUT_SESSION } from './session'
+import { diagnostic } from './diagnostics'
 
 /**
  * Refreshes the caches an event invalidates.
@@ -61,7 +62,10 @@ function notify(listener: Listener, event: AiccEvent) {
   try {
     listener(event)
   } catch (error) {
-    console.error('event listener failed', event.type, error)
+    diagnostic('SSE_LISTENER_FAILED', {
+      eventType: event.type, seq: event.seq, callId: event.callId,
+      errorType: error instanceof Error ? error.name : 'UNKNOWN',
+    }, true)
   }
 }
 

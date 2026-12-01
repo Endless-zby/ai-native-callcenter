@@ -3,16 +3,19 @@
 package telephony
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
+	"github.com/rasonyang/ai-native-callcenter/internal/esl"
 	"github.com/rasonyang/ai-native-callcenter/internal/switchsyntax"
 )
 
@@ -713,8 +716,25 @@ func (a *Adapter) exec(format string, args ...any) error {
 	if err != nil {
 		return err
 	}
+	started := time.Now()
 	reply, err := a.cmd.API(cmd)
-	slog.Debug("switch command", "command", cmd, "reply", strings.TrimSpace(reply), "error", err)
+	outcome := "ACCEPTED"
+	if errors.Is(err, esl.ErrTimeout) {
+		outcome = "UNCONFIRMED"
+	} else if err != nil || strings.HasPrefix(strings.TrimSpace(reply), "-ERR") {
+		outcome = "FAILED"
+	}
+	command, _, _ := strings.Cut(format, " ")
+	level := slog.LevelDebug
+	attrs := []any{"event", "SWITCH_COMMAND_RESULT", "command", command,
+		"outcome", outcome, "durationMs", time.Since(started).Milliseconds()}
+	if slices.Contains([]string{"uuid_phone_event", "uuid_kill", "uuid_transfer", "uuid_audio", "uuid_send_dtmf"}, command) && len(args) > 0 {
+		level = slog.LevelInfo
+		if channelID, ok := args[0].(string); ok {
+			attrs = append(attrs, "channelId", channelID[:min(len(channelID), 128)])
+		}
+	}
+	slog.Log(context.Background(), level, "switch command returned", attrs...)
 	if err != nil {
 		return fmt.Errorf("%s: %w", cmd, err)
 	}

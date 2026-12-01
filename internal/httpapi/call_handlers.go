@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
@@ -308,7 +310,10 @@ func (s *Server) HangupCall(w http.ResponseWriter, r *http.Request, callID uuid.
 		s.callOp(w, r, callID, s.calls.Hangup)
 		return
 	}
-	s.callResult(w, r, callID, s.calls.EndCall(r.Context(), callID))
+	started := logCallRequested(r, callID)
+	err := s.calls.EndCall(r.Context(), callID)
+	logCallResult(r, callID, started, err)
+	s.callResult(w, r, callID, err)
 }
 
 func (s *Server) SendCallDTMF(w http.ResponseWriter, r *http.Request, callID uuid.UUID) {
@@ -394,7 +399,9 @@ func (s *Server) MonitorCall(w http.ResponseWriter, r *http.Request, callID uuid
 		return
 	}
 
+	started := logCallRequested(r, callID)
 	err := s.calls.Monitor(r.Context(), callID, req.AgentID, extension, string(req.Mode))
+	logCallResult(r, callID, started, err)
 	if errors.Is(err, telephony.ErrNoAgentLeg) {
 		writeError(w, http.StatusConflict, CodeConflict, "the agent is not on this call", nil)
 		return
@@ -413,7 +420,30 @@ func (s *Server) callOp(w http.ResponseWriter, r *http.Request, callID uuid.UUID
 	if !ok {
 		return
 	}
-	s.callResult(w, r, callID, run(r.Context(), callID, agentID))
+	started := logCallRequested(r, callID)
+	err := run(r.Context(), callID, agentID)
+	logCallResult(r, callID, started, err)
+	s.callResult(w, r, callID, err)
+}
+
+func logCallRequested(r *http.Request, callID uuid.UUID) time.Time {
+	slog.InfoContext(r.Context(), "call operation requested", "event", "CALL_OPERATION_REQUESTED",
+		"requestId", middleware.GetReqID(r.Context()), "callId", callID,
+		"operation", routePattern(r))
+	return time.Now()
+}
+
+func logCallResult(r *http.Request, callID uuid.UUID, started time.Time, err error) {
+	outcome := "ACCEPTED"
+	if errors.Is(err, esl.ErrTimeout) {
+		outcome = "UNCONFIRMED"
+	} else if err != nil {
+		outcome = "FAILED"
+	}
+	slog.InfoContext(r.Context(), "call operation returned", "event", "CALL_OPERATION_RESULT",
+		"requestId", middleware.GetReqID(r.Context()), "callId", callID,
+		"operation", routePattern(r), "outcome", outcome,
+		"durationMs", time.Since(started).Milliseconds())
 }
 
 // callResult turns what the switch said into the one answer every call

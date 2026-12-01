@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 )
@@ -79,6 +80,15 @@ func (s *Server) StreamEvents(w http.ResponseWriter, r *http.Request, _ api.Stre
 	h.Set("X-Accel-Buffering", "no") // disable proxy buffering
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
+	started := time.Now()
+	requestID := middleware.GetReqID(r.Context())
+	closeReason := "HANDLER_ABORTED"
+	slog.InfoContext(r.Context(), "sse stream opened", "event", "SSE_OPENED", "requestId", requestID,
+		"replayedEvents", len(replay), "isReset", resetNeeded)
+	defer func() {
+		slog.InfoContext(r.Context(), "sse stream closed", "event", "SSE_CLOSED", "requestId", requestID,
+			"reason", closeReason, "durationMs", time.Since(started).Milliseconds())
+	}()
 
 	if resetNeeded {
 		// The resume point aged out of the ring: tell the client to resync
@@ -103,12 +113,15 @@ func (s *Server) StreamEvents(w http.ResponseWriter, r *http.Request, _ api.Stre
 	for {
 		select {
 		case <-ctx.Done():
+			closeReason = "CONTEXT_CANCELED"
 			return
 		case ev, open := <-sub.C:
 			if !open {
+				closeReason = "SUBSCRIPTION_CLOSED"
 				// Dropped for lagging: end the response so the browser
 				// reconnects and resyncs.
 				if sub.Dropped {
+					closeReason = "SLOW_CONSUMER"
 					slog.WarnContext(ctx, "sse subscriber dropped for lagging", "subjectId", ac.SubjectID, "subjectKind", ac.Kind)
 				}
 				return

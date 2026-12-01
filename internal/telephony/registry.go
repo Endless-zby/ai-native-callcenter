@@ -582,6 +582,7 @@ func (a *actor) establish(p *Party, ev SwitchEvent) {
 }
 
 func (a *actor) transition(p *Party, trigger PartyTrigger, ev SwitchEvent, eventType events.Type) {
+	previous := p.State
 	if err := p.apply(trigger, ev.OccurredAt); err != nil {
 		// An out-of-order or duplicate switch event is a fact about the
 		// world, not a crash: log it and keep the machine consistent.
@@ -589,6 +590,12 @@ func (a *actor) transition(p *Party, trigger PartyTrigger, ev SwitchEvent, event
 			"callId", a.call.CallID, "partyId", p.PartyID,
 			"state", p.State, "trigger", trigger, "error", err)
 		return
+	}
+	if previous != p.State {
+		slog.Info("party state changed", "event", "PARTY_STATE_CHANGED",
+			"callId", a.call.CallID, "partyId", p.PartyID, "channelId", p.ChannelID,
+			"fromState", previous, "state", p.State, "trigger", trigger,
+			"cause", p.ReleaseCause)
 	}
 	payload := map[string]any{"role": string(p.Role), "state": string(p.State)}
 	if trigger == TriggerRelease {

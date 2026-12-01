@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -204,6 +205,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) router() chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
+	r.Use(accessLog(slog.Default()))
 	// middleware.RealIP is deliberately not used: it trusts client-supplied
 	// forwarding headers. Deployments behind a proxy configure it there.
 	r.Use(middleware.Recoverer)

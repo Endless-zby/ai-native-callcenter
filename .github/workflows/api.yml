@@ -8,7 +8,7 @@ name: api-contract
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, custom]
 
 jobs:
   contract:
