@@ -350,7 +350,7 @@
     "queueName": "名称",
     "queueNameHint": "交换机使用，不能含空格、@ 或引号。",
     "queueExtension": "队列分机",
-    "queueExtensionHint": "建队列时从号段里分配。不可更改：交换机和每一通被路由的电话都靠它认这个队列。",
+    "queueExtensionHint": "建队列时从号段自动分配；编辑时可以修改。6xxx 可从公网直拨，7xxx 用于内部；修改后旧分机号立即失效。",
     "strategy": "分配策略",
     "maxWait": "最长等待",
     "maxWaitHint": "秒；0 表示不限。",

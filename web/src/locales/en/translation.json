@@ -352,7 +352,7 @@
     "queueName": "Name",
     "queueNameHint": "Used by the switch; no spaces, @ or quotes.",
     "queueExtension": "Extension",
-    "queueExtensionHint": "Allocated from the queue pool when the queue was created. It cannot change: the switch and every routed call know the queue by it.",
+    "queueExtensionHint": "Allocated from the queue pool at creation, and editable afterwards. 6xxx can be dialled from the public profile; 7xxx is for internal use. The old extension stops serving the queue immediately.",
     "strategy": "Strategy",
     "maxWait": "Max wait",
     "maxWaitHint": "Seconds; 0 means no limit.",
