@@ -84,7 +84,7 @@
       question, so the script answers it.
     -->
     <extension name="aicc_queue">
-      <condition field="destination_number" expression="^(7\d{3})$">
+      <condition field="destination_number" expression="^([67]\d{3})$">
         <action application="lua" data="aicc_queue.lua $1"/>
       </condition>
     </extension>

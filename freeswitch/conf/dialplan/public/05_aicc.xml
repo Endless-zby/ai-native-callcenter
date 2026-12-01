@@ -6,6 +6,19 @@
   in this file, so adding a DID never touches FreeSWITCH configuration.
 -->
 <include>
+  <!--
+    Direct queue entry for an unregistered caller. 6xxx is the queue range this
+    deployment exposes on the public profile (the esp32 device line is 6000):
+    the call is moved into the aicc context, where the queue extension is
+    looked up. It must stay above aicc_inbound, which matches every numeric
+    destination and would otherwise send 6xxx to the bot.
+  -->
+  <extension name="aicc_public_queue">
+    <condition field="destination_number" expression="^(6\d{3})$">
+      <action application="transfer" data="$1 XML aicc"/>
+    </condition>
+  </extension>
+
   <extension name="aicc_inbound">
     <condition field="destination_number" expression="^(\d{3,})$">
       <action application="lua" data="aicc_inbound.lua"/>

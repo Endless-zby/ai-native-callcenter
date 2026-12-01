@@ -72,8 +72,9 @@ WebRTC/SRTP，ALG 看不到，所以不受影响。
 持久化用派生镜像（容器重建/主机重启后仍是 5072）：
 
 ```sh
-cd /opt/aicc/deploy
-docker build -t aicc-freeswitch:5072 freeswitch-5072
+cd /opt/aicc
+docker build -f deploy/freeswitch-5072/Dockerfile -t aicc-freeswitch:5072 freeswitch
+cd deploy
 # deploy/.env 设置：
 #   AICC_FS_IMAGE=aicc-freeswitch:5072
 docker compose up -d --force-recreate freeswitch

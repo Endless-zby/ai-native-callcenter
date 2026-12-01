@@ -154,7 +154,7 @@ ssh aicc-root 'cd /opt/aicc/deploy && docker compose up -d --force-recreate <ser
 
 ```sh
 ssh aicc-root 'cd /opt/aicc && git fetch origin && git reset --hard origin/custom'
-ssh aicc-root 'cd /opt/aicc/deploy && docker build -t aicc-freeswitch:5072 freeswitch-5072'
+ssh aicc-root 'cd /opt/aicc && docker build -f deploy/freeswitch-5072/Dockerfile -t aicc-freeswitch:5072 freeswitch'
 ssh aicc-root 'cd /opt/aicc/deploy && docker compose up -d --force-recreate freeswitch'
 ```
 

@@ -10,11 +10,17 @@
 # sed -i, which fails on a single-file mount ("Device or resource busy").
 # Changing the file at build time keeps the entrypoint's in-place rewrite.
 #
-# Build: docker build -t aicc-freeswitch:5072 deploy/freeswitch-5072
+# Build: docker build -f deploy/freeswitch-5072/Dockerfile -t aicc-freeswitch:5072 freeswitch
 # Use:   deploy/.env  AICC_FS_IMAGE=aicc-freeswitch:5072
+#
+# The dialplan files are layered over the image's own copies, so the public
+# 6xxx queue entry and the 6xxx/7xxx queue range in the aicc context are part
+# of the switch image instead of a container-local edit that a recreate loses.
 #
 # On a switch image upgrade, bump FROM and rebuild; otherwise the port reverts
 # to 5060 and public media breaks again.
 FROM rasonyang/freeswitch-aicc:v0.9.1
 USER root
 RUN sed -i 's/internal_sip_port=5060/internal_sip_port=5072/' /usr/local/freeswitch/conf/vars.xml
+COPY --chown=freeswitch:freeswitch conf/dialplan/public/05_aicc.xml /usr/local/freeswitch/conf/dialplan/public/05_aicc.xml
+COPY --chown=freeswitch:freeswitch conf/dialplan/aicc.xml /usr/local/freeswitch/conf/dialplan/aicc.xml
