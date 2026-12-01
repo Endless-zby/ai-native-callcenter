@@ -38,8 +38,19 @@ func TestUpdatingAQueueChangesItsExtension(t *testing.T) {
 		t.Fatalf("create queue: %v", err)
 	}
 
-	created.ExtNumber = "6000"
-	updated, err := st.Catalog().UpdateQueue(ctx, created)
+	// A PUT that leaves extNumber out keeps the current one; it must not
+	// blank a column the queue cannot live without.
+	created.ExtNumber = ""
+	kept, err := st.Catalog().UpdateQueue(ctx, created)
+	if err != nil {
+		t.Fatalf("update queue without extNumber: %v", err)
+	}
+	if kept.ExtNumber != "7004" {
+		t.Errorf("extension after omitted update = %q, want 7004", kept.ExtNumber)
+	}
+
+	kept.ExtNumber = "6000"
+	updated, err := st.Catalog().UpdateQueue(ctx, kept)
 	if err != nil {
 		t.Fatalf("update queue: %v", err)
 	}
