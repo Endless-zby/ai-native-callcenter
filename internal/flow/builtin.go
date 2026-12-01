@@ -273,11 +273,9 @@ type EndingState interface {
 func builtinSchemas(lang string, queues []string) map[string]Tool {
 	isZH := lang == LangZH
 
-	transferDescription := "Hand the caller to a human agent when they need one: a complaint, " +
-		"billing, check-out or an extension, ID verification, or an emergency. Call it as " +
-		"soon as that is clear, without announcing it first; say the transfer line " +
-		"afterwards, when the result tells you to. The platform routes the call to the " +
-		"queue configured for the number, so you do not need to choose one."
+	transferDescription := "Hand the caller to a human agent. Call this as soon as it is " +
+		"needed, without announcing it first; say the transfer line afterwards, when the " +
+		"result tells you to."
 	messageDescription := "Record a guest request made during the call that the AI cannot " +
 		"complete online and that needs hotel staff or an on-site action. Use it for " +
 		"deliveries (drinking water, slippers, toothbrushes, towels, bedding, children's " +
@@ -327,9 +325,8 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 			"intent：HIGH=想要优惠或希望人工跟进，MEDIUM=有兴趣但未决定，LOW=兴趣不大，" +
 			"NONE=没有意向，DO_NOT_CALL=要求不要再来电。notes：客户的原话要点，一两句话。" +
 			"不要告诉客户你在记录。"
-		transferDescription = "客人需要人工时调用：投诉、账务、办理退房或续住、核验证件，或遇到紧急情况。" +
-			"确认需要人工后立即调用，不要先播报；工具返回后再按提示播报转接话术。" +
-			"平台会按号码配置的路由选择队列，不需要你指定。"
+		transferDescription = "转接人工坐席。需要转人工时立即调用，不要先播报；" +
+			"工具返回后再按提示播报转接话术。"
 		messageDescription = "记录住客在通话中提出的、AI 无法在线完成、需要酒店人员或现场处理的需求。" +
 			"适用于送物（饮用水、拖鞋、牙具、毛巾、床品、儿童用品等）、维修报修（空调、电视、网络、" +
 			"水电、门锁等）、开发票、行李寄存或搬运、加床/加被子、打扫房间、叫醒服务、预订餐厅或棋牌室，" +
@@ -418,27 +415,29 @@ func hangupParameters(isZH bool) json.RawMessage {
 	return schema
 }
 
-// transferParameters is transfer_to_agent's schema. Every argument is optional:
-// the platform routes the call to the queue configured for the number when the
-// model names none, so a model that only knows "this needs a person" can still
-// transfer. The queue enum, when there are queues, still keeps an invented name
-// from being taken at face value; the runtime falls back to the number's own
-// queue when the model gives an empty or unknown one.
+// transferParameters is transfer_to_agent's schema, with the queues this
+// deployment has as the enum of the queue argument.
+//
+// Named queues only when there are some: an enum of nothing is a schema no
+// argument can satisfy, and a deployment with no queues configured should let
+// the tool run and be refused with a reason, not fail to be called at all.
 func transferParameters(queues []string) json.RawMessage {
-	queueProperty := `{"type": "string"}`
+	queueProperty := `{"type": "string", "description": "Which queue to transfer to"}`
 	if len(queues) > 0 {
 		encoded, err := json.Marshal(queues)
 		if err == nil {
-			queueProperty = `{"type": "string","enum": ` + string(encoded) + `}`
+			queueProperty = `{"type": "string", "description": "Which queue to transfer to",` +
+				`"enum": ` + string(encoded) + `}`
 		}
 	}
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
 			"queue": ` + queueProperty + `,
-			"reason": {"type": "string"},
-			"summary": {"type": "string"},
-			"slots": {"type": "object"}
-		}
+			"reason": {"type": "string", "description": "Why the caller needs a person"},
+			"summary": {"type": "string", "description": "What the conversation established, in the caller's language, at most 600 characters"},
+			"slots": {"type": "object", "description": "Everything collected so far"}
+		},
+		"required": ["queue", "reason", "summary"]
 	}`)
 }

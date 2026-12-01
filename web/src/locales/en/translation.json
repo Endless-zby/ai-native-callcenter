@@ -793,7 +793,7 @@
     "alwaysAllowed": "Always allowed",
     "builtinTool": "Built in — implemented by the platform, no HTTP call",
     "builtin": {
-      "transfer_to_agent": "Call it when the caller needs a person: a complaint, billing, check-out or extension, ID verification, or an emergency. The platform routes the call to the queue configured for the number.",
+      "transfer_to_agent": "Hand the caller to a queue of people. Always allowed; may refuse when the queue is closed.",
       "take_message": "Record a guest request the AI cannot complete online and that needs hotel staff or an on-site action: deliveries, repairs, invoices, luggage, extra beds, cleaning, wake-up calls, restaurant or mahjong-room bookings. In message, include the room number, the exact request and the quantity or time; tell the guest it is recorded only after the tool returns. For emergencies, complaints, billing disputes, checkout or extension, or ID verification, transfer to a person instead.",
       "hangup": "End the call once the caller says goodbye, needs nothing more or has the wrong number. The model names the reason, which is recorded."
     },
