@@ -23,9 +23,13 @@ echo "== $HOST: check the build checkout is clean"
 # image would look deployable while the code it was built from was never in
 # the repository. Untracked deployment artifacts (.env, flows/, backups) are
 # not reported by --untracked-files=no and do not block.
-if ! ssh "$HOST" "cd /opt/aicc && test -z \"\$(git status --porcelain --untracked-files=no)\""; then
+if ! DIRTY=$(ssh "$HOST" "cd /opt/aicc && git status --porcelain --untracked-files=no"); then
+  echo "cannot inspect /opt/aicc on $HOST (SSH failed); deploy aborted" >&2
+  exit 1
+fi
+if [ -n "$DIRTY" ]; then
   echo "refusing: /opt/aicc has uncommitted tracked changes; edit locally, push, then deploy" >&2
-  ssh "$HOST" "cd /opt/aicc && git status --short --untracked-files=no" >&2 || true
+  printf '%s\n' "$DIRTY" >&2
   exit 1
 fi
 
