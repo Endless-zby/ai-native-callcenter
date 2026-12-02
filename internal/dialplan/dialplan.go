@@ -129,46 +129,65 @@ func parseFile(path, rel string, doc *Document, byName map[string]int) error {
 		contexts = append(contexts, include.Contexts...)
 	}
 	for _, c := range contexts {
-		name := strings.TrimSpace(c.Name)
-		if name == "" {
-			continue
-		}
-		idx, ok := byName[name]
-		if !ok {
-			idx = len(doc.Contexts)
-			byName[name] = idx
-			doc.Contexts = append(doc.Contexts, Context{Name: name})
-		}
-		for i, ext := range c.Extensions {
-			rule := Rule{
-				ID:   fmt.Sprintf("%s#%d", rel, i),
-				File: rel,
-				Name: strings.TrimSpace(ext.Name),
-			}
-			for _, cond := range ext.Conditions {
-				rule.Conditions = append(rule.Conditions, Condition{
-					Field: strings.TrimSpace(cond.Field), Expression: cond.Expression, Break: cond.Break,
-				})
-				for _, action := range cond.Actions {
-					rule.Actions = append(rule.Actions, Action{
-						Application: strings.TrimSpace(action.Application), Data: action.Data,
-					})
-				}
-				if strings.Contains(strings.ToLower(cond.Field), "lua(") {
-					rule.IsDynamic = true
-				}
-			}
-			rule.TargetKind, rule.Target = classify(rule.Actions)
-			doc.Contexts[idx].Rules = append(doc.Contexts[idx].Rules, rule)
-		}
+		addRules(doc, byName, strings.TrimSpace(c.Name), rel, c.Extensions)
+	}
+	// public/*.xml and aicc/*.xml are include fragments: their <extension>
+	// elements have no <context> wrapper because the file they are included
+	// into supplies it. The directory names that context.
+	if len(parsed.Extensions) > 0 {
+		addRules(doc, byName, contextForPath(rel), rel, parsed.Extensions)
 	}
 	return nil
 }
 
+func addRules(doc *Document, byName map[string]int, name, rel string, extensions []extensionXML) {
+	if name == "" {
+		return
+	}
+	idx, ok := byName[name]
+	if !ok {
+		idx = len(doc.Contexts)
+		byName[name] = idx
+		doc.Contexts = append(doc.Contexts, Context{Name: name})
+	}
+	for i, ext := range extensions {
+		rule := Rule{
+			ID:   fmt.Sprintf("%s#%d", rel, i),
+			File: rel,
+			Name: strings.TrimSpace(ext.Name),
+		}
+		for _, cond := range ext.Conditions {
+			rule.Conditions = append(rule.Conditions, Condition{
+				Field: strings.TrimSpace(cond.Field), Expression: cond.Expression, Break: cond.Break,
+			})
+			for _, action := range cond.Actions {
+				rule.Actions = append(rule.Actions, Action{
+					Application: strings.TrimSpace(action.Application), Data: action.Data,
+				})
+			}
+			if strings.Contains(strings.ToLower(cond.Field), "lua(") {
+				rule.IsDynamic = true
+			}
+		}
+		rule.TargetKind, rule.Target = classify(rule.Actions)
+		doc.Contexts[idx].Rules = append(doc.Contexts[idx].Rules, rule)
+	}
+}
+
+func contextForPath(rel string) string {
+	first := strings.SplitN(filepath.ToSlash(rel), "/", 2)[0]
+	if first == "public" || first == "aicc" {
+		return first
+	}
+	return ""
+}
+
 type fileXML struct {
-	Contexts []contextXML `xml:"context"`
-	Includes []struct {
-		Contexts []contextXML `xml:"context"`
+	Contexts   []contextXML   `xml:"context"`
+	Extensions []extensionXML `xml:"extension"`
+	Includes   []struct {
+		Contexts   []contextXML   `xml:"context"`
+		Extensions []extensionXML `xml:"extension"`
 	} `xml:"include"`
 }
 

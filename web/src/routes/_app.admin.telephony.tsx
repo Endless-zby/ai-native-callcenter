@@ -51,6 +51,9 @@ function TelephonyPage() {
       />
 
       <p className="mb-3 text-xs text-muted-foreground">{t('switch.readOnly')}</p>
+      {data?.warnings && data.warnings.length > 0 && (
+        <p className="mb-3 text-xs" style={{ color: 'var(--state-breach)' }}>{data.warnings.join(' · ')}</p>
+      )}
 
       {isPending && <p className="text-sm text-muted-foreground">{t('common.loading')}</p>}
       {isError && <p className="text-sm" style={{ color: 'var(--state-breach)' }}>{describeError(error, t)}</p>}

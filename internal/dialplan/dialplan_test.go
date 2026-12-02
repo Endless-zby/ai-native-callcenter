@@ -98,15 +98,24 @@ func TestLoadTheRepositoryTree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load repository dialplan: %v", err)
 	}
+	var foundInternal, foundInbound bool
 	for _, context := range doc.Contexts {
 		for _, rule := range context.Rules {
-			if rule.Name == "aicc_internal" {
+			switch rule.Name {
+			case "aicc_internal":
+				foundInternal = true
 				if context.Name != "aicc" || rule.TargetKind != "USER" {
 					t.Errorf("aicc_internal parsed as %s/%+v", context.Name, rule)
 				}
-				return
+			case "aicc_inbound":
+				foundInbound = true
+				if context.Name != "public" {
+					t.Errorf("aicc_inbound parsed under %s", context.Name)
+				}
 			}
 		}
 	}
-	t.Fatal("aicc_internal not found in the repository dialplan")
+	if !foundInternal || !foundInbound {
+		t.Fatalf("repository rules missing: internal=%v inbound=%v", foundInternal, foundInbound)
+	}
 }
