@@ -164,3 +164,37 @@ describe('copying a freshly minted password', () => {
     expect(selectedText()).toBe(minted)
   })
 })
+
+describe('creating an extension without an account', () => {
+  it('sends the number, name and a freshly generated password', async () => {
+    const writes: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input).replace('/api/v1', '')
+        if (path === '/extensions' && init?.method === 'POST') {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>
+          writes.push(body)
+          return json({ ...EXTENSION, number: body.number, displayName: body.displayName }, 201)
+        }
+        if (path === '/extensions') return json({ items: [EXTENSION] })
+        return json({ items: [] })
+      }),
+    )
+
+    const { user } = renderWithProviders(<Extensions />)
+    await user.click(await screen.findByRole('button', { name: 'Add extension' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Number'), '9001')
+    await user.type(within(dialog).getByLabelText('Display name'), 'Hotel A PBX')
+    await user.click(within(dialog).getByRole('button', { name: 'Generate' }))
+    const password = dialog.querySelector('code')?.textContent ?? ''
+    expect(password.length).toBeGreaterThanOrEqual(16)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({
+      number: '9001', displayName: 'Hotel A PBX', password, isEnabled: true,
+    })
+  })
+})

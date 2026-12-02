@@ -333,7 +333,7 @@
     "waitingNow": "waiting to be answered"
   },
   "admin": {
-    "extensionsHint": "Endpoints the switch accepts a registration for. A phone is created with the account it belongs to.",
+    "extensionsHint": "Endpoints the switch accepts a registration for. A phone is created with its account, or added here on its own.",
     "addExtension": "Add extension",
     "editExtension": "Edit extension",
     "noExtensions": "No extensions yet.",

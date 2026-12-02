@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { KeyRound, Pencil, Trash2 } from 'lucide-react'
+import { KeyRound, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Dialog, Popover } from 'radix-ui'
 
 import { CopyButton } from '@/components/copy-button'
@@ -54,7 +54,19 @@ function ExtensionsPage() {
       <PageHeader
         title={t('nav.extensions')}
         description={t('admin.extensionsHint')}
-        actions={undefined}
+        actions={
+          <Button
+            size="sm"
+            onClick={() => {
+              minted.current = null
+              setHasMinted(false)
+              setEditing({ number: '', displayName: '', isEnabled: true })
+            }}
+          >
+            <Plus />
+            {t('admin.addExtension')}
+          </Button>
+        }
       />
 
       <DataTable>
@@ -152,6 +164,15 @@ function ExtensionsPage() {
             )
           }
         >
+          {!editing.id && (
+            <Field label={t('admin.number')} error={fieldErrorText(saveExtension.error, 'number', t)}>
+              <Input
+                value={editing.number ?? ''}
+                inputMode="numeric"
+                onChange={(e) => setEditing({ ...editing, number: e.target.value.replace(/\D/g, '') })}
+              />
+            </Field>
+          )}
           <Field label={t('admin.displayName')}>
             <Input
               value={editing.displayName ?? ''}
@@ -210,17 +231,19 @@ function ExtensionsPage() {
                 </Button>
               </span>
             ) : (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  minted.current = generateSIPPassword()
-                  setHasMinted(true)
-                }}
-              >
-                {t('admin.generate')}
-              </Button>
+              <span className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    minted.current = generateSIPPassword()
+                    setHasMinted(true)
+                  }}
+                >
+                  {t('admin.generate')}
+                </Button>
+              </span>
             )}
           </Field>
           <Field label={t('admin.enabled')}>

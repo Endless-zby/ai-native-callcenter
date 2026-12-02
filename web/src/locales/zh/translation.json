@@ -331,7 +331,7 @@
     "waitingNow": "正在等待接听"
   },
   "admin": {
-    "extensionsHint": "交换机接受注册的端点。话机随它归属的账号一并创建。",
+    "extensionsHint": "交换机接受注册的端点。可以随账号创建，也可以在这里单独新增。",
     "addExtension": "新增分机",
     "editExtension": "编辑分机",
     "noExtensions": "尚未配置分机。",
