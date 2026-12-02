@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -396,7 +397,7 @@ func matchContext(rules []Rule, context, number string, knownDIDs map[string]boo
 		}
 		step := MatchStep{
 			Context: context, RuleName: rule.Name, File: rule.File,
-			Captures: captures, TargetKind: rule.TargetKind, Target: rule.Target,
+			Captures: captures, TargetKind: rule.TargetKind, Target: expandTarget(rule.Target, captures),
 			NextContext: nextContext(rule),
 			Note:        dynamicNote(rule, dynamic),
 		}
@@ -461,4 +462,13 @@ func dynamicNote(rule Rule, dynamic bool) string {
 // first result.
 func NumberMatch(doc Document, context, number string, knownDIDs map[string]bool) MatchResult {
 	return Match(doc, context, number, true, knownDIDs)
+}
+
+// expandTarget fills the regex captures a dial string carries ($1, $2) so the
+// screen shows the endpoint the rule reaches, not the placeholder.
+func expandTarget(target string, captures []string) string {
+	for i := len(captures) - 1; i >= 1; i-- {
+		target = strings.ReplaceAll(target, "$"+strconv.Itoa(i), captures[i])
+	}
+	return target
 }
