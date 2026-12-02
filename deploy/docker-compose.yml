@@ -150,7 +150,7 @@ services:
       # deployment's own aicc/*.xml files are mounted over the included
       # directory, exactly as the switch sees them; the application never
       # writes either path.
-      - ./freeswitch/conf/dialplan:/etc/aicc/dialplan:ro
+      - ../freeswitch/conf/dialplan:/etc/aicc/dialplan:ro
       - ./freeswitch/dialplan:/etc/aicc/dialplan-site/aicc:ro
     # A fixed address, because the switch has to dial the bot by IP: see
     # AICC_BOT_HOST below.
