@@ -335,9 +335,14 @@ type Config struct {
 	LogLevel string
 	// LogDir receives one log file per process start, named by start time,
 	// so any run can be analysed after the fact. Empty disables the file.
-	LogDir       string
-	OTLPEndpoint string // empty disables trace export
-	ServiceName  string
+	LogDir string
+	// SwitchDialplanDir is AICC_DIALPLAN_DIR: a read-only directory holding
+	// the switch's dialplan tree. The SIP screen parses it; empty or missing
+	// means the screen says the dialplan is unavailable rather than inventing
+	// rules.
+	SwitchDialplanDir string
+	OTLPEndpoint      string // empty disables trace export
+	ServiceName       string
 
 	// ExtensionRange is the pool an agent's phone number is allocated from,
 	// written "low-high". One var rather than the two the RTP range uses
@@ -601,6 +606,7 @@ func Load() (Config, error) {
 		SecureCookies:                 envBool("AICC_SECURE_COOKIES", false),
 		LogLevel:                      env("AICC_LOG_LEVEL", "info"),
 		LogDir:                        env("AICC_LOG_DIR", "logs"),
+		SwitchDialplanDir:             env("AICC_DIALPLAN_DIR", "/etc/aicc/dialplan"),
 		OTLPEndpoint:                  env("AICC_OTLP_ENDPOINT", ""),
 		ServiceName:                   env("AICC_SERVICE_NAME", "aicc"),
 		ExtensionRange:                env("AICC_EXTENSION_RANGE", "1000-1999"),
@@ -842,6 +848,10 @@ func (c Config) validate() error {
 		errs = append(errs, fmt.Errorf(
 			"AICC_AGENT_MAX_CALL_DURATION must be between %ds and %ds, got %s",
 			int(MinAgentMaxCallDuration.Seconds()), int(MaxAgentMaxCallDuration.Seconds()), c.AgentMaxCallDuration))
+	}
+	if c.SwitchDialplanDir != "" && !filepath.IsAbs(c.SwitchDialplanDir) {
+		errs = append(errs, fmt.Errorf(
+			"AICC_DIALPLAN_DIR must be an absolute path, got %q", c.SwitchDialplanDir))
 	}
 	if c.BotEchoDumpDir != "" && !filepath.IsAbs(c.BotEchoDumpDir) {
 		// A relative path resolves against the working directory, which on a

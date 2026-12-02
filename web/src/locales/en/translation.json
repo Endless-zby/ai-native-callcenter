@@ -19,7 +19,8 @@
     "viewAll": "View all",
     "close": "Close",
     "done": "Done",
-    "pageOf": "Page {{page}} of {{pages}} · {{total}} in total"
+    "pageOf": "Page {{page}} of {{pages}} · {{total}} in total",
+    "refresh": "Refresh"
   },
   "auth": {
     "signInTitle": "Sign in",
@@ -55,7 +56,8 @@
     "keys": "API Keys",
     "campaigns": "Campaigns",
     "dnc": "Do not call",
-    "testNumbers": "Test numbers"
+    "testNumbers": "Test numbers",
+    "switch": "SIP switch"
   },
   "roles": {
     "AGENT": "Agent",
@@ -1241,5 +1243,48 @@
     },
     "retry": "Try again",
     "backToStart": "Back to start"
+  },
+  "switch": {
+    "title": "SIP switch",
+    "hint": "Registrations, gateways and the static dialplan the switch loads. Read-only.",
+    "readOnly": "Read-only: change gateway and dialplan files on the switch; this screen never writes them.",
+    "registrations": "Registrations",
+    "gateways": "Gateways",
+    "dialplan": "Dialplan",
+    "match": "Number match",
+    "extension": "Extension",
+    "profile": "Profile",
+    "agent": "Agent / User-Agent",
+    "contact": "Contact",
+    "address": "IP:Port",
+    "transport": "Transport",
+    "status": "Status",
+    "expires": "Expires",
+    "ping": "Ping",
+    "reachable": "Reachable",
+    "unreachable": "Unreachable",
+    "noRegistrations": "No registrations.",
+    "name": "Name",
+    "state": "State",
+    "available": "Available",
+    "up": "Up",
+    "down": "Down",
+    "noGateways": "No gateways.",
+    "context": "Context",
+    "rule": "Rule",
+    "matchRule": "Match",
+    "action": "Action",
+    "target": "Target",
+    "file": "File",
+    "dynamic": "Some conditions are dynamic (Lua / call state).",
+    "dialplanUnavailable": "No dialplan is mounted at {{source}}.",
+    "both": "aicc + public",
+    "number": "Number",
+    "numberPlaceholder": "e.g. 811001",
+    "matchAction": "Match",
+    "matched": "Matched",
+    "notMatched": "No match",
+    "noSteps": "No rule matched in this context.",
+    "legend": "A registration is not a gateway: user/ routes to a registered contact; sofia/gateway/ routes to a trunk."
   }
 }

@@ -19,7 +19,8 @@
     "viewAll": "查看全部",
     "close": "关闭",
     "done": "完成",
-    "pageOf": "第 {{page}} / {{pages}} 页 · 共 {{total}} 条"
+    "pageOf": "第 {{page}} / {{pages}} 页 · 共 {{total}} 条",
+    "refresh": "刷新"
   },
   "auth": {
     "signInTitle": "登录",
@@ -55,7 +56,8 @@
     "keys": "API Key",
     "campaigns": "外呼活动",
     "dnc": "免打扰名单",
-    "testNumbers": "测试号码"
+    "testNumbers": "测试号码",
+    "switch": "SIP 交换"
   },
   "roles": {
     "AGENT": "坐席",
@@ -1232,5 +1234,48 @@
     },
     "retry": "重试",
     "backToStart": "返回首页"
+  },
+  "switch": {
+    "title": "SIP 交换",
+    "hint": "交换机的注册信息、Gateway 和静态 dialplan。只读。",
+    "readOnly": "只读：Gateway 和 dialplan 文件在交换机侧修改，本页面不写入。",
+    "registrations": "注册信息",
+    "gateways": "Gateway",
+    "dialplan": "Dialplan",
+    "match": "号码匹配",
+    "extension": "分机",
+    "profile": "Profile",
+    "agent": "客户端 / User-Agent",
+    "contact": "Contact",
+    "address": "IP:Port",
+    "transport": "传输",
+    "status": "状态",
+    "expires": "到期",
+    "ping": "Ping",
+    "reachable": "可达",
+    "unreachable": "不可达",
+    "noRegistrations": "当前没有注册。",
+    "name": "名称",
+    "state": "状态",
+    "available": "可用",
+    "up": "可用",
+    "down": "不可用",
+    "noGateways": "当前没有 Gateway。",
+    "context": "Context",
+    "rule": "规则",
+    "matchRule": "匹配",
+    "action": "动作",
+    "target": "目标",
+    "file": "文件",
+    "dynamic": "部分条件由 Lua 或通话状态决定。",
+    "dialplanUnavailable": "{{source}} 没有挂载 dialplan。",
+    "both": "aicc + public",
+    "number": "号码",
+    "numberPlaceholder": "例如 811001",
+    "matchAction": "匹配",
+    "matched": "命中",
+    "notMatched": "未命中",
+    "noSteps": "当前 context 没有规则命中。",
+    "legend": "注册用户不是 Gateway：user/ 走注册 Contact，sofia/gateway/ 走出局中继。"
   }
 }

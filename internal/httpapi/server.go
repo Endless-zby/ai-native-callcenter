@@ -78,6 +78,7 @@ type SIPSessionService interface {
 // gateway is defined in the switch's own configuration, not here.
 type TrunkReader interface {
 	Trunks() ([]telephony.Trunk, error)
+	Registrations(profile string) ([]telephony.Registration, error)
 }
 
 // Server owns the HTTP surface: REST, SSE and the embedded SPA.
@@ -435,6 +436,8 @@ func (s *Server) router() chi.Router {
 				}
 
 				private.Get("/system/health", op.GetSystemHealth)
+				private.Get("/switch", op.GetSwitch)
+				private.Post("/switch/match", op.MatchSwitchNumber)
 
 				if s.keys != nil {
 					private.Get("/api-keys", op.ListAPIKeys)

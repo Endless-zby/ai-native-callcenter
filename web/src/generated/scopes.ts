@@ -29,6 +29,7 @@ export type Scope =
     | 'keys:manage'
     | 'quality:review'
     | 'reports:read'
+    | 'switch:read'
     | 'testnumbers:read'
     | 'testnumbers:write'
     | 'users:write'
@@ -58,6 +59,7 @@ export const SCOPES: readonly Scope[] = [
     'keys:manage',
     'quality:review',
     'reports:read',
+    'switch:read',
     'testnumbers:read',
     'testnumbers:write',
     'users:write',
@@ -88,6 +90,7 @@ export const SCOPE_DESCRIPTIONS: Record<Scope, string> = {
     'keys:manage': "Create, disable and revoke API keys.",
     'quality:review': "Read and write quality reviews of recorded calls.",
     'reports:read': "Read the floor's aggregates: overview, per-queue and daily.",
+    'switch:read': "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",
     'testnumbers:read': "Read the list of test numbers.",
     'testnumbers:write': "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
     'users:write': "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.",

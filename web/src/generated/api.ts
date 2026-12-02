@@ -1906,6 +1906,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the switch SIP view
+         * @description Registrations, gateways and the static dialplan the switch loads. Read-only; the dialplan is parsed from the read-only AICC_DIALPLAN_DIR mount.
+         */
+        get: operations["getSwitch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/switch/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a number against the dialplan
+         * @description Evaluates a number against aicc or public, optionally following a transfer into the other context. Lua conditions that need call state are reported as dynamic, never guessed.
+         */
+        post: operations["matchSwitchNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     cdrDelivery: {
@@ -3957,6 +3997,92 @@ export interface components {
                 /** @description max is the largest whole number of seconds strictly below the originator's answer window (59 for the 60-second window); above it the write is 422 CAMPAIGN_RING_TIMEOUT_TOO_LONG, below min it is 422 VALIDATION_FAILED. */
                 ringTimeoutSec: components["schemas"]["CampaignIntRange"];
             };
+        };
+        SwitchRegistration: {
+            profile: string;
+            extension: string;
+            authUser?: string;
+            agent?: string;
+            contact?: string;
+            host?: string;
+            ip?: string;
+            port?: number;
+            transport?: string;
+            status?: string;
+            expiresAt?: string;
+            pingStatus?: string;
+            isReachable: boolean;
+        };
+        SwitchGateway: {
+            name: string;
+            profile: string;
+            address?: string;
+            state: string;
+            isUp: boolean;
+        };
+        SwitchCondition: {
+            field: string;
+            expression: string;
+            break?: string;
+        };
+        SwitchAction: {
+            application: string;
+            data: string;
+        };
+        SwitchDialplanRule: {
+            id: string;
+            file: string;
+            name: string;
+            conditions: components["schemas"]["SwitchCondition"][];
+            actions: components["schemas"]["SwitchAction"][];
+            /** @enum {string} */
+            targetKind: "USER" | "GATEWAY" | "QUEUE" | "PUBLIC" | "TRANSFER" | "LUA" | "SIP" | "LOOPBACK" | "NONE";
+            target?: string;
+            isDynamic: boolean;
+        };
+        SwitchDialplanContext: {
+            name: string;
+            rules: components["schemas"]["SwitchDialplanRule"][];
+        };
+        SwitchDialplan: {
+            available: boolean;
+            source: string;
+            files?: string[];
+            contexts: components["schemas"]["SwitchDialplanContext"][];
+            warnings: string[];
+        };
+        SwitchSnapshot: {
+            /** Format: date-time */
+            generatedAt: string;
+            registrations: components["schemas"]["SwitchRegistration"][];
+            gateways: components["schemas"]["SwitchGateway"][];
+            dialplan: components["schemas"]["SwitchDialplan"];
+            warnings?: string[];
+        };
+        SwitchMatchRequest: {
+            /** @enum {string} */
+            context: "AICC" | "PUBLIC" | "BOTH";
+            number: string;
+        };
+        SwitchMatchStep: {
+            context: string;
+            ruleName: string;
+            file: string;
+            captures?: string[];
+            /** @enum {string} */
+            targetKind: "USER" | "GATEWAY" | "QUEUE" | "PUBLIC" | "TRANSFER" | "LUA" | "SIP" | "LOOPBACK" | "NONE";
+            target?: string;
+            nextContext?: string;
+            note?: string;
+        };
+        SwitchMatchResult: {
+            number: string;
+            matched: boolean;
+            steps: components["schemas"]["SwitchMatchStep"][];
+            /** @enum {string} */
+            targetKind: "USER" | "GATEWAY" | "QUEUE" | "PUBLIC" | "TRANSFER" | "LUA" | "SIP" | "LOOPBACK" | "NONE";
+            target?: string;
+            note?: string;
         };
     };
     responses: {
@@ -7355,6 +7481,58 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current switch view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwitchSnapshot"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    matchSwitchNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchMatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The route the number takes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwitchMatchResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
         };
     };
     cdrDelivery: {

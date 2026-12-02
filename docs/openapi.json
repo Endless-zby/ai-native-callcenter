@@ -40,6 +40,7 @@
     "keys:manage": "Create, disable and revoke API keys.",
     "quality:review": "Read and write quality reviews of recorded calls.",
     "reports:read": "Read the floor's aggregates: overview, per-queue and daily.",
+    "switch:read": "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",
     "testnumbers:read": "Read the list of test numbers.",
     "testnumbers:write": "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
     "users:write": "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege."
@@ -112,6 +113,10 @@
     {
       "name": "campaigns",
       "description": "AI outbound campaigns: a list of contacts dialled from one DID, each answered call talking to the flow behind it. A campaign call has no way to a person; what it produces is a lead (docs/design/10-campaigns.md)."
+    },
+    {
+      "name": "switch",
+      "description": "Read-only SIP registrations, gateways and the static dialplan."
     }
   ],
   "paths": {
@@ -7343,6 +7348,109 @@
           }
         }
       }
+    },
+    "/switch": {
+      "get": {
+        "operationId": "getSwitch",
+        "tags": [
+          "switch"
+        ],
+        "summary": "Read the switch SIP view",
+        "description": "Registrations, gateways and the static dialplan the switch loads. Read-only; the dialplan is parsed from the read-only AICC_DIALPLAN_DIR mount.",
+        "security": [
+          {
+            "cookieSession": [
+              "switch:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "switch:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current switch view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchSnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/switch/match": {
+      "post": {
+        "operationId": "matchSwitchNumber",
+        "tags": [
+          "switch"
+        ],
+        "summary": "Test a number against the dialplan",
+        "description": "Evaluates a number against aicc or public, optionally following a transfer into the other context. Lua conditions that need call state are reported as dynamic, never guessed.",
+        "security": [
+          {
+            "cookieSession": [
+              "switch:read"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "switch:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The route the number takes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchMatchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchMatchRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -12761,6 +12869,371 @@
           "defaults",
           "limits"
         ]
+      },
+      "SwitchRegistration": {
+        "type": "object",
+        "required": [
+          "profile",
+          "extension",
+          "isReachable"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string"
+          },
+          "extension": {
+            "type": "string"
+          },
+          "authUser": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "contact": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "transport": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "pingStatus": {
+            "type": "string"
+          },
+          "isReachable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SwitchGateway": {
+        "type": "object",
+        "required": [
+          "name",
+          "profile",
+          "state",
+          "isUp"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "isUp": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SwitchCondition": {
+        "type": "object",
+        "required": [
+          "field",
+          "expression"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "expression": {
+            "type": "string"
+          },
+          "break": {
+            "type": "string"
+          }
+        }
+      },
+      "SwitchAction": {
+        "type": "object",
+        "required": [
+          "application",
+          "data"
+        ],
+        "properties": {
+          "application": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          }
+        }
+      },
+      "SwitchDialplanRule": {
+        "type": "object",
+        "required": [
+          "id",
+          "file",
+          "name",
+          "conditions",
+          "actions",
+          "targetKind",
+          "isDynamic"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchCondition"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchAction"
+            }
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "GATEWAY",
+              "QUEUE",
+              "PUBLIC",
+              "TRANSFER",
+              "LUA",
+              "SIP",
+              "LOOPBACK",
+              "NONE"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "isDynamic": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SwitchDialplanContext": {
+        "type": "object",
+        "required": [
+          "name",
+          "rules"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchDialplanRule"
+            }
+          }
+        }
+      },
+      "SwitchDialplan": {
+        "type": "object",
+        "required": [
+          "available",
+          "source",
+          "contexts",
+          "warnings"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contexts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchDialplanContext"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SwitchSnapshot": {
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "registrations",
+          "gateways",
+          "dialplan"
+        ],
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "registrations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchRegistration"
+            }
+          },
+          "gateways": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchGateway"
+            }
+          },
+          "dialplan": {
+            "$ref": "#/components/schemas/SwitchDialplan"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SwitchMatchRequest": {
+        "type": "object",
+        "required": [
+          "context",
+          "number"
+        ],
+        "properties": {
+          "context": {
+            "type": "string",
+            "enum": [
+              "AICC",
+              "PUBLIC",
+              "BOTH"
+            ]
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^[0-9]{3,20}$"
+          }
+        }
+      },
+      "SwitchMatchStep": {
+        "type": "object",
+        "required": [
+          "context",
+          "ruleName",
+          "file",
+          "targetKind"
+        ],
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "captures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "GATEWAY",
+              "QUEUE",
+              "PUBLIC",
+              "TRANSFER",
+              "LUA",
+              "SIP",
+              "LOOPBACK",
+              "NONE"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "nextContext": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "SwitchMatchResult": {
+        "type": "object",
+        "required": [
+          "number",
+          "matched",
+          "steps",
+          "targetKind"
+        ],
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "matched": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchMatchStep"
+            }
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "GATEWAY",
+              "QUEUE",
+              "PUBLIC",
+              "TRANSFER",
+              "LUA",
+              "SIP",
+              "LOOPBACK",
+              "NONE"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
       }
     }
   }

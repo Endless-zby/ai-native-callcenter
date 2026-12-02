@@ -80,6 +80,9 @@ const (
 	// ScopeReportsRead — Read the floor's aggregates: overview, per-queue and daily.
 	ScopeReportsRead = "reports:read"
 
+	// ScopeSwitchRead — Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.
+	ScopeSwitchRead = "switch:read"
+
 	// ScopeTestnumbersRead — Read the list of test numbers.
 	ScopeTestnumbersRead = "testnumbers:read"
 
@@ -115,6 +118,7 @@ var AllScopes = []string{
 	ScopeKeysManage,
 	ScopeQualityReview,
 	ScopeReportsRead,
+	ScopeSwitchRead,
 	ScopeTestnumbersRead,
 	ScopeTestnumbersWrite,
 	ScopeUsersWrite,
@@ -145,6 +149,7 @@ var ScopeDescriptions = map[string]string{
 	ScopeKeysManage:       "Create, disable and revoke API keys.",
 	ScopeQualityReview:    "Read and write quality reviews of recorded calls.",
 	ScopeReportsRead:      "Read the floor's aggregates: overview, per-queue and daily.",
+	ScopeSwitchRead:       "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",
 	ScopeTestnumbersRead:  "Read the list of test numbers.",
 	ScopeTestnumbersWrite: "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
 	ScopeUsersWrite:       "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.",

@@ -334,6 +334,11 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"reports:read"},
 		KeyScopes:     []string{"reports:read"},
 	},
+	"GET /switch": {
+		OperationID:   "getSwitch",
+		SessionScopes: []string{"switch:read"},
+		KeyScopes:     []string{"switch:read"},
+	},
 	"GET /system/health": {
 		OperationID:   "getSystemHealth",
 		SessionScopes: []string{"config:read"},
@@ -626,6 +631,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "createRecordingReview",
 		SessionScopes: []string{"quality:review"},
 		KeyScopes:     nil,
+		NeedsCSRF:     true,
+	},
+	"POST /switch/match": {
+		OperationID:   "matchSwitchNumber",
+		SessionScopes: []string{"switch:read"},
+		KeyScopes:     []string{"switch:read"},
 		NeedsCSRF:     true,
 	},
 	"POST /test-numbers": {

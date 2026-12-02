@@ -1117,6 +1117,144 @@ func (e Strategy) Valid() bool {
 	}
 }
 
+// Defines values for SwitchDialplanRuleTargetKind.
+const (
+	SwitchDialplanRuleTargetKindGATEWAY  SwitchDialplanRuleTargetKind = "GATEWAY"
+	SwitchDialplanRuleTargetKindLOOPBACK SwitchDialplanRuleTargetKind = "LOOPBACK"
+	SwitchDialplanRuleTargetKindLUA      SwitchDialplanRuleTargetKind = "LUA"
+	SwitchDialplanRuleTargetKindNONE     SwitchDialplanRuleTargetKind = "NONE"
+	SwitchDialplanRuleTargetKindPUBLIC   SwitchDialplanRuleTargetKind = "PUBLIC"
+	SwitchDialplanRuleTargetKindQUEUE    SwitchDialplanRuleTargetKind = "QUEUE"
+	SwitchDialplanRuleTargetKindSIP      SwitchDialplanRuleTargetKind = "SIP"
+	SwitchDialplanRuleTargetKindTRANSFER SwitchDialplanRuleTargetKind = "TRANSFER"
+	SwitchDialplanRuleTargetKindUSER     SwitchDialplanRuleTargetKind = "USER"
+)
+
+// Valid indicates whether the value is a known member of the SwitchDialplanRuleTargetKind enum.
+func (e SwitchDialplanRuleTargetKind) Valid() bool {
+	switch e {
+	case SwitchDialplanRuleTargetKindGATEWAY:
+		return true
+	case SwitchDialplanRuleTargetKindLOOPBACK:
+		return true
+	case SwitchDialplanRuleTargetKindLUA:
+		return true
+	case SwitchDialplanRuleTargetKindNONE:
+		return true
+	case SwitchDialplanRuleTargetKindPUBLIC:
+		return true
+	case SwitchDialplanRuleTargetKindQUEUE:
+		return true
+	case SwitchDialplanRuleTargetKindSIP:
+		return true
+	case SwitchDialplanRuleTargetKindTRANSFER:
+		return true
+	case SwitchDialplanRuleTargetKindUSER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwitchMatchRequestContext.
+const (
+	SwitchMatchRequestContextAICC   SwitchMatchRequestContext = "AICC"
+	SwitchMatchRequestContextBOTH   SwitchMatchRequestContext = "BOTH"
+	SwitchMatchRequestContextPUBLIC SwitchMatchRequestContext = "PUBLIC"
+)
+
+// Valid indicates whether the value is a known member of the SwitchMatchRequestContext enum.
+func (e SwitchMatchRequestContext) Valid() bool {
+	switch e {
+	case SwitchMatchRequestContextAICC:
+		return true
+	case SwitchMatchRequestContextBOTH:
+		return true
+	case SwitchMatchRequestContextPUBLIC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwitchMatchResultTargetKind.
+const (
+	SwitchMatchResultTargetKindGATEWAY  SwitchMatchResultTargetKind = "GATEWAY"
+	SwitchMatchResultTargetKindLOOPBACK SwitchMatchResultTargetKind = "LOOPBACK"
+	SwitchMatchResultTargetKindLUA      SwitchMatchResultTargetKind = "LUA"
+	SwitchMatchResultTargetKindNONE     SwitchMatchResultTargetKind = "NONE"
+	SwitchMatchResultTargetKindPUBLIC   SwitchMatchResultTargetKind = "PUBLIC"
+	SwitchMatchResultTargetKindQUEUE    SwitchMatchResultTargetKind = "QUEUE"
+	SwitchMatchResultTargetKindSIP      SwitchMatchResultTargetKind = "SIP"
+	SwitchMatchResultTargetKindTRANSFER SwitchMatchResultTargetKind = "TRANSFER"
+	SwitchMatchResultTargetKindUSER     SwitchMatchResultTargetKind = "USER"
+)
+
+// Valid indicates whether the value is a known member of the SwitchMatchResultTargetKind enum.
+func (e SwitchMatchResultTargetKind) Valid() bool {
+	switch e {
+	case SwitchMatchResultTargetKindGATEWAY:
+		return true
+	case SwitchMatchResultTargetKindLOOPBACK:
+		return true
+	case SwitchMatchResultTargetKindLUA:
+		return true
+	case SwitchMatchResultTargetKindNONE:
+		return true
+	case SwitchMatchResultTargetKindPUBLIC:
+		return true
+	case SwitchMatchResultTargetKindQUEUE:
+		return true
+	case SwitchMatchResultTargetKindSIP:
+		return true
+	case SwitchMatchResultTargetKindTRANSFER:
+		return true
+	case SwitchMatchResultTargetKindUSER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwitchMatchStepTargetKind.
+const (
+	SwitchMatchStepTargetKindGATEWAY  SwitchMatchStepTargetKind = "GATEWAY"
+	SwitchMatchStepTargetKindLOOPBACK SwitchMatchStepTargetKind = "LOOPBACK"
+	SwitchMatchStepTargetKindLUA      SwitchMatchStepTargetKind = "LUA"
+	SwitchMatchStepTargetKindNONE     SwitchMatchStepTargetKind = "NONE"
+	SwitchMatchStepTargetKindPUBLIC   SwitchMatchStepTargetKind = "PUBLIC"
+	SwitchMatchStepTargetKindQUEUE    SwitchMatchStepTargetKind = "QUEUE"
+	SwitchMatchStepTargetKindSIP      SwitchMatchStepTargetKind = "SIP"
+	SwitchMatchStepTargetKindTRANSFER SwitchMatchStepTargetKind = "TRANSFER"
+	SwitchMatchStepTargetKindUSER     SwitchMatchStepTargetKind = "USER"
+)
+
+// Valid indicates whether the value is a known member of the SwitchMatchStepTargetKind enum.
+func (e SwitchMatchStepTargetKind) Valid() bool {
+	switch e {
+	case SwitchMatchStepTargetKindGATEWAY:
+		return true
+	case SwitchMatchStepTargetKindLOOPBACK:
+		return true
+	case SwitchMatchStepTargetKindLUA:
+		return true
+	case SwitchMatchStepTargetKindNONE:
+		return true
+	case SwitchMatchStepTargetKindPUBLIC:
+		return true
+	case SwitchMatchStepTargetKindQUEUE:
+		return true
+	case SwitchMatchStepTargetKindSIP:
+		return true
+	case SwitchMatchStepTargetKindTRANSFER:
+		return true
+	case SwitchMatchStepTargetKindUSER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TranscriptKind.
 const (
 	TranscriptKindTEXT       TranscriptKind = "TEXT"
@@ -3153,6 +3291,121 @@ type StaffedQueue struct {
 // Strategy How a queue picks among the agents staffing it, in platform vocabulary; the switch spelling is a boundary translation.
 type Strategy string
 
+// SwitchAction defines model for SwitchAction.
+type SwitchAction struct {
+	Application string `json:"application"`
+	Data        string `json:"data"`
+}
+
+// SwitchCondition defines model for SwitchCondition.
+type SwitchCondition struct {
+	Break      *string `json:"break,omitempty"`
+	Expression string  `json:"expression"`
+	Field      string  `json:"field"`
+}
+
+// SwitchDialplan defines model for SwitchDialplan.
+type SwitchDialplan struct {
+	Available bool                    `json:"available"`
+	Contexts  []SwitchDialplanContext `json:"contexts"`
+	Files     *[]string               `json:"files,omitempty"`
+	Source    string                  `json:"source"`
+	Warnings  []string                `json:"warnings"`
+}
+
+// SwitchDialplanContext defines model for SwitchDialplanContext.
+type SwitchDialplanContext struct {
+	Name  string               `json:"name"`
+	Rules []SwitchDialplanRule `json:"rules"`
+}
+
+// SwitchDialplanRule defines model for SwitchDialplanRule.
+type SwitchDialplanRule struct {
+	Actions    []SwitchAction               `json:"actions"`
+	Conditions []SwitchCondition            `json:"conditions"`
+	File       string                       `json:"file"`
+	ID         string                       `json:"id"`
+	IsDynamic  bool                         `json:"isDynamic"`
+	Name       string                       `json:"name"`
+	Target     *string                      `json:"target,omitempty"`
+	TargetKind SwitchDialplanRuleTargetKind `json:"targetKind"`
+}
+
+// SwitchDialplanRuleTargetKind defines model for SwitchDialplanRule.TargetKind.
+type SwitchDialplanRuleTargetKind string
+
+// SwitchGateway defines model for SwitchGateway.
+type SwitchGateway struct {
+	Address *string `json:"address,omitempty"`
+	IsUp    bool    `json:"isUp"`
+	Name    string  `json:"name"`
+	Profile string  `json:"profile"`
+	State   string  `json:"state"`
+}
+
+// SwitchMatchRequest defines model for SwitchMatchRequest.
+type SwitchMatchRequest struct {
+	Context SwitchMatchRequestContext `json:"context"`
+	Number  string                    `json:"number"`
+}
+
+// SwitchMatchRequestContext defines model for SwitchMatchRequest.Context.
+type SwitchMatchRequestContext string
+
+// SwitchMatchResult defines model for SwitchMatchResult.
+type SwitchMatchResult struct {
+	Matched    bool                        `json:"matched"`
+	Note       *string                     `json:"note,omitempty"`
+	Number     string                      `json:"number"`
+	Steps      []SwitchMatchStep           `json:"steps"`
+	Target     *string                     `json:"target,omitempty"`
+	TargetKind SwitchMatchResultTargetKind `json:"targetKind"`
+}
+
+// SwitchMatchResultTargetKind defines model for SwitchMatchResult.TargetKind.
+type SwitchMatchResultTargetKind string
+
+// SwitchMatchStep defines model for SwitchMatchStep.
+type SwitchMatchStep struct {
+	Captures    *[]string                 `json:"captures,omitempty"`
+	Context     string                    `json:"context"`
+	File        string                    `json:"file"`
+	NextContext *string                   `json:"nextContext,omitempty"`
+	Note        *string                   `json:"note,omitempty"`
+	RuleName    string                    `json:"ruleName"`
+	Target      *string                   `json:"target,omitempty"`
+	TargetKind  SwitchMatchStepTargetKind `json:"targetKind"`
+}
+
+// SwitchMatchStepTargetKind defines model for SwitchMatchStep.TargetKind.
+type SwitchMatchStepTargetKind string
+
+// SwitchRegistration defines model for SwitchRegistration.
+type SwitchRegistration struct {
+	Agent       *string `json:"agent,omitempty"`
+	AuthUser    *string `json:"authUser,omitempty"`
+	Contact     *string `json:"contact,omitempty"`
+	ExpiresAt   *string `json:"expiresAt,omitempty"`
+	Extension   string  `json:"extension"`
+	Host        *string `json:"host,omitempty"`
+	IP          *string `json:"ip,omitempty"`
+	IsReachable bool    `json:"isReachable"`
+	PingStatus  *string `json:"pingStatus,omitempty"`
+	Port        *int    `json:"port,omitempty"`
+	Profile     string  `json:"profile"`
+	Status      *string `json:"status,omitempty"`
+	Transport   *string `json:"transport,omitempty"`
+}
+
+// SwitchSnapshot defines model for SwitchSnapshot.
+type SwitchSnapshot struct {
+	Dialplan      SwitchDialplan       `json:"dialplan"`
+	Gateways      []SwitchGateway      `json:"gateways"`
+	GeneratedAt   time.Time            `json:"generatedAt"`
+	Registrations []SwitchRegistration `json:"registrations"`
+	Warnings      *[]string            `json:"warnings,omitempty"`
+}
+
 // SystemHealth defines model for SystemHealth.
 type SystemHealth struct {
 	// OldestSeq Oldest sequence still in the replay ring; a client behind it must resync.
@@ -3818,6 +4071,9 @@ type StaffQueueJSONRequestBody = StaffQueueRequest
 // CreateRecordingReviewJSONRequestBody defines body for CreateRecordingReview for application/json ContentType.
 type CreateRecordingReviewJSONRequestBody = CreateReviewRequest
 
+// MatchSwitchNumberJSONRequestBody defines body for MatchSwitchNumber for application/json ContentType.
+type MatchSwitchNumberJSONRequestBody = SwitchMatchRequest
+
 // CreateTestNumberJSONRequestBody defines body for CreateTestNumber for application/json ContentType.
 type CreateTestNumberJSONRequestBody = TestNumberWrite
 
@@ -4147,6 +4403,12 @@ type ServerInterface interface {
 	// GetReportQueues Per-queue aggregates
 	// (GET /reports/queues)
 	GetReportQueues(w http.ResponseWriter, r *http.Request, params GetReportQueuesParams)
+	// GetSwitch Read the switch SIP view
+	// (GET /switch)
+	GetSwitch(w http.ResponseWriter, r *http.Request)
+	// MatchSwitchNumber Test a number against the dialplan
+	// (POST /switch/match)
+	MatchSwitchNumber(w http.ResponseWriter, r *http.Request)
 	// GetSystemHealth Stream and trunk introspection
 	// (GET /system/health)
 	GetSystemHealth(w http.ResponseWriter, r *http.Request)
@@ -4804,6 +5066,18 @@ func (_ Unimplemented) GetReportOverview(w http.ResponseWriter, r *http.Request,
 // GetReportQueues Per-queue aggregates
 // (GET /reports/queues)
 func (_ Unimplemented) GetReportQueues(w http.ResponseWriter, r *http.Request, params GetReportQueuesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSwitch Read the switch SIP view
+// (GET /switch)
+func (_ Unimplemented) GetSwitch(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// MatchSwitchNumber Test a number against the dialplan
+// (POST /switch/match)
+func (_ Unimplemented) MatchSwitchNumber(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7968,6 +8242,34 @@ func (siw *ServerInterfaceWrapper) GetReportQueues(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetSwitch operation middleware
+func (siw *ServerInterfaceWrapper) GetSwitch(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSwitch(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MatchSwitchNumber operation middleware
+func (siw *ServerInterfaceWrapper) MatchSwitchNumber(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MatchSwitchNumber(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSystemHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetSystemHealth(w http.ResponseWriter, r *http.Request) {
 
@@ -8727,6 +9029,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/reports/queues", wrapper.GetReportQueues)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/switch", wrapper.GetSwitch)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/switch/match", wrapper.MatchSwitchNumber)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/system/health", wrapper.GetSystemHealth)

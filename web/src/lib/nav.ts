@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, Bot, BookUser, FileClock, Headphones, KeyRound, LayoutDashboard,
+  Activity, BarChart3, Bot, BookUser, FileClock, Headphones, KeyRound, LayoutDashboard, Network,
   ListChecks, Megaphone, Phone, FlaskConical, PhoneOff, PhoneCall, PhoneForwarded, ScrollText, ShieldCheck, Users, Webhook,
 } from 'lucide-react'
 
@@ -97,6 +97,9 @@ export const NAV: NavGroup[] = [
       // The trail names accounts and carries what their requests contained,
       // which is administration rather than supervision.
       { to: '/admin/audit', labelKey: 'nav.audit', icon: ScrollText, roles: ['ADMIN'], isReady: true },
+      // The switch's own SIP view. Administration, not supervision: it shows
+      // registration contacts and the static dialplan, and writes neither.
+      { to: '/admin/telephony', labelKey: 'nav.switch', icon: Network, roles: ['ADMIN'], isReady: true },
       // Where finished calls are sent, and whether they arrived. Here rather
       // than under Manage for the reason the audit trail is: Manage changes how
       // calls are handled, and a subscription changes nothing about a call.
