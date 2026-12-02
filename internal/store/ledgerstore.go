@@ -863,19 +863,31 @@ func (l *LedgerStore) InsertCallback(ctx context.Context, callID, queueID *uuid.
 	return callbackFromRow(row), nil
 }
 
-// ListCallbacks pages the work queue; an empty status lists everything, and
-// a nil callID every call's callbacks. The total counts the rows matching the
-// same filters, whatever the page.
+// ListCallbacks pages the work queue without a queue scope: every callback,
+// including one filed on a number with no fallback queue.
 func (l *LedgerStore) ListCallbacks(ctx context.Context, status string, callID *uuid.UUID, limit, offset int) ([]Callback, int64, error) {
+	return l.ListCallbacksFor(ctx, status, callID, nil, true, limit, offset)
+}
+
+// ListCallbacksFor pages the work queue under a queue scope. A non-nil agentID
+// restricts the rows to the queues that agent staffs; includeUnassigned admits
+// rows whose queue_id is null (a number with no fallback queue), which only an
+// administrator may see. A nil agentID with includeUnassigned false is the
+// supervisor view: every assigned callback, none of the unassigned ones.
+func (l *LedgerStore) ListCallbacksFor(ctx context.Context, status string, callID, agentID *uuid.UUID, includeUnassigned bool, limit, offset int) ([]Callback, int64, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	total, err := l.q.CountCallbacks(ctx, queries.CountCallbacksParams{Status: status, CallID: callID})
+	total, err := l.q.CountCallbacks(ctx, queries.CountCallbacksParams{
+		Status: status, CallID: callID, AgentID: agentID, IncludeUnassigned: includeUnassigned,
+	})
 	if err != nil {
 		return nil, 0, err
 	}
 	rows, err := l.q.ListCallbacks(ctx, queries.ListCallbacksParams{
-		Status: status, CallID: callID, PageLimit: int32(limit), PageOffset: int32(offset),
+		Status: status, CallID: callID, AgentID: agentID,
+		IncludeUnassigned: includeUnassigned,
+		PageLimit:         int32(limit), PageOffset: int32(offset),
 	})
 	if err != nil {
 		return nil, 0, err
@@ -889,6 +901,18 @@ func (l *LedgerStore) ListCallbacks(ctx context.Context, status string, callID *
 		out = append(out, cb)
 	}
 	return out, total, nil
+}
+
+// GetCallback reads one callback for an access check before claim, release or
+// completion. The update statements then decide whether the row is still open
+// or held by the caller, so this read never has to be authoritative about
+// status.
+func (l *LedgerStore) GetCallback(ctx context.Context, id uuid.UUID) (Callback, error) {
+	row, err := l.q.GetCallback(ctx, id)
+	if err != nil {
+		return Callback{}, err
+	}
+	return callbackFromRow(row), nil
 }
 
 // ClaimCallback marks an OPEN callback as being worked by one agent. A second

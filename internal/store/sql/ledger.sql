@@ -171,13 +171,24 @@ FROM callbacks c
 LEFT JOIN users u ON u.id = c.handled_by
 WHERE (sqlc.arg('status')::text = '' OR c.status = sqlc.arg('status'))
   AND (sqlc.narg('call_id')::uuid IS NULL OR c.call_id = sqlc.narg('call_id'))
+  AND (sqlc.narg('agent_id')::uuid IS NULL OR c.queue_id IN (
+    SELECT qa.queue_id FROM queue_agents qa WHERE qa.agent_id = sqlc.narg('agent_id')::uuid
+  ))
+  AND (sqlc.arg('include_unassigned')::boolean OR c.queue_id IS NOT NULL)
 ORDER BY c.created_at DESC
 LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
 
 -- name: CountCallbacks :one
-SELECT count(*) FROM callbacks
-WHERE (sqlc.arg('status')::text = '' OR status = sqlc.arg('status'))
-  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'));
+SELECT count(*) FROM callbacks c
+WHERE (sqlc.arg('status')::text = '' OR c.status = sqlc.arg('status'))
+  AND (sqlc.narg('call_id')::uuid IS NULL OR c.call_id = sqlc.narg('call_id'))
+  AND (sqlc.narg('agent_id')::uuid IS NULL OR c.queue_id IN (
+    SELECT qa.queue_id FROM queue_agents qa WHERE qa.agent_id = sqlc.narg('agent_id')::uuid
+  ))
+  AND (sqlc.arg('include_unassigned')::boolean OR c.queue_id IS NOT NULL);
+
+-- name: GetCallback :one
+SELECT * FROM callbacks WHERE id = $1;
 
 -- name: HandleCallback :one
 UPDATE callbacks

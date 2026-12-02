@@ -1176,7 +1176,7 @@ export interface paths {
         };
         /**
          * Page the promise queue
-         * @description Any signed-in role sees the same queue.
+         * @description An agent sees callbacks for the queues they staff; a supervisor sees every assigned callback; only an administrator also sees a callback with no queue (filed on a number with no fallback queue). An API key is a system credential and sees the whole pool unless it acts as an agent.
          */
         get: operations["listCallbacks"];
         put?: never;
