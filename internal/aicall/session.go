@@ -1312,6 +1312,10 @@ func (s *Session) handleModelEvent(event provider.Event) {
 			soFar: responseSoFar{text: s.turnWords()}})
 
 	case provider.EventTypeInputTranscript:
+		if event.IsFinal {
+			obs.ModelContent(s.log, "MODEL_CALLER_TRANSCRIPT", event.Text,
+				slog.String("itemId", event.ItemID), slog.Bool("isFinal", true), slog.String("contentFormat", "TEXT"))
+		}
 		s.onInputTranscript(event)
 
 	case provider.EventTypeOutputTranscript:
@@ -1321,6 +1325,11 @@ func (s *Session) handleModelEvent(event provider.Event) {
 		// The turn rides along so the line can be judged with the tool calls
 		// of its own response (claimWatch).
 		turn, isAside := s.turnState()
+		if event.IsFinal {
+			obs.ModelContent(s.log, "MODEL_BOT_TRANSCRIPT", event.Text,
+				slog.Int("turn", turn), slog.Bool("isFinal", true), slog.Bool("isAside", isAside),
+				slog.Bool("isMuted", s.isMutedTurn(turn)), slog.String("contentFormat", "TEXT"))
+		}
 		s.emit(Event{Type: EventTypeBotSaid, Text: event.Text, IsFinal: event.IsFinal,
 			Turn: turn, IsAside: isAside})
 

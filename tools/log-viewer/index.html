@@ -1,0 +1,268 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AICC · 日志查看器</title>
+  <style>
+    :root { --bg: #fafafa; --surface: #fff; --border: #e5e7eb; --text: #18181b; --muted: #71717a; --accent: #4f46e5; font: 13px/1.5 Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button, input, select { font: inherit; color: inherit; }
+    button, .file-button { height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 0 12px; cursor: pointer; white-space: nowrap; }
+    button:hover, .file-button:hover { border-color: var(--accent); }
+    button:disabled { opacity: .5; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .primary { background: var(--accent); border-color: var(--accent); color: white; }
+    header { padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { font-weight: 650; letter-spacing: .03em; padding-right: 16px; border-right: 1px solid var(--border); }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    .connection { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .dot { height: 6px; width: 6px; border-radius: 9999px; background: #d4d4d8; }
+    .connection.connected .dot { background: #16a34a; }
+    .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    main { padding: 24px; max-width: 1800px; margin: auto; }
+    .intro { display: flex; align-items: baseline; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+    .intro strong { font-size: 16px; font-weight: 600; }
+    #source { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .muted, .hint { color: var(--muted); }
+    .hint { font-size: 12px; }
+    .card { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow: hidden; }
+    .filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; padding: 16px; }
+    label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
+    input, select { width: 100%; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--surface); font-size: 13px; color: var(--text); }
+    .presets { border-top: 1px solid var(--border); padding: 12px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .preset { height: 28px; font-size: 12px; padding: 0 10px; }
+    .preset[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    #reset { margin-left: auto; font-size: 12px; }
+    .notice { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--border); border-left: 3px solid #f59e0b; border-radius: 6px; background: var(--surface); }
+    [hidden] { display: none !important; }
+    .results { margin-top: 16px; }
+    .results-meta { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .table-scroll { overflow: auto; max-height: calc(100vh - 390px); min-height: 240px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th { position: sticky; top: 0; text-align: left; z-index: 1; background: var(--surface); font-weight: 500; color: var(--muted); font-size: 12px; }
+    th, td { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+    td { font-size: 13px; font-variant-numeric: tabular-nums; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: var(--bg); }
+    .cell { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .time-col { width: 116px; } .level-col { width: 76px; } .event-col { width: 250px; } .id-col { width: 210px; }
+    .event-button, .id-button { display: block; border: 0; border-radius: 0; background: none; height: 35px; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+    .event-button { font-size: 12px; font-family: ui-monospace, monospace; }
+    .id-button { color: var(--accent); font-size: 12px; }
+    .badge { display: inline-block; padding: 1px 6px; border: 1px solid var(--border); border-radius: 9999px; font-size: 12px; }
+    .badge.ERROR, .badge.CRITICAL { color: #dc2626; border-color: #fecaca; }
+    .badge.WARN { color: #a16207; border-color: #fde68a; }
+    .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+    footer { margin-top: 12px; font-size: 12px; color: var(--muted); }
+    dialog { width: min(780px, calc(100vw - 48px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--surface); }
+    dialog::backdrop { background: #18181b55; }
+    .dialog-head { display: flex; gap: 12px; align-items: center; padding: 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .dialog-head strong { margin-right: auto; overflow-wrap: anywhere; }
+    pre { font: 12px/1.7 ui-monospace, monospace; padding: 16px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .file-button { display: inline-flex; align-items: center; color: var(--text); font-size: 13px; }
+    @media (max-width: 1100px) { .event-col { width: 205px; } .id-col { width: 175px; } }
+    @media (max-width: 800px) { header, main { padding: 16px; } .actions { margin-left: 0; } .filters { grid-template-columns: 1fr 1fr; } .table-scroll { max-height: 60vh; } table { min-width: 880px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">AICC</span><h1>日志查看器</h1>
+    <span id="connection" class="connection" role="status"><span class="dot"></span><span id="status">连接中…</span></span>
+    <div class="actions">
+      <label class="file-button" for="files">导入日志文件<input id="files" type="file" accept=".log,.jsonl,.txt" multiple hidden></label>
+      <button id="live" title="重新连接实时日志">实时连接</button>
+      <button id="pause">暂停显示</button>
+      <button id="clear">清空列表</button>
+    </div>
+  </header>
+  <main>
+    <div class="intro"><strong>应用运行日志</strong><span id="source" class="muted">正在连接日志文件…</span></div>
+    <section class="card" aria-label="筛选条件">
+      <div class="filters">
+        <label>全文搜索<input id="text" type="search" placeholder="事件、消息、状态或任意字段值"></label>
+        <label>通话 ID<input id="callId" placeholder="callId"></label>
+        <label>请求 ID<input id="requestId" placeholder="requestId"></label>
+        <label>通道 ID<input id="channelId" placeholder="channelId"></label>
+        <label>事件<input id="event" list="events" placeholder="全部事件 / 输入关键词"><datalist id="events"></datalist></label>
+        <label>级别<select id="level"><option value="">全部级别</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option><option>CRITICAL</option></select></label>
+        <label>开始时间（本地）<input id="from" type="datetime-local" step="1"></label>
+        <label>结束时间（本地）<input id="to" type="datetime-local" step="1"></label>
+      </div>
+      <div class="presets" aria-label="事件分类">
+        <span class="hint">快速筛选</span>
+        <button class="preset" data-group="all" aria-pressed="true">全部</button>
+        <button class="preset" data-group="http" aria-pressed="false">HTTP 请求</button>
+        <button class="preset" data-group="call" aria-pressed="false">通话与交换机</button>
+        <button class="preset" data-group="ai" aria-pressed="false">AI 与音频</button>
+        <button class="preset" data-group="model" aria-pressed="false">模型对话</button>
+        <button class="preset" data-group="sse" aria-pressed="false">事件流</button>
+        <button id="reset">重置筛选</button>
+      </div>
+    </section>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <section class="card results" aria-label="日志列表">
+      <div class="results-meta"><span id="meta" role="status">等待日志…</span><span class="hint">最新记录在前 · 点击事件查看完整 JSON · 点击 ID 快速筛选</span></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th class="time-col">本地时间</th><th class="level-col">级别</th><th class="event-col">事件</th><th class="id-col">通话 / 请求 ID</th><th>消息</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" class="empty">等待新日志，或导入已有日志文件。</div>
+      </div>
+    </section>
+    <footer>仅在当前浏览器中筛选。保留最近 3000 条，单次显示最多 500 条；完整记录以服务器日志文件为准。</footer>
+  </main>
+  <dialog id="detail" aria-label="日志详情">
+    <div class="dialog-head"><strong id="detail-title">日志详情</strong><button id="copy">复制 JSON</button><button id="close">关闭</button></div>
+    <section id="content-panel" hidden>
+      <div class="dialog-head"><strong>完整内容</strong><span id="content-status" class="hint"></span></div>
+      <pre id="content"></pre>
+    </section>
+    <pre id="json"></pre>
+  </dialog>
+  <script>
+    (() => {
+      const select = id => document.getElementById(id);
+      const filterIds = ['text', 'event', 'callId', 'requestId', 'channelId', 'level', 'from', 'to'];
+      const records = [];
+      const seen = new Set();
+      const seenIds = [];
+      let source, timer, snapshot = null, group = 'all', total = 0;
+      const stringify = value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+      const notice = message => { select('notice').textContent = message; select('notice').hidden = !message; };
+      const connection = (message, connected = false) => { select('status').textContent = message; select('connection').classList.toggle('connected', connected); };
+      const localTime = time => {
+        const date = new Date(time);
+        return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleTimeString('zh-CN', {hour12: false}) + '.' + String(date.getMilliseconds()).padStart(3, '0');
+      };
+      function schedule() { if (!timer) timer = setTimeout(() => { timer = null; render(); }, 200); }
+      function readableContent(value, path = '') {
+        if (value !== null && typeof value === 'object' && Object.keys(value).length) {
+          return Object.entries(value).map(([key, child]) => readableContent(child, path ? `${path}.${key}` : key)).join('\n\n');
+        }
+        return (path ? path + '\n' : '') + (typeof value === 'string' ? value : JSON.stringify(value));
+      }
+      function showDetail(record) {
+        select('json').textContent = JSON.stringify(record, null, 2);
+        select('content-panel').hidden = typeof record.content !== 'string';
+        if (typeof record.content === 'string') {
+          const parts = new Map();
+          if (record.contentId) {
+            for (const {record: item} of snapshot || records) {
+              if (item.contentId === record.contentId && item.callId === record.callId && typeof item.content === 'string' && Number.isInteger(item.contentPart)) parts.set(item.contentPart, item.content);
+            }
+          }
+          parts.set(record.contentPart || 1, record.content);
+          const ordered = [...parts].sort((a, b) => a[0] - b[0]);
+          const expected = record.contentParts || 1;
+          const complete = ordered.length === expected && ordered.every(([index], i) => index === i + 1);
+          let content = ordered.map(([, text]) => text).join(complete ? '' : '\n[缺失片段]\n');
+          select('content-status').textContent = complete ? `已合并 ${expected} 段` : `分段不完整：已有 ${ordered.length}/${expected} 段，请导入完整日志文件`;
+          if (complete && record.contentFormat === 'JSON') {
+            try { content = readableContent(JSON.parse(content)); } catch {}
+          }
+          select('content').textContent = content;
+        }
+        select('detail-title').textContent = stringify(record.event || record.msg || 'RAW_LOG');
+        select('copy').textContent = '复制 JSON';
+        select('detail').showModal();
+      }
+      function add(record, id = '') {
+        if (!record || typeof record !== 'object' || Array.isArray(record)) return;
+        if (id && seen.has(id)) return;
+        if (id) { seen.add(id); seenIds.push(id); if (seenIds.length > 6000) seen.delete(seenIds.shift()); }
+        total++;
+        records.push({record, search: JSON.stringify(record).toLowerCase()});
+        if (records.length > 3000) records.shift();
+        if (record.event === 'VIEWER_FILE') select('source').textContent = record.logFile || '日志文件';
+        if (['VIEWER_GAP', 'VIEWER_READ_ERROR', 'VIEWER_LINE_SKIPPED'].includes(record.event)) notice(record.msg);
+        schedule();
+      }
+      function render() {
+        const filters = Object.fromEntries(filterIds.map(id => [id, select(id).value.trim().toLowerCase()]));
+        const from = filters.from ? new Date(filters.from).valueOf() : -Infinity;
+        const to = filters.to ? new Date(filters.to).valueOf() : Infinity;
+        const input = snapshot || records;
+        const matching = input.filter(({record, search}) => {
+          const event = stringify(record.event);
+          if (group === 'http' && !/^HTTP_/.test(event)) return false;
+          if (group === 'call' && !/^(CALL_|SWITCH_|PARTY_)/.test(event)) return false;
+          if (group === 'ai' && !/^(MODEL_|TOOL_|AUDIO_)/.test(event) && !/^(ai |first (media|bot audio)|turn latency)/.test(stringify(record.msg))) return false;
+          if (group === 'model' && !/^MODEL_/.test(event)) return false;
+          if (group === 'sse' && !/^SSE_/.test(event)) return false;
+          if (filters.text && !search.includes(filters.text)) return false;
+          if (['event', 'callId', 'requestId', 'channelId'].some(key => filters[key] && !stringify(record[key]).toLowerCase().includes(filters[key]))) return false;
+          if (filters.level && stringify(record.level || 'INFO').toLowerCase() !== filters.level) return false;
+          if (filters.from || filters.to) {
+            const time = new Date(record.time).valueOf();
+            if (!Number.isFinite(time) || time < from || time > to) return false;
+          }
+          return true;
+        });
+        const visible = matching.slice(-500).reverse();
+        select('meta').textContent = `匹配 ${matching.length} 条 · 显示 ${visible.length} 条 · 已接收 ${total} 条` + (snapshot ? ` · 显示已暂停（新增 ${Math.max(0, total - snapshot.total)} 条）` : '');
+        const fragment = document.createDocumentFragment();
+        for (const {record} of visible) {
+          const row = document.createElement('tr');
+          const timeCell = document.createElement('td');
+          timeCell.textContent = localTime(record.time); timeCell.title = stringify(record.time); row.append(timeCell);
+          const levelCell = document.createElement('td'), badge = document.createElement('span');
+          const level = stringify(record.level || 'INFO').toUpperCase();
+          badge.className = 'badge ' + (['DEBUG', 'INFO', 'WARN', 'ERROR', 'CRITICAL'].includes(level) ? level : ''); badge.textContent = level; levelCell.append(badge); row.append(levelCell);
+          const eventCell = document.createElement('td'), eventButton = document.createElement('button');
+          eventButton.className = 'event-button'; eventButton.textContent = stringify(record.event || record.msg || 'RAW_LOG'); eventButton.title = eventButton.textContent + ' · 查看详情';
+          eventButton.onclick = () => showDetail(record);
+          eventCell.append(eventButton); row.append(eventCell);
+          const idCell = document.createElement('td'), idKey = record.callId ? 'callId' : record.requestId ? 'requestId' : record.channelId ? 'channelId' : '';
+          if (idKey) { const button = document.createElement('button'); button.className = 'id-button'; button.textContent = stringify(record[idKey]); button.title = `按 ${idKey} 筛选：${button.textContent}`; button.onclick = () => { select(idKey).value = stringify(record[idKey]); render(); }; idCell.append(button); }
+          else idCell.textContent = '—'; row.append(idCell);
+          const messageCell = document.createElement('td'), message = document.createElement('span');
+          message.className = 'cell'; message.textContent = stringify(record.content ?? record.msg ?? record.message ?? ''); message.title = message.textContent; messageCell.append(message); row.append(messageCell);
+          fragment.append(row);
+        }
+        select('rows').replaceChildren(fragment);
+        select('empty').hidden = Boolean(visible.length);
+        select('empty').textContent = records.length ? '没有匹配的日志。可调整条件或重置筛选。' : '等待新日志，或导入已有日志文件。';
+        const names = [...new Set(input.map(item => stringify(item.record.event)).filter(Boolean))].sort().slice(0, 200);
+        select('events').replaceChildren(...names.map(name => { const option = document.createElement('option'); option.value = name; return option; }));
+      }
+      function setGroup(next) { group = next; document.querySelectorAll('[data-group]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.group === group))); }
+      filterIds.forEach(id => select(id).addEventListener('input', schedule));
+      document.querySelectorAll('[data-group]').forEach(button => button.onclick = () => { setGroup(button.dataset.group); render(); });
+      select('reset').onclick = () => { filterIds.forEach(id => select(id).value = ''); setGroup('all'); render(); };
+      select('pause').onclick = () => { if (snapshot) { snapshot = null; } else { snapshot = records.slice(); snapshot.total = total; } select('pause').textContent = snapshot ? '继续显示' : '暂停显示'; render(); };
+      select('clear').onclick = () => { records.length = 0; total = 0; snapshot = null; select('pause').textContent = '暂停显示'; notice(''); render(); };
+      select('close').onclick = () => select('detail').close();
+      select('copy').onclick = async () => { try { await navigator.clipboard.writeText(select('json').textContent); select('copy').textContent = '已复制'; } catch { const range = document.createRange(); range.selectNodeContents(select('json')); const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); select('copy').textContent = '请按 Ctrl+C 复制'; } };
+      function connect() {
+        if (location.protocol === 'file:') { connection('离线文件模式'); select('source').textContent = '选择本地日志文件查看'; select('live').disabled = true; return; }
+        source?.close(); connection('连接中…');
+        source = new EventSource('/events?tail=300');
+        source.onopen = () => connection('实时已连接', true);
+        source.onerror = () => connection('连接中断 · 正在自动重连');
+        source.onmessage = event => { try { add(JSON.parse(event.data), event.lastEventId); } catch { notice('收到无法解析的记录，请检查原始日志文件。'); } };
+      }
+      select('live').onclick = connect;
+      select('files').onchange = async event => {
+        const files = [...event.target.files];
+        if (!files.length) return;
+        if (files.some(file => file.size > 20 * 1024 * 1024)) { notice('单个导入文件最多 20 MiB，请先截取需要的时间范围。'); event.target.value = ''; return; }
+        source?.close(); records.length = 0; total = 0; snapshot = null; seen.clear(); seenIds.length = 0; select('pause').textContent = '暂停显示'; notice(''); connection('离线文件模式');
+        try {
+          for (const file of files) {
+            const text = await file.text();
+            for (const line of text.split(/\r?\n/)) { if (!line.trim()) continue; try { const record = JSON.parse(line); if (record && typeof record === 'object' && !Array.isArray(record)) add(record); else add({event: 'RAW_LOG', msg: line, logFile: file.name}); } catch { add({event: 'RAW_LOG', msg: line, logFile: file.name}); } }
+          }
+          select('source').textContent = files.map(file => file.name).join(' · '); render();
+        } catch { notice('文件读取失败，请重新选择文件。'); }
+        event.target.value = '';
+      };
+      window.addEventListener('beforeunload', () => source?.close());
+      connect(); render();
+    })();
+  </script>
+</body>
+</html>

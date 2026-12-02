@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -279,7 +280,18 @@ func (s *Session) sendEvent(payload any) error {
 	if s.wireTap != nil {
 		s.wireTap(true, data)
 	}
-	return s.sendFrame(data)
+	contentID := s.logOutboundContent(data)
+	started := time.Now()
+	err = s.sendFrame(data)
+	if contentID != "" {
+		outcome := "SENT"
+		if err != nil {
+			outcome = "FAILED"
+		}
+		s.log.Info("model message send result", "event", "MODEL_MESSAGE_RESULT",
+			"contentId", contentID, "outcome", outcome, "durationMs", time.Since(started).Milliseconds())
+	}
+	return err
 }
 
 // receive reads and decodes the next event.

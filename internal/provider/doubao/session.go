@@ -100,9 +100,11 @@ var ErrTextCueUnsupported = errors.New(
 
 // Session is one conversation with the engine.
 type Session struct {
-	profile provider.Profile
-	apiKey  string
-	log     *slog.Logger
+	profile       provider.Profile
+	apiKey        string
+	log           *slog.Logger
+	contentPrompt atomic.Pointer[string]
+	contentTrace  contentTrace // readLoop only; diagnostics never drive call state
 
 	events chan provider.Event
 	conn   *wsconn.Conn

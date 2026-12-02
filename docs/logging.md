@@ -4,9 +4,110 @@ The application writes to stderr and, by default, `logs/aicc-<starttime>.log`
 relative to its working directory. Each process start opens a new file.
 `AICC_LOG_DIR` changes the directory. `AICC_ENV=dev` uses text; `prod` uses JSON.
 The default `AICC_LOG_LEVEL=info` includes request/control results, actual party
-state changes, model turn boundaries, playback drain and audio summaries.
+state changes, model turn boundaries, playback drain and audio summaries. It
+also captures complete model prompts, instruction updates, final caller/model
+transcripts, tool arguments and tool results. These records contain customer
+conversation data.
 No browser upload, centralized search service or automatic diagnostic bundle
 is required. Browser diagnostics stay in the local developer console.
+
+## Browser viewer
+
+On the current production deployment, open `http://10.1.91.56:9080/` and sign
+in with the separate log-viewer account supplied during installation. No SSH
+tunnel or terminal is needed for ordinary use. The independent
+`aicc-log-viewer.service` starts at boot; its files are in
+`/opt/aicc-log-viewer`, outside the application's build checkout. Login is
+required for both the page and its live event stream. This HTTP endpoint is
+intended for the existing internal network.
+
+The standalone viewer in `tools/log-viewer` serves a static page and streams
+appended records through a separate read-only Python process. It does not add
+an application route or restart the call service. Python 3.10+ is required.
+
+For an optional temporary instance on another host, after copying the files:
+
+```sh
+cd /opt/aicc
+LOG_DIR=$(docker volume inspect --format '{{.Mountpoint}}' aicc_app-logs)
+python3 tools/log-viewer/server.py --log-dir "$LOG_DIR" --host 127.0.0.1 --port 9080
+```
+
+From a workstation, in another terminal:
+
+```sh
+ssh -N -L 9080:127.0.0.1:9080 home@10.1.91.56
+```
+
+Open `http://127.0.0.1:9080/`. The page loads the most recent 300 cached records
+and follows new ones. Filters include text, event, level, call/request/channel
+IDs and local time range. Click an event to inspect the full JSON or an ID to
+filter it. Pause freezes the display while bounded reception continues.
+
+The service caches at most 1000 records, initially from the latest file's last
+512 KiB. Each browser retains 3000 and displays up to 500 matches. File
+switching follows timestamped `aicc-*.log` filenames; late writes to an older
+process's file are not followed. Oversized lines, slow clients and expired
+resume points produce explicit viewer warnings. Use original files for full
+history. Browser receipt is not evidence that a person heard call audio.
+
+The CLI listener defaults to loopback. Listening outside loopback requires a
+separate `--password-file`; it does not use application sessions or operating
+system passwords. The installed service enables this browser login. For a
+loopback-only instance, use the SSH tunnel above. No logs are uploaded by the page. For offline review, open
+`tools/log-viewer/index.html` directly and import `.log` files (20 MiB per
+file). A static page alone cannot read a server-side Docker volume.
+
+## Read a model conversation
+
+After deploying this code and updating the separate viewer's `index.html`,
+open the existing log page, enter the call's `callId`, and choose **模型对话**.
+Click an event to open **完整内容**. JSON string values are shown with their
+real line breaks; the original record remains below. The viewer merges parts
+that share a `contentId`, even when the active filter hides some parts. If the
+browser cache lacks parts, it shows an explicit incomplete-content message;
+import the complete original log file to retrieve them.
+
+| Event / wireType | What to inspect |
+| --- | --- |
+| `MODEL_MESSAGE_SENDING`, `session.update` (Realtime) or `session.create`/`session.update` (Doubao) | `content` contains complete standing instructions and, on initial configuration, tool definitions. Doubao also sends tool definitions on updates. |
+| `MODEL_MESSAGE_SENDING`, `response.create` | Per-response override instructions, including opening/closing lines and recovery cues; a bare request reuses the provider's conversation state. |
+| `MODEL_MESSAGE_SENDING`, `conversation.item.create` | Text cues, tool output and any steering merged into the output. |
+| `MODEL_MESSAGE_SENDING`, `speech_text_buffer.commit` | The exact line the application asks Doubao to say. |
+| `MODEL_MESSAGE_RESULT` | `contentId` joins to the attempted send; `SENT` means transport success, `FAILED` means the existing send failed. It does not prove provider acceptance. |
+| `MODEL_MESSAGE_RECEIVED`, `response.function_call_arguments.done` | Complete model tool names, IDs and argument strings. |
+| `MODEL_CALLER_TRANSCRIPT` / `MODEL_BOT_TRANSCRIPT` | Full final caller/model text. The model record has the local `turn` and `isMuted`; generated words are not proof of completed playback. |
+| `MODEL_RESPONSE_TEXT` | Partial model text preserved after interruption, connection loss or a long stream chunk. `reason` explains the boundary. |
+| `MODEL_ROUND_STARTED` / `MODEL_ROUND_FINISHED` | Available provider response ID, `providerTurn`, and `promptId` referring to the last attempted session configuration at round creation. Check its send result and provider acknowledgement. |
+
+Content records use `contentId`, `contentPart` (one-based) and `contentParts`.
+Each part contains at most 16 KiB of unescaped UTF-8 content, without cutting
+a character or truncating the message. To reconstruct outside the viewer,
+group by `contentId` and concatenate `content` in `contentPart` order before
+parsing JSON. `contentFormat=JSON` is a provider message; `TEXT` is plain text.
+Long streamed answers may have earlier `STREAM_CHUNK` partials as well as a
+final transcript; these are overlapping observations, not extra model turns.
+
+`generationMs` measures local receipt of the provider's response start to its
+end, `firstAudioMs` measures start to its first audio chunk, and
+`callerToFirstAudioMs`, when available, measures the caller speech-stop event
+to that first chunk. Doubao uses audio start/end events; a delayed usage-only
+`response.done` is not a second turn ending. These are application observations,
+not a vendor's internal model-only inference time or caller playback latency.
+
+Realtime sessions retain history at the provider. Initial instructions are
+logged once and each update, temporary override, history deletion/truncation,
+tool result and final transcript is logged when it crosses this application.
+The application cannot see vendor-internal prompts, reasoning or a separate
+gateway's internal ASR/LLM/TTS requests; those require that service's own logs.
+No model request is replayed or conversation state changed to obtain a log.
+
+Linux examples:
+
+```sh
+rg 'MODEL_' logs/ -g 'aicc-*.log'
+rg --fixed-strings 'CALL-UUID-HERE' logs/ -g 'aicc-*.log'
+```
 
 ## Start with the failed request or call
 
@@ -85,9 +186,12 @@ and the final CDR to understand the whole call.
 Set `AICC_LOG_LEVEL=debug` in the application's existing environment/.env and
 apply it on the next normal restart. Do not restart a live call just to obtain
 logs. This enables existing provider event summaries, including available
-response/item IDs, sizes and switch details. Model audio/text deltas are not
-printed at INFO, and no new raw audio, prompt, transcript or tool body capture
-is introduced. Return to INFO after a short reproduction to limit volume.
+response/item IDs, sizes and switch details. Complete conversation content is
+already visible at INFO. Audio frames and base64 audio are excluded; ordinary
+text deltas are collected until a final transcript arrives. Interrupted text
+without a final is preserved as partial content, with `isFinal=false`.
+Long streams are flushed in bounded chunks. Return to INFO after a short
+reproduction to limit volume.
 
 In browser developer tools, enable Preserve log and show Verbose messages to
 see DEBUG console records such as `SSE_OPENED`, `SSE_DISCONNECTED`, `SSE_RESET`
@@ -116,8 +220,9 @@ permission-filtered stream are expected.
 - Existing synchronous log I/O, file retention and disk-capacity limitations
   remain. This change adds no rotation or slow-disk isolation.
 - Browser console output is local and can disappear on tab closure. Review
-  diagnostic material before sharing; existing logs/CDRs may contain customer
-  data even though these new records exclude complete content and credentials.
+  diagnostic material before sharing; logs now include complete prompts,
+  customer speech, tool parameters and results. Connection credentials are not
+  captured by these records.
 
 ## Reducing output and reverting
 

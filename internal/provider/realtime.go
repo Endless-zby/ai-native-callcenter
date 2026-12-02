@@ -110,9 +110,11 @@ type responseRequest struct {
 // Realtime is a session against any provider speaking the realtime protocol.
 // Vendor differences live entirely in its Profile.
 type Realtime struct {
-	profile Profile
-	apiKey  string
-	log     *slog.Logger
+	profile       Profile
+	apiKey        string
+	log           *slog.Logger
+	contentPrompt syncatomic.Pointer[string]
+	contentTrace  realtimeContentTrace // readLoop only; never used for call decisions
 
 	events chan Event
 	conn   *wsconn.Conn
@@ -1689,6 +1691,7 @@ func (r *Realtime) readLoop() {
 	for {
 		event, raw, err := r.receive()
 		if err != nil {
+			r.flushContentText("CONNECTION_CLOSED")
 			// There is no reconnect: the provider holds conversation state
 			// that cannot be rebuilt, so a lost socket ends the session and
 			// the call is routed somewhere a person can take it.
@@ -1718,6 +1721,7 @@ func (r *Realtime) readLoop() {
 			continue
 		}
 		r.traceEvent(event)
+		r.logInboundContent(event, raw)
 		r.handle(event)
 	}
 }
