@@ -65,6 +65,7 @@ function TelephonyPage() {
             <TabsTrigger value="gateways">{t('switch.gateways')}</TabsTrigger>
             <TabsTrigger value="dialplan">{t('switch.dialplan')}</TabsTrigger>
             <TabsTrigger value="match">{t('switch.match')}</TabsTrigger>
+            <TabsTrigger value="guide">{t('switch.guide')}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="registrations">
@@ -85,6 +86,9 @@ function TelephonyPage() {
           </TabsContent>
           <TabsContent value="match">
             <Match />
+          </TabsContent>
+          <TabsContent value="guide">
+            <Guide />
           </TabsContent>
         </Tabs>
       )}
@@ -309,6 +313,78 @@ function Match() {
           <p className="mt-3 text-xs text-muted-foreground">{t('switch.legend')}</p>
         </div>
       )}
+    </div>
+  )
+}
+
+
+function Guide() {
+  const { t } = useTranslation()
+  const terms = [
+    ['switch.termProfile', 'switch.termProfileText'],
+    ['switch.termRegistration', 'switch.termRegistrationText'],
+    ['switch.termContact', 'switch.termContactText'],
+    ['switch.termUserAgent', 'switch.termUserAgentText'],
+    ['switch.termExtension', 'switch.termExtensionText'],
+    ['switch.termGateway', 'switch.termGatewayText'],
+    ['switch.termDialplan', 'switch.termDialplanText'],
+    ['switch.termContext', 'switch.termContextText'],
+    ['switch.termRule', 'switch.termRuleText'],
+    ['switch.termCondition', 'switch.termConditionText'],
+    ['switch.termAction', 'switch.termActionText'],
+    ['switch.termBridge', 'switch.termBridgeText'],
+    ['switch.termTransfer', 'switch.termTransferText'],
+    ['switch.termUserDial', 'switch.termUserDialText'],
+    ['switch.termGatewayDial', 'switch.termGatewayDialText'],
+    ['switch.termDID', 'switch.termDIDText'],
+    ['switch.termQueue', 'switch.termQueueText'],
+    ['switch.termLua', 'switch.termLuaText'],
+    ['switch.termNAT', 'switch.termNATText'],
+    ['switch.termCapture', 'switch.termCaptureText'],
+    ['switch.termSchedule', 'switch.termScheduleText'],
+  ]
+
+  return (
+    <div className="max-w-4xl space-y-6">
+      <section>
+        <h3 className="text-sm font-medium">{t('switch.guideContextTitle')}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t('switch.guideContextBody')}</p>
+        <table className="mt-3 w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <th className="py-2 pr-4">{t('switch.guideSource')}</th>
+              <th className="py-2">{t('switch.guideStartingContext')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b">
+              <td className="py-2 pr-4">{t('switch.guideInternal')}</td>
+              <td className="py-2 font-mono">aicc</td>
+            </tr>
+            <tr className="border-b">
+              <td className="py-2 pr-4">{t('switch.guideExternal')}</td>
+              <td className="py-2 font-mono">public</td>
+            </tr>
+            <tr>
+              <td className="py-2 pr-4">{t('switch.guideTransfer')}</td>
+              <td className="py-2">{t('switch.guideTransferContext')}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-muted-foreground">{t('switch.guideContextNote')}</p>
+      </section>
+
+      <section>
+        <h3 className="text-sm font-medium">{t('switch.guideTermsTitle')}</h3>
+        <dl className="mt-2 divide-y rounded-md border">
+          {terms.map(([term, text]) => (
+            <div key={term} className="grid gap-1 px-3 py-2 sm:grid-cols-[180px_1fr]">
+              <dt className="font-mono text-xs font-medium">{t(term)}</dt>
+              <dd className="text-sm text-muted-foreground">{t(text)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   )
 }
