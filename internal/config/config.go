@@ -341,8 +341,11 @@ type Config struct {
 	// means the screen says the dialplan is unavailable rather than inventing
 	// rules.
 	SwitchDialplanDir string
-	OTLPEndpoint      string // empty disables trace export
-	ServiceName       string
+	// SwitchDialplanSiteDir is AICC_DIALPLAN_SITE_DIR: the deployment's
+	// aicc/*.xml files, mounted separately from the base tree. Optional.
+	SwitchDialplanSiteDir string
+	OTLPEndpoint          string // empty disables trace export
+	ServiceName           string
 
 	// ExtensionRange is the pool an agent's phone number is allocated from,
 	// written "low-high". One var rather than the two the RTP range uses
@@ -607,6 +610,7 @@ func Load() (Config, error) {
 		LogLevel:                      env("AICC_LOG_LEVEL", "info"),
 		LogDir:                        env("AICC_LOG_DIR", "logs"),
 		SwitchDialplanDir:             env("AICC_DIALPLAN_DIR", "/etc/aicc/dialplan"),
+		SwitchDialplanSiteDir:         env("AICC_DIALPLAN_SITE_DIR", "/etc/aicc/dialplan-site"),
 		OTLPEndpoint:                  env("AICC_OTLP_ENDPOINT", ""),
 		ServiceName:                   env("AICC_SERVICE_NAME", "aicc"),
 		ExtensionRange:                env("AICC_EXTENSION_RANGE", "1000-1999"),
@@ -852,6 +856,10 @@ func (c Config) validate() error {
 	if c.SwitchDialplanDir != "" && !filepath.IsAbs(c.SwitchDialplanDir) {
 		errs = append(errs, fmt.Errorf(
 			"AICC_DIALPLAN_DIR must be an absolute path, got %q", c.SwitchDialplanDir))
+	}
+	if c.SwitchDialplanSiteDir != "" && !filepath.IsAbs(c.SwitchDialplanSiteDir) {
+		errs = append(errs, fmt.Errorf(
+			"AICC_DIALPLAN_SITE_DIR must be an absolute path, got %q", c.SwitchDialplanSiteDir))
 	}
 	if c.BotEchoDumpDir != "" && !filepath.IsAbs(c.BotEchoDumpDir) {
 		// A relative path resolves against the working directory, which on a

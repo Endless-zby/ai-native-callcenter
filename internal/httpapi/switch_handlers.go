@@ -54,7 +54,7 @@ func (s *Server) GetSwitch(w http.ResponseWriter, r *http.Request) {
 		warnings = append(warnings, "the switch reader is not configured")
 	}
 
-	doc, err := dialplan.Load(s.cfg.SwitchDialplanDir)
+	doc, err := dialplan.LoadDirs(s.cfg.SwitchDialplanDir, s.cfg.SwitchDialplanSiteDir)
 	out.Dialplan = switchDialplanOf(doc, err)
 	if err != nil && !errors.Is(err, dialplan.ErrUnavailable) {
 		warnings = append(warnings, "cannot read dialplan: "+err.Error())
@@ -179,7 +179,7 @@ func (s *Server) MatchSwitchNumber(w http.ResponseWriter, r *http.Request) {
 			"context must be AICC, PUBLIC or BOTH", map[string]any{"field": "context"})
 		return
 	}
-	doc, err := dialplan.Load(s.cfg.SwitchDialplanDir)
+	doc, err := dialplan.LoadDirs(s.cfg.SwitchDialplanDir, s.cfg.SwitchDialplanSiteDir)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, CodeStorageDown,
 			"the dialplan is not available on this deployment", nil)

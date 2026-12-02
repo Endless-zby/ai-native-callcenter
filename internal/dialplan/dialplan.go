@@ -65,6 +65,54 @@ type Document struct {
 // walk: aicc.xml before aicc/*, public.xml before public/*, which is how the
 // switch's own X-PRE-PROCESS includes append the deployment's files.
 func Load(dir string) (Document, error) {
+	return LoadDirs(dir)
+}
+
+// LoadDirs reads several roots in order. The base tree and the deployment's
+// aicc/*.xml are mounted separately (a nested read-only mount cannot create
+// its own mountpoint), and their contexts are merged into one document.
+func LoadDirs(dirs ...string) (Document, error) {
+	var merged Document
+	var firstErr error
+	for _, dir := range dirs {
+		dir = strings.TrimSpace(dir)
+		if dir == "" {
+			continue
+		}
+		if merged.Source != "" {
+			merged.Source += ","
+		}
+		merged.Source += dir
+		doc, err := loadDir(dir)
+		if err != nil && !errors.Is(err, ErrUnavailable) && firstErr == nil {
+			firstErr = err
+		}
+		merged.Files = append(merged.Files, doc.Files...)
+		merged.Warnings = append(merged.Warnings, doc.Warnings...)
+		for _, context := range doc.Contexts {
+			found := false
+			for i := range merged.Contexts {
+				if merged.Contexts[i].Name == context.Name {
+					merged.Contexts[i].Rules = append(merged.Contexts[i].Rules, context.Rules...)
+					found = true
+					break
+				}
+			}
+			if !found {
+				merged.Contexts = append(merged.Contexts, context)
+			}
+		}
+	}
+	if len(merged.Contexts) == 0 {
+		if firstErr != nil {
+			return merged, firstErr
+		}
+		return merged, ErrUnavailable
+	}
+	return merged, nil
+}
+
+func loadDir(dir string) (Document, error) {
 	if strings.TrimSpace(dir) == "" {
 		return Document{Source: dir}, ErrUnavailable
 	}
