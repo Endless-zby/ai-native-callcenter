@@ -949,7 +949,7 @@ function PhaseGraph({
  * rather than by an HTTP call — listed so a reader sees the whole vocabulary
  * the model can use, not just the part this flow added.
  */
-const BUILTIN_TOOLS = ['transfer_to_agent', 'take_message', 'hangup'] as const
+const BUILTIN_TOOLS = ['transfer_to_agent', 'take_message', 'hangup', 'get_current_time'] as const
 
 function ToolTable({ spec, lang }: { spec: FlowSpec; lang: SpecLang }) {
   const { t } = useTranslation()
