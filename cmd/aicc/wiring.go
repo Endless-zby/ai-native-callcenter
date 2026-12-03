@@ -733,7 +733,12 @@ func botConfig(
 	dialForm phonenum.DialForm,
 	quotaMeter *ratemeter.Meter,
 	enableSearch bool,
+	turns ...provider.TurnDetection,
 ) aicall.OrchestratorConfig {
+	turn := provider.DefaultTurnDetection()
+	if len(turns) > 0 {
+		turn = turns[0]
+	}
 	return aicall.OrchestratorConfig{
 		UAS: uas,
 		// Every session reports its tokens and refusals to the process's rate
@@ -778,6 +783,8 @@ func botConfig(
 		DialForm:           dialForm,
 		// AICC_ENABLE_SEARCH: the provider's own web search on every call.
 		EnableSearch: enableSearch,
+		// AICC_TURN_MODE / _THRESHOLD / _SILENCE_MS.
+		Turn: turn,
 	}
 }
 

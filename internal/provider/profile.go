@@ -188,6 +188,11 @@ type Profile struct {
 	// the reduced retry drops it.
 	AcceptsSearch bool
 
+	// AcceptsSmartTurn means the provider accepts smart_turn / smart_turn_v2
+	// in turn_detection. True on qwen; a deployment that selects a semantic
+	// mode on another provider is sent server_vad instead.
+	AcceptsSmartTurn bool
+
 	// AcceptsResponseToolChoice means a response.create may carry tool_choice
 	// in its response object and the engine obeys it, and this client sends
 	// "none" on every request for a line (SpeakText: a phase's announce, the
@@ -342,6 +347,8 @@ func QwenProfile() Profile {
 		// so this says the session can be asked and AICC_ENABLE_SEARCH says
 		// whether this deployment asks.
 		AcceptsSearch: true,
+		// smart_turn / smart_turn_v2 are Qwen-Audio-Realtime turn modes.
+		AcceptsSmartTurn: true,
 
 		AcceptsG711:  false,
 		LinearInput:  media.PCM16Format(media.RateProviderIn),

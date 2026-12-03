@@ -662,3 +662,23 @@ func TestEchoSuppressionIsOffByDefault(t *testing.T) {
 		t.Fatalf("unparsable: on %v, err %v", c.IsBotEchoSuppressionEnabled, err)
 	}
 }
+
+func TestTurnDetectionSettings(t *testing.T) {
+	t.Setenv("AICC_ENV", "dev")
+	t.Setenv("AICC_TURN_MODE", "smart_turn_v2")
+	t.Setenv("AICC_TURN_THRESHOLD", "0.7")
+	t.Setenv("AICC_TURN_SILENCE_MS", "800")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.TurnMode != "smart_turn_v2" || !cfg.IsTurnThresholdSet ||
+		cfg.TurnThreshold != 0.7 || cfg.TurnSilenceMs != 800 {
+		t.Fatalf("turn settings = %+v", cfg)
+	}
+
+	t.Setenv("AICC_TURN_MODE", "not-a-mode")
+	if _, err := Load(); err == nil {
+		t.Fatal("an unknown turn mode was accepted")
+	}
+}

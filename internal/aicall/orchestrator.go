@@ -201,6 +201,9 @@ type OrchestratorConfig struct {
 	// Profile is the provider this deployment runs, resolved at startup. The
 	// same one answers every call, whatever language it is in.
 	Profile provider.Profile
+	// Turn is the deployment's turn-detection choice. Zero means the
+	// provider's default (server_vad at 500 ms).
+	Turn provider.TurnDetection
 	// EnableSearch asks the provider to ground answers with its own web
 	// search on every call (AICC_ENABLE_SEARCH); the provider's profile
 	// decides whether it takes the field.
@@ -510,7 +513,7 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 		})
 	}
 
-	sessionCfg := o.sessionConfig(sessionConfigFor(spec, runtime, language, o.cfg.EnableSearch), actions.isArmed, log)
+	sessionCfg := o.sessionConfig(sessionConfigFor(spec, runtime, language, o.cfg.EnableSearch, o.cfg.Turn), actions.isArmed, log)
 	sessionCfg.OnCutAcknowledged = actions.onCutAcknowledged
 	// Listen before opening only on a call this platform placed to a customer:
 	// on an inbound or internal call the caller expects to be greeted, and a
@@ -574,7 +577,21 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 //
 // enableSearch is the deployment's AICC_ENABLE_SEARCH; a provider whose
 // profile does not accept the field ignores it.
-func sessionConfigFor(spec *flow.Spec, runtime *flow.Runtime, language string, enableSearch bool) provider.SessionConfig {
+func turnOrDefault(turn provider.TurnDetection) provider.TurnDetection {
+	if turn.Type == "" && turn.SilenceMs == 0 && !turn.IsThresholdSet {
+		return provider.DefaultTurnDetection()
+	}
+	if turn.Type == "" {
+		turn.Type = provider.TurnServerVAD
+	}
+	return turn
+}
+
+func sessionConfigFor(spec *flow.Spec, runtime *flow.Runtime, language string, enableSearch bool, turns ...provider.TurnDetection) provider.SessionConfig {
+	turn := provider.DefaultTurnDetection()
+	if len(turns) > 0 {
+		turn = turns[0]
+	}
 	return provider.SessionConfig{
 		Instructions: runtime.Instructions(),
 		Language:     language,
@@ -582,7 +599,7 @@ func sessionConfigFor(spec *flow.Spec, runtime *flow.Runtime, language string, e
 		// to the provider profile's default.
 		Voice:        spec.Global.Voice,
 		Temperature:  spec.Global.Temperature,
-		Turn:         provider.DefaultTurnDetection(),
+		Turn:         turnOrDefault(turn),
 		Tools:        runtime.Tools(),
 		OpeningText:  runtime.Announce(),
 		EnableSearch: enableSearch,

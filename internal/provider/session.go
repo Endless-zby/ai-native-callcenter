@@ -222,19 +222,33 @@ func AwaitOpeningGate(ctx context.Context, gate <-chan struct{}, closed <-chan s
 	}
 }
 
-// TurnDetection configures turn taking. Every call ends a caller's turn after
-// a fixed silence (server-side VAD): it is the only mode that meets the latency
-// budget. Semantic turn detection was removed with no flow field or setting
-// asking for it; it comes back with a measured reason.
+// TurnDetection configures turn taking. The default is server-side VAD: the
+// caller's turn ends after a fixed silence, which is the mode that meets the
+// latency budget. Semantic modes are a deployment choice (AICC_TURN_MODE) and
+// are only sent to a provider that accepts them.
 type TurnDetection struct {
-	// SilenceMs is how long a pause ends a turn. It is the single biggest
-	// knob in the response-latency budget.
+	// Type is server_vad, smart_turn, smart_turn_v2, or empty for server_vad.
+	// A provider that does not accept a semantic mode falls back to server_vad.
+	Type string
+	// SilenceMs is how long a pause ends a turn in server_vad. It is the
+	// single biggest knob in the response-latency budget.
 	SilenceMs int
+	// Threshold is the VAD sensitivity. IsThresholdSet distinguishes an
+	// explicit 0 from an unset field, because the provider's default is 0.5.
+	Threshold      float64
+	IsThresholdSet bool
 }
 
-// DefaultTurnDetection is what a flow gets unless it says otherwise.
+// Turn-detection types accepted by the providers this repository speaks.
+const (
+	TurnServerVAD = "server_vad"
+	TurnSmart     = "smart_turn"
+	TurnSmartV2   = "smart_turn_v2"
+)
+
+// DefaultTurnDetection is what a deployment gets unless it says otherwise.
 func DefaultTurnDetection() TurnDetection {
-	return TurnDetection{SilenceMs: 500}
+	return TurnDetection{Type: TurnServerVAD, SilenceMs: 500, Threshold: 0.5}
 }
 
 // ToolSpec is a function the model may call.

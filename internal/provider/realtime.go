@@ -1642,8 +1642,20 @@ func audioFormatPayload(name string, rateHz int) map[string]any {
 
 // buildTurnDetection maps the declarative setting onto the vendor's names.
 func (r *Realtime) buildTurnDetection(turn TurnDetection) any {
-	detection := map[string]any{"type": "server_vad"}
-	if turn.SilenceMs > 0 {
+	mode := turn.Type
+	if mode == "" {
+		mode = TurnServerVAD
+	}
+	if (mode == TurnSmart || mode == TurnSmartV2) && !r.profile.AcceptsSmartTurn {
+		r.log.Warn("provider does not accept semantic turn detection; using server_vad",
+			"provider", r.profile.Name, "requested", mode)
+		mode = TurnServerVAD
+	}
+	detection := map[string]any{"type": mode}
+	if turn.IsThresholdSet {
+		detection["threshold"] = turn.Threshold
+	}
+	if mode == TurnServerVAD && turn.SilenceMs > 0 {
 		detection["silence_duration_ms"] = turn.SilenceMs
 	}
 	if r.profile.ControlsInterruption {

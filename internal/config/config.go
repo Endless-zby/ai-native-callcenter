@@ -80,6 +80,16 @@ type Config struct {
 	// session (Qwen: enable_search). Off by default: it costs latency and
 	// money, and a call centre mostly answers from its own flow.
 	EnableSearch bool
+	// TurnMode selects the realtime turn detector. server_vad is the default;
+	// smart_turn and smart_turn_v2 are Qwen semantic modes. Applied to every
+	// call of the deployment, and only before the first audio frame.
+	TurnMode string
+	// TurnThreshold is the VAD threshold, valid from -1 to 1. Empty keeps the
+	// provider default; IsTurnThresholdSet distinguishes an explicit 0.
+	TurnThreshold      float64
+	IsTurnThresholdSet bool
+	// TurnSilenceMs is the server_vad silence that ends a caller's turn.
+	TurnSilenceMs int
 	// BotInboundReserve is how many of BotMaxCalls an outbound reservation may
 	// not take, kept for inbound calls (AICC_BOT_INBOUND_RESERVE). 0 (the
 	// default) reserves nothing at reservation time. IsBotInboundReserveSet says
@@ -526,6 +536,10 @@ func Load() (Config, error) {
 		BotRTPPortHigh:                  envInt("AICC_BOT_RTP_PORT_HIGH", 29999),
 		BotMaxCalls:                     envInt("AICC_BOT_MAX_CALLS", 220),
 		EnableSearch:                    envBool("AICC_ENABLE_SEARCH", false),
+		TurnMode:                        env("AICC_TURN_MODE", "server_vad"),
+		TurnThreshold:                   envFloat("AICC_TURN_THRESHOLD", 0.5),
+		IsTurnThresholdSet:              envIsSet("AICC_TURN_THRESHOLD"),
+		TurnSilenceMs:                   envInt("AICC_TURN_SILENCE_MS", 500),
 		BotInboundReserve:               envInt("AICC_BOT_INBOUND_RESERVE", 0),
 		IsBotInboundReserveSet:          envIsSet("AICC_BOT_INBOUND_RESERVE"),
 		OverflowTightenRate:             envFloat("AICC_OVERFLOW_TIGHTEN_RATE", DefaultOverflowTightenRate),
@@ -764,6 +778,20 @@ func (c Config) validate() error {
 		errs = append(errs, fmt.Errorf(
 			"AICC_BOT_INBOUND_RESERVE must be 0 or more and below AICC_BOT_MAX_CALLS (%d), got %d",
 			c.BotMaxCalls, c.BotInboundReserve))
+	}
+	switch c.TurnMode {
+	case "", "server_vad", "smart_turn", "smart_turn_v2":
+	default:
+		errs = append(errs, fmt.Errorf(
+			"AICC_TURN_MODE must be server_vad, smart_turn or smart_turn_v2, got %q", c.TurnMode))
+	}
+	if c.TurnThreshold < -1 || c.TurnThreshold > 1 {
+		errs = append(errs, fmt.Errorf(
+			"AICC_TURN_THRESHOLD must be between -1 and 1, got %g", c.TurnThreshold))
+	}
+	if c.TurnSilenceMs != 0 && (c.TurnSilenceMs < 200 || c.TurnSilenceMs > 6000) {
+		errs = append(errs, fmt.Errorf(
+			"AICC_TURN_SILENCE_MS must be between 200 and 6000, got %d", c.TurnSilenceMs))
 	}
 	if c.OverflowTightenRate <= 0 || c.OverflowTightenRate >= c.OverflowStopRate || c.OverflowStopRate > 1 {
 		errs = append(errs, fmt.Errorf(

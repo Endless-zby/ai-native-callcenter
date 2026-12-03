@@ -30,6 +30,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/outbound"
+	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
 	"github.com/rasonyang/ai-native-callcenter/internal/recording"
 	"github.com/rasonyang/ai-native-callcenter/internal/seed"
@@ -559,6 +560,12 @@ func run() error {
 			cfg.OutboundDialForm,
 			quotaMeter,
 			cfg.EnableSearch,
+			provider.TurnDetection{
+				Type:           cfg.TurnMode,
+				SilenceMs:      cfg.TurnSilenceMs,
+				Threshold:      cfg.TurnThreshold,
+				IsThresholdSet: cfg.IsTurnThresholdSet,
+			},
 		))
 		if err != nil {
 			return fmt.Errorf("build ai voice leg: %w", err)

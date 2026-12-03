@@ -134,6 +134,29 @@ func TestTurnDetectionIsServerVADAtTheConfiguredHold(t *testing.T) {
 	}
 }
 
+func TestTurnDetectionCanSelectSmartTurnV2(t *testing.T) {
+	f := newFakeProvider(t, acceptSession)
+	session := testSession(t, f, QwenProfile())
+
+	cfg := basicConfig()
+	cfg.Turn = TurnDetection{Type: TurnSmartV2, Threshold: 0.7, IsThresholdSet: true}
+	cfg.InputFormat, cfg.OutputFormat = QwenProfile().FormatsFor(media.LawMu)
+	if err := session.Start(t.Context(), cfg); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+
+	turn := nested(t, f.awaitMessage("session.update"), "session", "turn_detection").(map[string]any)
+	if turn["type"] != TurnSmartV2 {
+		t.Errorf("turn type = %v, want %s", turn["type"], TurnSmartV2)
+	}
+	if turn["threshold"] != 0.7 {
+		t.Errorf("threshold = %v, want 0.7", turn["threshold"])
+	}
+	if _, ok := turn["silence_duration_ms"]; ok {
+		t.Errorf("smart turn carries silence_duration_ms: %v", turn)
+	}
+}
+
 //
 // Handshake.
 //
