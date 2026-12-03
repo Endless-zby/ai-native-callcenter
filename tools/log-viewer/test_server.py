@@ -10,8 +10,9 @@ import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 
-from server import CLIENT_QUEUE_SIZE, HISTORY_SIZE, MAX_LINE_BYTES, MAX_READ_BYTES, LogHub, handler_for, parse_line
+from server import CLIENT_QUEUE_SIZE, HISTORY_PAGE_SIZE, HISTORY_SCAN_BYTES, HISTORY_SIZE, MAX_LINE_BYTES, MAX_READ_BYTES, LogHub, handler_for, history_page, parse_line
 
 
 class LogViewerTest(unittest.TestCase):
@@ -29,6 +30,108 @@ class LogViewerTest(unittest.TestCase):
 
     def events(self) -> list[dict]:
         return [record for _, record in self.hub.history if not record.get("event", "").startswith("VIEWER_")]
+
+    def query(self, **params) -> dict:
+        return history_page(self.root, {key: [str(value)] for key, value in params.items()})
+
+    def test_history_finds_old_call_outside_live_cache_and_previous_process(self) -> None:
+        self.write([{"event": "MODEL_BOT_TRANSCRIPT", "callId": "old-call", "content": "完整历史"}])
+        self.write([{"event": "FILLER", "msg": "x" * 1000}] * 4000)
+        newer = self.root / "aicc-20261202-120000.log"
+        self.write([{"event": "CURRENT"}], newer)
+        self.hub.poll()
+        self.assertEqual([record["event"] for record in self.events()], ["CURRENT"])
+        cursor = ""
+        found = []
+        while True:
+            page = self.query(callId="OLD-CALL", group="model", cursor=cursor)
+            self.assertLessEqual(page["scannedBytes"], HISTORY_SCAN_BYTES)
+            found.extend(page["records"])
+            cursor = page["nextCursor"]
+            if not cursor:
+                break
+        self.assertEqual([record["content"] for record in found], ["完整历史"])
+        self.assertEqual(found[0]["logFile"], self.path.name)
+
+    def test_history_pages_every_record_once_across_files(self) -> None:
+        expected = list(range(HISTORY_PAGE_SIZE * 2 + 13))
+        self.write([{"index": index} for index in expected[:513]])
+        self.write([{"index": index} for index in expected[513:]], self.root / "aicc-20261202-120000.log")
+        cursor = ""
+        found = []
+        while True:
+            page = self.query(cursor=cursor)
+            self.assertLessEqual(len(page["records"]), HISTORY_PAGE_SIZE)
+            found.extend(record["index"] for record in page["records"])
+            cursor = page["nextCursor"]
+            if not cursor:
+                break
+        self.assertEqual(found, list(reversed(expected)))
+
+    def test_history_scan_boundary_preserves_utf8_and_full_lines(self) -> None:
+        expected = list(range(80))
+        self.write([{"index": index, "msg": "中文" * 15000} for index in expected])
+        cursor = ""
+        found = []
+        while True:
+            page = self.query(cursor=cursor)
+            found.extend(record["index"] for record in page["records"])
+            self.assertLessEqual(page["scannedBytes"], HISTORY_SCAN_BYTES)
+            cursor = page["nextCursor"]
+            if not cursor:
+                break
+        self.assertEqual(found, list(reversed(expected)))
+
+    def test_history_small_remaining_scan_budget_keeps_last_line_of_older_file(self) -> None:
+        self.write([{"event": "TARGET", "msg": "中文"}])
+        newer = self.root / "aicc-20261202-120000.log"
+        newer.write_bytes(b"x" * 126 + b"\n")
+        with patch("server.HISTORY_SCAN_BYTES", 128):
+            page = self.query(event="TARGET")
+            self.assertEqual(page["records"], [])
+            page = self.query(event="TARGET", cursor=page["nextCursor"])
+        self.assertEqual([record["event"] for record in page["records"]], ["TARGET"])
+
+    def test_history_filters_use_record_times_with_offsets(self) -> None:
+        record = {"time": "2026-12-01T12:00:00+08:00", "event": "MODEL_BOT_TRANSCRIPT", "level": "ERROR",
+                  "callId": "call-a", "requestId": "request-a", "channelId": "channel-a", "content": "中文"}
+        self.write([record, {**record, "time": "2026-12-02T12:00:00+08:00"}])
+        params = {"from": "2026-12-01T04:00:00Z", "to": "2026-12-01T04:00:00Z", "text": "中文",
+                  "group": "model", "event": "transcript", "level": "error", "callId": "CALL-A",
+                  "requestId": "request-a", "channelId": "channel-a"}
+        self.assertEqual(len(self.query(**params)["records"]), 1)
+        for key, wrong in [("text", "absent"), ("level", "INFO"), ("callId", "different"), ("group", "http")]:
+            self.assertEqual(self.query(**{**params, key: wrong})["records"], [])
+        with self.assertRaises(ValueError):
+            self.query(**{"from": "2026-12-01T04:00:00"})
+        with self.assertRaises(ValueError):
+            self.query(**{"from": "2026-12-02T04:00:00Z", "to": "2026-12-01T04:00:00Z"})
+
+    def test_history_cursor_rejects_other_files_and_truncation(self) -> None:
+        self.write([{"index": index} for index in range(3)])
+        cursor = self.query(limit=1)["nextCursor"]
+        for invalid in ["invalid!", base64.urlsafe_b64encode(json.dumps(["../secret", 0, [0, 0]]).encode()).decode()]:
+            with self.assertRaises(ValueError):
+                self.query(cursor=invalid)
+        self.path.write_bytes(b"")
+        with self.assertRaises(ValueError):
+            self.query(cursor=cursor)
+
+    def test_history_skips_oversized_and_partial_lines(self) -> None:
+        self.path.write_bytes(b'{"event":"FIRST"}\n' + b"x" * (MAX_LINE_BYTES + 1) + b'\n{"event":"LAST"}\n{"partial":')
+        page = self.query()
+        self.assertEqual([record["event"] for record in page["records"]], ["LAST", "FIRST"])
+        self.assertEqual(page["skippedLines"], 1)
+        self.assertIsNone(page["nextCursor"])
+
+    def test_history_does_not_follow_symlinks(self) -> None:
+        self.write([{"event": "VISIBLE"}])
+        link = self.root / "aicc-99999999-000000.log"
+        try:
+            link.symlink_to(self.path)
+        except OSError:
+            self.skipTest("symlink creation is unavailable")
+        self.assertEqual([record["event"] for record in self.query()["records"]], ["VISIBLE"])
 
     def test_json_text_and_non_object_lines(self) -> None:
         self.assertEqual(parse_line(b'{"status":401}', self.path), {"status": 401})
@@ -146,6 +249,12 @@ class LogViewerTest(unittest.TestCase):
             self.assertIn(b"EventSource", response.read())
             connection.close()
             connection = http.client.HTTPConnection(*server.server_address, timeout=3)
+            connection.request("GET", "/history?event=FIRST")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["records"][0]["event"], "FIRST")
+            connection.close()
+            connection = http.client.HTTPConnection(*server.server_address, timeout=3)
             connection.request("GET", "/server.py")
             response = connection.getresponse()
             self.assertEqual(response.status, 404)
@@ -177,7 +286,7 @@ class LogViewerTest(unittest.TestCase):
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
-            for path in ["/", "/events"]:
+            for path in ["/", "/events", "/history", "/callbacks.js", "/callback-tasks?callId=invalid"]:
                 for authorization in ["", "Basic invalid!", "Bearer fixture-password",
                                       "Basic " + base64.b64encode(b"logs:wrong-password").decode(),
                                       "Basic " + base64.b64encode(b"someone:fixture-password").decode()]:

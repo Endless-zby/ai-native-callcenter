@@ -31,7 +31,8 @@ python3 tools/log-viewer/server.py --log-dir ./logs
 ```
 
 Open `http://127.0.0.1:9080/`. Use an SSH tunnel to read a production volume.
-Both `server.py` and `index.html` must be in the same directory. To copy this
+Keep `server.py`, `index.html`, `callback_api.py`, `callbacks.js` and `conversation-export.js` in the same
+directory. To copy this
 unpublished tool without changing the production build checkout:
 
 ```sh
@@ -47,23 +48,87 @@ Run tests from the repository root:
 ```sh
 python3 -m unittest discover -s tools/log-viewer -p test_server.py -v
 node tools/log-viewer/browser-test.mjs
+node --test tools/log-viewer/conversation-export.test.mjs
+python3 -m unittest discover -s tools/log-viewer -p test_callback_api.py -v
+node tools/log-viewer/callbacks-browser-test.mjs
 ```
 
 The browser check uses the existing `web/node_modules/playwright` development
 dependency and Chromium. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to an installed
 Chrome/Edge executable if the Playwright browser is not installed.
 
-The small history is for investigation, not retention. Reconnects resume from
+The **回访任务** column after **原始消息 / 内容** offers **查看回访任务** on
+`take_message` records with a domain call ID. It reads the current tasks for
+that call from the existing application `GET /api/v1/callbacks?callId=...`
+API, including message, telephone number, status, creation time and handler.
+It lists all tasks filed by that call; a tool request alone is not proof of a
+saved task. Refresh in the dialog reads the current state again. Empty and
+failed lookups are shown explicitly. Offline imports need the server viewer
+to look up current tasks.
+
+Keep `callbacks.js`, `conversation-export.js` and `callback_api.py` beside `server.py` and `index.html`.
+Configure the companion process using `LOG_VIEWER_CALLBACK_API_BASE` (for
+example `http://127.0.0.1:8080/api/v1`) and
+`LOG_VIEWER_CALLBACK_API_KEY_FILE` (a root-readable file containing a dedicated
+API key issued through the application's API with only `calls:read:own`).
+The system key reads the pool without acting as an agent; the companion
+exposes only a GET lookup by validated call ID. The key remains server-side.
+The installer reads optional `/etc/aicc-log-viewer.env`; an existing service
+can also use a systemd environment drop-in. The viewer login protects the new
+lookup and script. No application restart or database write is needed to
+view a task.
+
+Callback validation (2026-12-03): the 25-test Python suite passed 20 runs
+(one Windows symlink-permission skip per run). The callback browser check
+passed three runs with a 50 ms response delay, covering the column placement,
+tool detection, current state refresh, empty/error results and safe multiline
+message rendering at 1024px. A production call's saved task was compared with
+the existing callback API in Chromium; its message, number and state matched.
+The installed viewer's existing history and Chinese analysis were preserved.
+
+Click **导出对话 TXT** to download plain UTF-8 text grouped by call ID, with
+each call's user speech, model replies, tool arguments and results ordered by
+time. Current filters (including event and time) select the calls; the export
+then searches all available history for those calls, including dialogue
+outside the selection's time range. It follows every history page instead of
+exporting only the 500 visible rows. Prompts, synthetic user cues and repeated
+wire echoes are omitted. Muted replies, unfinished text, missing tool results
+and incomplete fragments are labelled. Generated text does not prove playback
+and a tool request does not prove successful execution. Rows without a call
+ID cannot select a conversation. Offline imports cannot use this server-only
+export. Click again to cancel; changing filters cancels an in-progress export.
+At most 1000 calls and 50 MiB of retained dialogue data are accepted; exceeding
+either limit fails explicitly rather than silently truncating the download.
+Deleted logs cannot be recovered; oversized skipped lines are reported in the
+text. Copy the new script along with `server.py` and `index.html` when updating
+an installed viewer. Updating source files does not deploy the viewer.
+
+Click **查询历史** to search all server-side `aicc-*.log` files using the
+current filters, including previous process files and records beyond the live
+cache. Results contain up to 500 matches; **更早记录** loads the next page.
+Filters are applied on the server before pagination. Disk reads are bounded
+at 4 MiB per request; the browser keeps scanning until the page is full or all
+files have been searched. **实时连接** cancels the search and returns to live
+logs. History reads do not change the live stream's cursor or log files.
+
+On an existing installation, rerun `install-service.sh` from the updated
+directory to install both `server.py` and `index.html`, then refresh the page.
+The installer retains the login and restarts only the viewer. Updating the
+application checkout or its containers does not update the independent copy
+in `/opt/aicc-log-viewer`; updating only the HTML cannot enable history reads.
+
+The small live cache is for investigation, not retention. Reconnects resume from
 the viewer's own SSE cursor while it remains cached. An expired cursor or
 reader/client overflow is reported as a gap. Browser pause continues receiving
 into the bounded buffer; it does not pause application logging. Import and
-filters are local to the browser, and log text is rendered as text.
+live filters are local to the browser, and log text is rendered as text.
 
 For model conversations, enter a call ID and choose **模型对话**. Click a
 record to see **完整内容**, with multiline JSON string values made readable.
 Long messages are merged by `contentId` and numeric `contentPart` order using
-all cached records. Missing parts are explicitly reported; use the original
-log files for full history. Prompts, customer words, answers and tool bodies
+all records in the live cache or current history page. Missing parts are
+explicitly reported; narrow the query to bring a call's parts onto the same
+page or use the original log files. Prompts, customer words, answers and tool bodies
 are sensitive diagnostic data. See [Model conversation logs](../../docs/logging.md#read-a-model-conversation)
 for event names, timing definitions and the limits of provider visibility.
 
@@ -78,3 +143,12 @@ and stream returned 401, login worked, and a new application access record
 arrived live and matched its request-ID filter. Existing application,
 FreeSWITCH and PostgreSQL container IDs remained unchanged; app health
 returned 200.
+
+History validation (2026-12-02): the 20-test Python suite completed 20 times
+with 19 passes and one Windows symlink-permission skip per run. Chrome checks
+passed three consecutive runs with an injected 50 ms delay before history
+requests. Coverage includes an old call before 4500 filler records in an
+earlier process file, bounded multi-request scanning, page boundaries,
+timezone-aware filters, cursor validation, authenticated history access,
+returning to live logs and the 1024px layout. No Go packages changed; the
+Go-specific `make test-stress` target does not run these standalone tests.

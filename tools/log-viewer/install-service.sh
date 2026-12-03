@@ -20,14 +20,15 @@ done
 python3 -c 'import ipaddress,sys; ipaddress.ip_address(sys.argv[1]); assert 1 <= int(sys.argv[2]) <= 65535' "$bind_address" "$port"
 log_dir=$(docker volume inspect --format '{{.Mountpoint}}' aicc_app-logs)
 test -d "$log_dir"
-test -f "$source_dir/server.py"
-test -f "$source_dir/index.html"
+for viewer_file in server.py index.html callback_api.py callbacks.js conversation-export.js; do
+  test -f "$source_dir/$viewer_file"
+done
 if [[ -e /etc/systemd/system/aicc-log-viewer.service ]] && ! grep -q '/opt/aicc-log-viewer/server.py' /etc/systemd/system/aicc-log-viewer.service; then
   echo 'Refusing to replace an unrelated aicc-log-viewer.service.' >&2
   exit 1
 fi
 install -d -m 0755 /opt/aicc-log-viewer
-install -m 0644 "$source_dir/server.py" "$source_dir/index.html" /opt/aicc-log-viewer/
+install -m 0644 "$source_dir/server.py" "$source_dir/index.html" "$source_dir/callback_api.py" "$source_dir/callbacks.js" "$source_dir/conversation-export.js" /opt/aicc-log-viewer/
 
 python3 - <<'PY'
 import hashlib
@@ -61,6 +62,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+EnvironmentFile=-/etc/aicc-log-viewer.env
 ExecStart=/usr/bin/python3 /opt/aicc-log-viewer/server.py --log-dir {log_dir} --host {address} --port {port} --password-file /etc/aicc-log-viewer.json
 Restart=on-failure
 RestartSec=3

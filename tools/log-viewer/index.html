@@ -45,10 +45,11 @@
     th { position: sticky; top: 0; text-align: left; z-index: 1; background: var(--surface); font-weight: 500; color: var(--muted); font-size: 12px; }
     th, td { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); }
     td { font-size: 13px; font-variant-numeric: tabular-nums; }
+    td:first-child { white-space: nowrap; }
     tr:last-child td { border-bottom: 0; }
     tbody tr:hover { background: var(--bg); }
     .cell { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .time-col { width: 116px; } .level-col { width: 76px; } .event-col { width: 250px; } .id-col { width: 210px; }
+    .time-col { width: 190px; } .level-col { width: 76px; } .event-col { width: 250px; } .id-col { width: 210px; }
     .event-button, .id-button { display: block; border: 0; border-radius: 0; background: none; height: 35px; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
     .event-button { font-size: 12px; font-family: ui-monospace, monospace; }
     .id-button { color: var(--accent); font-size: 12px; }
@@ -74,6 +75,9 @@
     <div class="actions">
       <label class="file-button" for="files">导入日志文件<input id="files" type="file" accept=".log,.jsonl,.txt" multiple hidden></label>
       <button id="live" title="重新连接实时日志">实时连接</button>
+      <button id="history" class="primary" title="按当前筛选条件查询服务器上的所有日志文件">查询历史</button>
+      <button id="older" disabled>更早记录</button>
+      <button id="export-conversation" title="按当前筛选定位通话，导出整通用户、模型和工具对话，不受当前页数限制">导出对话 TXT</button>
       <button id="pause">暂停显示</button>
       <button id="clear">清空列表</button>
     </div>
@@ -103,17 +107,18 @@
       </div>
     </section>
     <div id="notice" class="notice" role="status" hidden></div>
+    <div id="export-status" class="hint" role="status" aria-live="polite"></div>
     <section class="card results" aria-label="日志列表">
       <div class="results-meta"><span id="meta" role="status">等待日志…</span><span class="hint">最新记录在前 · 点击事件查看完整 JSON · 点击 ID 快速筛选</span></div>
       <div class="table-scroll">
         <table>
-          <thead><tr><th class="time-col">本地时间</th><th class="level-col">级别</th><th class="event-col">事件</th><th class="id-col">通话 / 请求 ID</th><th>消息</th></tr></thead>
+          <thead><tr><th class="time-col">本地时间</th><th class="level-col">级别</th><th class="event-col">事件</th><th class="id-col">通话 / 请求 ID</th><th>原始消息 / 内容</th><th style="width:120px">回访任务</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
         <div id="empty" class="empty">等待新日志，或导入已有日志文件。</div>
       </div>
     </section>
-    <footer>仅在当前浏览器中筛选。保留最近 3000 条，单次显示最多 500 条；完整记录以服务器日志文件为准。</footer>
+    <footer>实时模式在浏览器中筛选最近 3000 条；查询历史会按当前条件搜索服务器上的所有 aicc-*.log 文件，每页最多 500 条，点击“更早记录”继续。</footer>
   </main>
   <dialog id="detail" aria-label="日志详情">
     <div class="dialog-head"><strong id="detail-title">日志详情</strong><button id="copy">复制 JSON</button><button id="close">关闭</button></div>
@@ -123,6 +128,8 @@
     </section>
     <pre id="json"></pre>
   </dialog>
+  <script src="./callbacks.js"></script>
+  <script src="./conversation-export.js"></script>
   <script>
     (() => {
       const select = id => document.getElementById(id);
@@ -131,14 +138,24 @@
       const seen = new Set();
       const seenIds = [];
       let source, timer, snapshot = null, group = 'all', total = 0;
+      let historyRequest, historyTimer, historyCursor = null, mode = 'live';
       const stringify = value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
       const notice = message => { select('notice').textContent = message; select('notice').hidden = !message; };
       const connection = (message, connected = false) => { select('status').textContent = message; select('connection').classList.toggle('connected', connected); };
       const localTime = time => {
         const date = new Date(time);
-        return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleTimeString('zh-CN', {hour12: false}) + '.' + String(date.getMilliseconds()).padStart(3, '0');
+        return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString('zh-CN', {hour12: false}) + '.' + String(date.getMilliseconds()).padStart(3, '0');
       };
       function schedule() { if (!timer) timer = setTimeout(() => { timer = null; render(); }, 200); }
+      function historyParams() {
+        const params = new URLSearchParams({ group });
+        for (const id of filterIds) {
+          const value = select(id).value.trim();
+          if (value) params.set(id, ['from', 'to'].includes(id) ? new Date(value).toISOString() : value);
+        }
+        return params;
+      }
+      const conversationExport = globalThis.AiccConversationExport.attach({ getParams: historyParams, notice });
       function readableContent(value, path = '') {
         if (value !== null && typeof value === 'object' && Object.keys(value).length) {
           return Object.entries(value).map(([key, child]) => readableContent(child, path ? `${path}.${key}` : key)).join('\n\n');
@@ -217,10 +234,11 @@
           eventButton.onclick = () => showDetail(record);
           eventCell.append(eventButton); row.append(eventCell);
           const idCell = document.createElement('td'), idKey = record.callId ? 'callId' : record.requestId ? 'requestId' : record.channelId ? 'channelId' : '';
-          if (idKey) { const button = document.createElement('button'); button.className = 'id-button'; button.textContent = stringify(record[idKey]); button.title = `按 ${idKey} 筛选：${button.textContent}`; button.onclick = () => { select(idKey).value = stringify(record[idKey]); render(); }; idCell.append(button); }
+          if (idKey) { const button = document.createElement('button'); button.className = 'id-button'; button.textContent = stringify(record[idKey]); button.title = `按 ${idKey} 筛选：${button.textContent}`; button.onclick = () => { select(idKey).value = stringify(record[idKey]); filtersChanged(); }; idCell.append(button); }
           else idCell.textContent = '—'; row.append(idCell);
           const messageCell = document.createElement('td'), message = document.createElement('span');
           message.className = 'cell'; message.textContent = stringify(record.content ?? record.msg ?? record.message ?? ''); message.title = message.textContent; messageCell.append(message); row.append(messageCell);
+          row.append(globalThis.AiccCallbacks.cell(record));
           fragment.append(row);
         }
         select('rows').replaceChildren(fragment);
@@ -230,26 +248,78 @@
         select('events').replaceChildren(...names.map(name => { const option = document.createElement('option'); option.value = name; return option; }));
       }
       function setGroup(next) { group = next; document.querySelectorAll('[data-group]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.group === group))); }
-      filterIds.forEach(id => select(id).addEventListener('input', schedule));
-      document.querySelectorAll('[data-group]').forEach(button => button.onclick = () => { setGroup(button.dataset.group); render(); });
-      select('reset').onclick = () => { filterIds.forEach(id => select(id).value = ''); setGroup('all'); render(); };
+      function filtersChanged() {
+        conversationExport.cancel();
+        render();
+        if (mode !== 'history') return;
+        stopHistory();
+        historyCursor = null; select('older').disabled = true;
+        historyTimer = setTimeout(() => loadHistory(), 400);
+      }
+      filterIds.forEach(id => select(id).addEventListener('input', filtersChanged));
+      document.querySelectorAll('[data-group]').forEach(button => button.onclick = () => { setGroup(button.dataset.group); filtersChanged(); });
+      select('reset').onclick = () => { filterIds.forEach(id => select(id).value = ''); setGroup('all'); filtersChanged(); };
       select('pause').onclick = () => { if (snapshot) { snapshot = null; } else { snapshot = records.slice(); snapshot.total = total; } select('pause').textContent = snapshot ? '继续显示' : '暂停显示'; render(); };
-      select('clear').onclick = () => { records.length = 0; total = 0; snapshot = null; select('pause').textContent = '暂停显示'; notice(''); render(); };
+      select('clear').onclick = () => { stopHistory(); historyCursor = null; select('older').disabled = true; records.length = 0; total = 0; snapshot = null; select('pause').textContent = '暂停显示'; notice(''); render(); };
       select('close').onclick = () => select('detail').close();
       select('copy').onclick = async () => { try { await navigator.clipboard.writeText(select('json').textContent); select('copy').textContent = '已复制'; } catch { const range = document.createRange(); range.selectNodeContents(select('json')); const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); select('copy').textContent = '请按 Ctrl+C 复制'; } };
       function connect() {
-        if (location.protocol === 'file:') { connection('离线文件模式'); select('source').textContent = '选择本地日志文件查看'; select('live').disabled = true; return; }
+        conversationExport.cancel();
+        stopHistory(); mode = 'live'; historyCursor = null; select('older').disabled = true;
+        if (location.protocol === 'file:') { mode = 'offline'; connection('离线文件模式'); select('source').textContent = '选择本地日志文件查看'; select('live').disabled = true; select('history').disabled = true; select('export-conversation').disabled = true; return; }
+        select('export-conversation').disabled = false;
+        records.length = 0; total = 0; snapshot = null; seen.clear(); seenIds.length = 0;
+        select('pause').textContent = '暂停显示'; select('source').textContent = '最新日志文件'; notice(''); render();
         source?.close(); connection('连接中…');
         source = new EventSource('/events?tail=300');
         source.onopen = () => connection('实时已连接', true);
         source.onerror = () => connection('连接中断 · 正在自动重连');
         source.onmessage = event => { try { add(JSON.parse(event.data), event.lastEventId); } catch { notice('收到无法解析的记录，请检查原始日志文件。'); } };
       }
+      function stopHistory() {
+        clearTimeout(historyTimer);
+        historyRequest?.abort(); historyRequest = null;
+      }
+      async function loadHistory(cursor = null) {
+        stopHistory(); source?.close(); mode = 'history';
+        const request = new AbortController(); historyRequest = request;
+        const params = historyParams();
+        const results = [];
+        let nextCursor = cursor, scannedBytes = 0, skippedLines = 0;
+        select('older').disabled = true; connection('正在查询历史…'); notice('');
+        records.length = 0; total = 0; snapshot = null; select('pause').textContent = '暂停显示'; render();
+        try {
+          do {
+            params.set('limit', String(500 - results.length));
+            if (nextCursor) params.set('cursor', nextCursor); else params.delete('cursor');
+            const response = await fetch('/history?' + params, { signal: request.signal, cache: 'no-store' });
+            if (!response.ok) throw new Error(response.status === 400 ? '查询条件无效或日志文件已变化，请重新查询。' : response.status === 404 ? '服务器尚未支持历史查询，请更新独立日志服务的 server.py 和 index.html 并重启该服务。' : `历史日志读取失败（HTTP ${response.status}），请检查登录状态和日志读取权限。`);
+            const page = await response.json();
+            if (request.signal.aborted) return;
+            results.push(...page.records); nextCursor = page.nextCursor;
+            scannedBytes += page.scannedBytes; skippedLines += page.skippedLines;
+            select('source').textContent = `服务器历史 · 已扫描 ${(scannedBytes / 1024 / 1024).toFixed(1)} MiB · 找到 ${results.length} 条`;
+          } while (nextCursor && results.length < 500);
+          for (const record of results.reverse()) add(record);
+          historyCursor = nextCursor; select('older').disabled = !nextCursor;
+          connection(nextCursor ? '历史查询完成 · 可查看更早记录' : '历史查询完成 · 已到最早记录');
+          if (skippedLines) notice(`查询中跳过了 ${skippedLines} 条超长日志，请查询原始文件。`);
+          render();
+        } catch (error) {
+          if (error.name !== 'AbortError') { connection('历史查询失败'); notice(error.message); }
+        } finally {
+          if (historyRequest === request) historyRequest = null;
+        }
+      }
+      select('history').onclick = () => loadHistory();
+      select('older').onclick = () => loadHistory(historyCursor);
       select('live').onclick = connect;
       select('files').onchange = async event => {
         const files = [...event.target.files];
         if (!files.length) return;
         if (files.some(file => file.size > 20 * 1024 * 1024)) { notice('单个导入文件最多 20 MiB，请先截取需要的时间范围。'); event.target.value = ''; return; }
+        conversationExport.cancel(); select('export-conversation').disabled = true;
+        stopHistory(); mode = 'offline'; historyCursor = null; select('older').disabled = true;
         source?.close(); records.length = 0; total = 0; snapshot = null; seen.clear(); seenIds.length = 0; select('pause').textContent = '暂停显示'; notice(''); connection('离线文件模式');
         try {
           for (const file of files) {
@@ -260,7 +330,7 @@
         } catch { notice('文件读取失败，请重新选择文件。'); }
         event.target.value = '';
       };
-      window.addEventListener('beforeunload', () => source?.close());
+      window.addEventListener('beforeunload', () => { source?.close(); stopHistory(); });
       connect(); render();
     })();
   </script>

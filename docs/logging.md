@@ -44,12 +44,46 @@ and follows new ones. Filters include text, event, level, call/request/channel
 IDs and local time range. Click an event to inspect the full JSON or an ID to
 filter it. Pause freezes the display while bounded reception continues.
 
-The service caches at most 1000 records, initially from the latest file's last
+To export conversations, set event/time/ID filters and click **导出对话 TXT**.
+The filters select call IDs across all history pages. The export then includes
+the selected calls' whole available user/model dialogue and tool arguments and
+results, grouped by call ID and ordered by time, even outside the selection's
+time range. It downloads plain UTF-8 text, without session prompts, internal
+text cues or duplicate wire echoes. Missing fragments/results and muted or
+unfinished model text are labelled. The button can cancel the export; changing
+filters cancels it too. Exports are limited to 1000 calls and 50 MiB of retained
+dialogue data, with an explicit error instead of a truncated download. This
+requires the server viewer and its `conversation-export.js` asset; it does not
+export offline imports. Only logs still on disk can be included.
+
+For older records, set the same call/request/channel ID, text, event, level,
+category or local time filters and click **查询历史**. This searches all
+`aicc-*.log` files in the server's configured log directory, including earlier
+process starts and records outside the live cache. Results are newest first,
+with up to 500 matches per page; **更早记录** loads the next page. Changing a
+filter in history mode reruns the server query. **实时连接** returns to live
+logs. The date is displayed alongside the time to distinguish days.
+
+Live mode caches at most 1000 records, initially from the latest file's last
 512 KiB. Each browser retains 3000 and displays up to 500 matches. File
 switching follows timestamped `aicc-*.log` filenames; late writes to an older
 process's file are not followed. Oversized lines, slow clients and expired
-resume points produce explicit viewer warnings. Use original files for full
-history. Browser receipt is not evidence that a person heard call audio.
+resume points produce explicit viewer warnings. History queries read disk
+separately in bounded 4 MiB requests, applying filters before pagination;
+they do not depend on either live cache. The page continues scanning until it
+finds 500 matches or reaches the oldest file, with progress shown while it
+searches. Queries can be cancelled by returning to live mode. Individual
+lines over 256 KiB are skipped with a warning. Deleted or replaced files may
+expire a history cursor; rerun the query. Browser receipt is not evidence
+that a person heard call audio.
+
+The installed viewer is a separate copy: updating the application's checkout
+or rebuilding its containers does not update `/opt/aicc-log-viewer`. To
+enable history queries on an existing installation, copy the updated
+`tools/log-viewer` directory to the host and rerun its `install-service.sh`
+as root. This installs both `server.py` and `index.html`, retains the existing
+login, and restarts only `aicc-log-viewer.service`. Refresh the browser after
+the update. Updating only the page leaves the history endpoint unavailable.
 
 The CLI listener defaults to loopback. Listening outside loopback requires a
 separate `--password-file`; it does not use application sessions or operating
@@ -60,13 +94,22 @@ file). A static page alone cannot read a server-side Docker volume.
 
 ## Read a model conversation
 
+On a `take_message` log row, **查看回访任务** in the **回访任务** column opens
+the current tasks associated with that call, fetched through the existing
+application callback API. The dialog includes the saved message, callback
+telephone number, current status and handler. **刷新任务** reloads the state.
+An empty result is not presented as a successful save, and multiple tasks for
+the same call are listed separately. Setup for the independent viewer's
+read-only API credential is in `tools/log-viewer/README.md`.
+
 After deploying this code and updating the separate viewer's `index.html`,
 open the existing log page, enter the call's `callId`, and choose **模型对话**.
 Click an event to open **完整内容**. JSON string values are shown with their
 real line breaks; the original record remains below. The viewer merges parts
 that share a `contentId`, even when the active filter hides some parts. If the
-browser cache lacks parts, it shows an explicit incomplete-content message;
-import the complete original log file to retrieve them.
+current live cache or history page lacks parts, it shows an explicit
+incomplete-content message. Narrow the historical query to the call and time
+range to bring its parts onto the same page, or import the original log file.
 
 | Event / wireType | What to inspect |
 | --- | --- |

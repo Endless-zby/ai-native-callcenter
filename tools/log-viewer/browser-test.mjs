@@ -15,6 +15,10 @@ const { chromium } = require('playwright');
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = await mkdtemp(path.join(os.tmpdir(), 'aicc-log-viewer-test-'));
 const log = path.join(directory, 'aicc-20261201-120000.log');
+const archived = path.join(directory, 'aicc-20261130-120000.log');
+const historical = { time: '2026-11-30T12:00:00Z', event: 'MODEL_BOT_TRANSCRIPT', callId: 'historical-call', content: '完整历史对话', contentPart: 1, contentParts: 1, contentFormat: 'TEXT' };
+const archiveText = [historical, ...Array.from({ length: 4500 }, (_, index) => ({ event: 'ARCHIVE_FILLER', index, msg: 'x'.repeat(1000) }))].map(record => JSON.stringify(record)).join('\n') + '\n';
+await writeFile(archived, archiveText);
 const seed = [
   { time: '2026-12-01T12:00:00Z', level: 'INFO', event: 'HTTP_REQUEST_COMPLETED', requestId: 'request-a', callId: 'call-a', msg: 'request completed', status: 200 },
   { time: '2026-12-01T12:00:01Z', level: 'INFO', event: 'CALL_OPERATION_RESULT', requestId: 'request-a', callId: 'call-a', msg: 'call operation returned', outcome: 'ACCEPTED' },
@@ -92,8 +96,94 @@ try {
   await page.locator('#event').fill('ROTATED');
   await waitRows(1);
   await reset();
+  await page.route('**/history?**', async route => {
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await route.continue();
+  });
+  await page.locator('#callId').fill('historical-call');
+  await waitRows(0);
+  await page.locator('#history').click();
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('已到最早记录'));
+  await waitRows(1);
+  assert.match(await page.locator('#rows').textContent(), /完整历史对话/);
+  assert.match(await page.locator('#rows').textContent(), /2026/);
+  await page.locator('.event-button').click();
+  assert.equal(await page.locator('#content').textContent(), '完整历史对话');
+  await page.locator('#close').click();
+  await page.locator('#from').fill('2026-11-30T12:00');
+  await page.locator('#to').fill('2026-11-30T12:00');
+  await page.locator('[data-group="model"]').click();
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('已到最早记录'));
+  await waitRows(1);
+  await page.locator('#text').fill('no-such-history');
+  await waitRows(0);
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('已到最早记录'));
+  await reset();
+  await waitRows(500);
+  await page.locator('#older').click();
+  await waitRows(500);
+  assert.match(await page.locator('#source').textContent(), /服务器历史/);
+  await page.locator('#callId').fill('historical-call');
+  await page.locator('#live').click();
+  await waitRows(0);
+  await reset();
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('实时已连接'));
+  await appendFile(rotated, JSON.stringify({ event: 'LIVE_AFTER_HISTORY', msg: 'live after archive search' }) + '\n');
+  await page.locator('#event').fill('LIVE_AFTER_HISTORY');
+  await waitRows(1);
+  await reset();
   await page.setViewportSize({ width: 1024, height: 768 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'page overflow at 1024px');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#rows tr')].every(row => row.getBoundingClientRect().height <= 36)), true, 'dated log rows exceed 36px');
+  const exportRecords = [
+    { time: '2026-11-29T11:00:00Z', event: 'MODEL_CALLER_TRANSCRIPT', callId: 'export-call-a', content: '筛选时间之前的用户问题' },
+    { time: '2026-11-29T12:00:00Z', event: 'EXPORT_MATCH', callId: 'export-call-a' },
+    { time: '2026-11-29T12:00:00Z', event: 'EXPORT_MATCH', callId: 'export-call-b' },
+    ...Array.from({ length: 601 }, (_, index) => ({ time: '2026-11-29T12:00:01Z', event: 'MODEL_BOT_TRANSCRIPT', callId: index % 2 ? 'export-call-b' : 'export-call-a', content: `分页回答 ${index}` })),
+    { event: 'MODEL_CALLER_TRANSCRIPT', callId: 'unmatched-call', content: '不应导出的对话' },
+    { time: '2026-11-29T12:00:02Z', event: 'MODEL_TOOL_ARGUMENTS', callId: 'export-call-a', toolCallId: 'export-tool', toolName: 'take_message', content: '{"message":"1220房，两瓶水"}' },
+    { time: '2026-11-29T12:00:02Z', event: 'TOOL_CALL_REQUESTED', callId: 'export-call-a', toolCallId: 'export-tool', tool: 'take_message' },
+    { time: '2026-11-29T12:00:03Z', event: 'TOOL_CALL_HANDLED', callId: 'export-call-a', toolCallId: 'export-tool', tool: 'take_message', isOk: true },
+  ];
+  await writeFile(path.join(directory, 'aicc-20261129-120000.log'), exportRecords.map(record => JSON.stringify(record)).join('\n') + '\n');
+  await page.locator('#event').fill('EXPORT_MATCH');
+  await page.locator('#from').fill('2026-11-29T12:00');
+  await page.locator('#to').fill('2026-11-29T12:00');
+  const downloaded = page.waitForEvent('download');
+  await page.locator('#export-conversation').click();
+  const download = await downloaded;
+  assert.match(download.suggestedFilename(), /^aicc-conversations-.*\.txt$/);
+  const transcript = await readFile(await download.path(), 'utf8');
+  assert.equal(transcript.match(/通话 ID：export-call-/g).length, 2);
+  assert.equal(transcript.match(/分页回答 \d+/g).length, 601);
+  assert.match(transcript, /筛选时间之前的用户问题/);
+  assert.match(transcript, /工具调用：take_message/);
+  assert.match(transcript, /1220房，两瓶水/);
+  assert.match(transcript, /执行成功/);
+  assert.doesNotMatch(transcript, /不应导出的对话|ARCHIVE_FILLER/);
+  assert.ok(transcript.indexOf('筛选时间之前的用户问题') < transcript.indexOf('分页回答 0'));
+  await page.locator('#export-conversation').click();
+  await page.locator('#export-conversation').click();
+  await page.waitForFunction(() => document.getElementById('export-status').textContent.includes('已取消导出'));
+  await page.locator('#event').fill('DOES_NOT_EXIST');
+  await page.locator('#export-conversation').click();
+  await page.waitForFunction(() => document.getElementById('export-status').textContent.includes('未匹配到通话'));
+  await page.locator('#event').fill('EXPORT_MATCH');
+  let exportReads = 0, partialDownloads = 0;
+  const countDownload = () => partialDownloads++;
+  const failExport = async route => {
+    if (new URL(route.request().url()).searchParams.get('group') === 'ai' && ++exportReads === 2) await route.fulfill({ status: 503, body: 'fixture read failure' });
+    else await route.fallback();
+  };
+  await page.route('**/history?**', failExport);
+  page.on('download', countDownload);
+  await page.locator('#export-conversation').click();
+  await page.waitForFunction(() => document.getElementById('export-status').textContent.includes('导出失败'));
+  assert.match(await page.locator('#notice').textContent(), /HTTP 503/);
+  assert.equal(partialDownloads, 0, 'failed export must not download partial conversations');
+  page.off('download', countDownload);
+  await page.unroute('**/history?**', failExport);
+  await reset();
   await page.setViewportSize({ width: 1280, height: 900 });
   const screenshot = path.join(root, 'logs/logging-validation/log-viewer.png');
   await mkdir(path.dirname(screenshot), { recursive: true });
@@ -110,6 +200,7 @@ try {
   assert.equal(await offline.locator('#rows img').count(), 0);
   assert.equal(await offline.evaluate(() => window.injected), undefined);
   assert.equal(await offline.locator('#live').isDisabled(), true);
+  assert.equal(await offline.locator('#export-conversation').isDisabled(), true);
   const prompt = 'Prompt starts\n' + '完整中文提示词\n'.repeat(4000) + '<img src=x onerror="window.injected=true">\nPrompt ends';
   const modelPayload = JSON.stringify({ type: 'session.update', session: { instructions: prompt, tools: [{ name: 'lookup', description: 'Tool description' }] } });
   const modelLog = path.join(directory, 'model.log');
@@ -156,8 +247,9 @@ try {
   await offline.locator('#close').click();
   assert.deepEqual(errors, []);
   // Both files remain read-only to the viewer; its SSE cursor is independent.
-  assert.equal(await readFile(rotated, 'utf8'), JSON.stringify({ event: 'ROTATED', msg: 'from new process' }) + '\n');
-  console.log('PASS: live append, filters, JSON detail, pause/resume, reconnect deduplication, rotation, clear, offline import, model filter, complete multiline prompts, reordered and missing parts, text safety, 1024px layout');
+  assert.equal(await readFile(archived, 'utf8'), archiveText);
+  assert.equal(await readFile(rotated, 'utf8'), JSON.stringify({ event: 'ROTATED', msg: 'from new process' }) + '\n' + JSON.stringify({ event: 'LIVE_AFTER_HISTORY', msg: 'live after archive search' }) + '\n');
+  console.log('PASS: live append, filters, JSON detail, pause/resume, reconnect deduplication, rotation, server history beyond live caches, archive pagination, delayed history responses, return to live, grouped TXT export beyond 500 rows, whole conversations outside selection bounds, tool arguments/results, export cancellation and empty results, clear, offline import, model filter, complete multiline prompts, reordered and missing parts, text safety, 1024px layout');
   console.log(`Screenshot: ${screenshot}`);
 } finally {
   await browser?.close();

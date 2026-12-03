@@ -7,6 +7,7 @@ import argparse
 import base64
 import binascii
 from collections import deque
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import ipaddress
@@ -14,16 +15,133 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 import uuid
+from callback_api import CallbackUnavailable, callback_tasks
 
 
 MAX_LINE_BYTES = 256 * 1024
 MAX_READ_BYTES = 512 * 1024
 HISTORY_SIZE = 1000
 CLIENT_QUEUE_SIZE = 1000
+HISTORY_SCAN_BYTES = 4 * 1024 * 1024
+HISTORY_PAGE_SIZE = 500
+
+
+def history_page(log_dir: Path, params: dict) -> dict:
+    def value(key: str) -> str:
+        return params.get(key, [""])[0]
+
+    limit = min(max(int(value("limit") or HISTORY_PAGE_SIZE), 1), HISTORY_PAGE_SIZE)
+    filters = {key: value(key).strip().lower() for key in
+               ("text", "event", "callId", "requestId", "channelId", "level", "group")}
+    bounds = {}
+    for key in ("from", "to"):
+        if value(key):
+            bound = datetime.fromisoformat(value(key).replace("Z", "+00:00"))
+            if bound.tzinfo is None:
+                raise ValueError("history time bounds require a timezone")
+            bounds[key] = bound.timestamp()
+    if bounds.get("from", float("-inf")) > bounds.get("to", float("inf")):
+        raise ValueError("start time must not be after end time")
+
+    def matches(record: dict) -> bool:
+        event = str(record.get("event", ""))
+        group = filters["group"]
+        patterns = {"http": r"^HTTP_", "call": r"^(CALL_|SWITCH_|PARTY_)",
+                    "ai": r"^(MODEL_|TOOL_|AUDIO_)", "model": r"^MODEL_", "sse": r"^SSE_"}
+        if group in patterns and not re.search(patterns[group], event):
+            if group != "ai" or not re.search(r"^(ai |first (media|bot audio)|turn latency)", str(record.get("msg", ""))):
+                return False
+        if any(filters[key] and filters[key] not in str(record.get(key, "")).lower()
+               for key in ("event", "callId", "requestId", "channelId")):
+            return False
+        if filters["level"] and str(record.get("level", "INFO")).lower() != filters["level"]:
+            return False
+        if filters["text"] and filters["text"] not in json.dumps(record, ensure_ascii=False, separators=(",", ":")).lower():
+            return False
+        if bounds:
+            try:
+                stamp = datetime.fromisoformat(record["time"].replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                timestamp = stamp.timestamp()
+            except (KeyError, TypeError, AttributeError, ValueError, OverflowError):
+                return False
+            if timestamp < bounds.get("from", float("-inf")) or timestamp > bounds.get("to", float("inf")):
+                return False
+        return True
+
+    paths = sorted((path for path in log_dir.glob("aicc-*.log")
+                    if path.is_file() and not path.is_symlink() and path.resolve().parent == log_dir.resolve()), reverse=True)
+    position = None
+    identity = None
+    if value("cursor"):
+        try:
+            cursor = json.loads(base64.b64decode(value("cursor"), altchars=b"-_", validate=True))
+            filename, position, identity = cursor
+            if not isinstance(filename, str) or type(position) is not int or position < 0:
+                raise ValueError()
+            paths = paths[next(index for index, path in enumerate(paths) if path.name == filename):]
+        except (ValueError, TypeError, StopIteration, binascii.Error):
+            raise ValueError("history cursor is invalid or its file is no longer available") from None
+    records = []
+    scanned_bytes = 0
+    skipped_lines = 0
+    next_cursor = None
+    for path in paths:
+        with path.open("rb") as stream:
+            stat = os.fstat(stream.fileno())
+            current_identity = [stat.st_dev, stat.st_ino]
+            if position is not None and (identity != current_identity or position > stat.st_size):
+                raise ValueError("history file changed; run the query again")
+            end = stat.st_size if position is None else position
+            start = max(0, end - (HISTORY_SCAN_BYTES - scanned_bytes))
+            stream.seek(start)
+            content = stream.read(end - start)
+        scanned_bytes += len(content)
+        boundary = start
+        if start:
+            newline = content.find(b"\n")
+            if newline < 0:
+                content = b""
+                skipped_lines += 1
+            else:
+                boundary += newline + 1
+                content = content[newline + 1:]
+                if boundary == end:
+                    boundary = end if end - start < HISTORY_SCAN_BYTES else start
+        lines = content.split(b"\n")
+        offset = end - len(lines.pop())
+        for line in reversed(lines):
+            offset -= len(line) + 1
+            if len(line) > MAX_LINE_BYTES:
+                skipped_lines += 1
+                continue
+            if line:
+                record = parse_line(line, path)
+                record.setdefault("logFile", path.name)
+                if matches(record):
+                    records.append(record)
+                    if len(records) == limit:
+                        boundary = offset
+                        break
+        if boundary > 0:
+            next_cursor = base64.urlsafe_b64encode(json.dumps([path.name, boundary, current_identity]).encode()).decode()
+            break
+        position, identity = None, None
+        if len(records) == limit or scanned_bytes >= HISTORY_SCAN_BYTES:
+            remaining = paths[paths.index(path) + 1:]
+            if remaining:
+                next_path = remaining[0]
+                stat = next_path.stat()
+                next_cursor = base64.urlsafe_b64encode(json.dumps(
+                    [next_path.name, stat.st_size, [stat.st_dev, stat.st_ino]]).encode()).decode()
+            break
+    return {"records": records, "nextCursor": next_cursor, "scannedBytes": scanned_bytes, "skippedLines": skipped_lines}
 
 
 def parse_line(line: bytes, path: Path) -> dict:
@@ -119,7 +237,7 @@ class LogHub:
                         stream.seek(self.offset - 1)
                         self.skipping = stream.read(1) != b"\n"
                     self.publish({"level": "INFO", "event": "VIEWER_FILE", "logFile": path.name,
-                                  "msg": "正在读取日志文件；初始历史最多 512 KiB / 1000 条。"})
+                                  "msg": "正在读取日志文件；初始实时缓存最多 512 KiB / 1000 条，较早日志请使用查询历史。"})
                 stream.seek(self.offset)
                 data = stream.read(MAX_READ_BYTES)
                 self.offset = stream.tell()
@@ -156,6 +274,8 @@ class LogHub:
 
 def handler_for(hub: LogHub, credentials: dict | None = None):
     page = Path(__file__).with_name("index.html").read_bytes()
+    callbacks_script = Path(__file__).with_name("callbacks.js").read_bytes()
+    export_script = Path(__file__).with_name("conversation-export.js").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args) -> None:
@@ -170,16 +290,49 @@ def handler_for(hub: LogHub, credentials: dict | None = None):
                 self.end_headers()
                 return
             parsed = urlsplit(self.path)
-            if parsed.path == "/":
+            if parsed.path in ("/", "/callbacks.js", "/conversation-export.js"):
+                content = {"/": page, "/callbacks.js": callbacks_script, "/conversation-export.js": export_script}[parsed.path]
                 self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(page)))
+                self.send_header("Content-Type", "text/html; charset=utf-8" if parsed.path == "/" else "text/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
-                self.wfile.write(page)
+                self.wfile.write(content)
+            elif parsed.path == "/callback-tasks":
+                try:
+                    payload = callback_tasks(parse_qs(parsed.query).get("callId", [""])[0])
+                    status = 200
+                except ValueError:
+                    status, payload = 400, {"error": "请提供有效的通话 ID。"}
+                except CallbackUnavailable as error:
+                    status, payload = 503, {"error": str(error)}
+                content = json.dumps(payload, ensure_ascii=False).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(content)
             elif parsed.path == "/events":
                 self.events(parse_qs(parsed.query))
+            elif parsed.path == "/history":
+                try:
+                    result = history_page(hub.log_dir, parse_qs(parsed.query))
+                except (ValueError, TypeError, RecursionError):
+                    self.send_error(400, "Invalid history query or expired cursor; run the query again")
+                    return
+                except OSError:
+                    self.send_error(503, "Cannot read history files; check the log directory and permissions")
+                    return
+                payload = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(payload)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(payload)
             else:
                 self.send_error(404)
 
