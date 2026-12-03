@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"maps"
 	"strings"
+	_ "time/tzdata"
 	"unicode/utf8"
 )
 
@@ -22,6 +23,9 @@ const (
 	// ToolRecordLead records what a campaign call concluded about the
 	// customer. It exists only on campaign calls (Runtime.OfferRecordLead).
 	ToolRecordLead = "record_lead"
+	// ToolGetCurrentTime returns the deployment's current date and time. It
+	// is local to the process: no backend and no network.
+	ToolGetCurrentTime = "get_current_time"
 )
 
 // Lead intents, the values record_lead's intent argument accepts. They are the
@@ -94,7 +98,7 @@ func leadNotes(notes string) (kept string, isCut bool) {
 }
 
 // BuiltinToolNames is the closed set, for validating what a phase allows.
-var BuiltinToolNames = []string{ToolTransferToAgent, ToolTakeMessage, ToolHangup, ToolRecordLead}
+var BuiltinToolNames = []string{ToolTransferToAgent, ToolTakeMessage, ToolHangup, ToolRecordLead, ToolGetCurrentTime}
 
 // TransferRequest is the model asking for a person.
 //
@@ -315,6 +319,7 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 		"their reply. A caller who only asks whether they have the right number is asking " +
 		"such a question. Do not say goodbye before calling it; say goodbye afterwards, when " +
 		"the result tells you to."
+	timeDescription := "Return the current date and time. Call it whenever the caller asks about today, tomorrow, the current time, the weekday, or whether a time limit has passed; never guess the date. The default timezone is Asia/Shanghai; pass an IANA timezone such as Asia/Shanghai when the hotel is elsewhere."
 	leadDescription := "Record what this call concluded about the customer. Call it as soon as " +
 		"their stance is clear and again whenever it changes; the last call counts. Intent: HIGH = " +
 		"wants the offer or a follow-up from a person, MEDIUM = interested but undecided, LOW = " +
@@ -327,6 +332,7 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 			"不要告诉客户你在记录。"
 		transferDescription = "转接人工坐席。需要转人工时立即调用，不要先播报；" +
 			"工具返回后再按提示播报转接话术。"
+		timeDescription = "返回当前日期和时间。客人问今天、明天、现在几点、星期几，或某个时限是否已过时调用；不要凭记忆回答日期。默认时区 Asia/Shanghai；酒店在其他时区时传 IANA 时区名。"
 		messageDescription = "记录住客在通话中提出的、AI 无法在线完成、需要酒店人员或现场处理的需求。" +
 			"适用于送物（饮用水、拖鞋、牙具、毛巾、床品、儿童用品等）、维修报修（空调、电视、网络、" +
 			"水电、门锁等）、开发票、行李寄存或搬运、加床/加被子、打扫房间、叫醒服务、预订餐厅或棋牌室，" +
@@ -362,6 +368,16 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 					"callbackNumber": {"type": "string", "description": "Only when the guest gives a different number to call back on: its digits, nothing else (for example 13800138000). Leave it empty when they want to be called back on the number they are calling from; never write words that describe a number. 仅在住客提供另一个回拨号码时填写。"}
 				},
 				"required": ["message"]
+			}`),
+		},
+		ToolGetCurrentTime: {
+			name:        ToolGetCurrentTime,
+			Description: Text{EN: timeDescription, ZH: timeDescription},
+			Parameters: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"timezone": {"type": "string", "description": "IANA timezone, for example Asia/Shanghai; empty uses Asia/Shanghai"}
+				}
 			}`),
 		},
 		ToolRecordLead: {
