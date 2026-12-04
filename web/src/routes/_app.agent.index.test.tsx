@@ -9,7 +9,6 @@ import {
   callFixture,
   cdrFixture,
   contactFixture,
-  dispositionsFixture,
   openWrapUpFixture,
   todayFixture,
   installBackend,
@@ -339,428 +338,50 @@ describe('the rest of the cockpit', () => {
   })
 })
 
-const draftEvent = (callId: string, extra: Record<string, unknown> = {}) => ({
-  type: 'AGENT_WRAP_UP_DRAFTED',
-  callId,
-  payload: {
-    callId,
-    dispositionCode: 'FOLLOW_UP_REQUIRED',
-    note: 'Customer asked for a callback on Friday.',
-    generatedAt: new Date().toISOString(),
-    ...extra,
-  },
-})
-
-// The record can arrive before the call list does; the card is only for
-// the new call once the hang-up control is on screen.
-const settledOnNewCall = () => screen.findByRole('button', { name: /hang up/i })
-
-function expectBlankSheet() {
-  expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('')
-  expect(screen.getByLabelText(/^disposition$/i)).not.toHaveValue('NO_ANSWER')
-  expect(screen.getByLabelText(/^disposition$/i)).not.toHaveValue('FOLLOW_UP_REQUIRED')
-  expect(screen.queryByText('AI draft')).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /use ai draft/i })).not.toBeInTheDocument()
-}
-
-/** An agent in after-call work for the call they just finished. */
-function inWrapUp(overrides: Partial<ReturnType<typeof presenceFixture>> = {}) {
-  return presenceFixture({
-    state: 'NOT_READY',
-    availability: 'WRAP_UP',
-    reason: 'AFTER_CALL_WORK',
-    wrapUpCallId: CALL_ID,
-    ...overrides,
-  })
-}
-
-/**
- * After-call work is where a call becomes reportable. The form files against
- * the call the *server* says it was for — nothing in the request names one —
- * and it stays available after the timer has run out, because an agent still
- * typing has not forfeited what they typed.
- */
-describe('after-call work', () => {
-  it('files the disposition and the note, naming no call', async () => {
+describe('automatic after-call records', () => {
+  it('shows the automatic empty record without a form or a completion request', async () => {
     const { api, user } = await renderCockpit({
-      presence: inWrapUp(),
-      dispositions: dispositionsFixture(),
-      currentWrapUp: openWrapUpFixture(),
+      presence: presenceFixture({ state: 'READY', availability: 'READY' }),
+      currentWrapUp: openWrapUpFixture({ isConfirmed: false, note: '' }),
     })
-
-    await user.selectOptions(await screen.findByLabelText(/^disposition$/i), 'FOLLOW_UP_REQUIRED')
-    await user.type(screen.getByLabelText(/wrap-up note/i), 'calling them back tomorrow')
-    await user.click(screen.getByRole('button', { name: /^done$/i }))
-
-    await waitFor(() =>
-      expect(api.commands).toContainEqual(
-        expect.objectContaining({
-          method: 'POST',
-          path: '/agent/wrap-up',
-          body: { dispositionCode: 'FOLLOW_UP_REQUIRED', note: 'calling them back tomorrow' },
-        }),
-      ),
-    )
+    expect(await screen.findByText('No note.')).toBeInTheDocument()
+    expect(screen.getByText(/no manual completion is required/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/wrap-up note/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^done$/i })).not.toBeInTheDocument()
+    await user.type(screen.getByPlaceholderText(/customer number/i), '1002')
+    expect(screen.getByRole('button', { name: /^dial$/i })).toBeEnabled()
+    expect(api.commands.some((command) => command.path === '/agent/wrap-up')).toBe(false)
   })
 
-  // The four the platform offers, in its order, with nothing invented here.
-  it('offers the vocabulary the server serves', async () => {
+  it('shows automatic saving while the backend is retrying without asking the agent to fill anything', async () => {
     await renderCockpit({
-      presence: inWrapUp(),
-      dispositions: dispositionsFixture(),
-      currentWrapUp: openWrapUpFixture(),
+      presence: presenceFixture({ state: 'NOT_READY', availability: 'WRAP_UP', reason: 'AFTER_CALL_WORK', wrapUpCallId: CALL_ID }),
+      currentWrapUp: null,
     })
-
-    const codes = await screen.findByLabelText(/^disposition$/i)
-    const labels = within(codes)
-      .getAllByRole('option')
-      .map((option) => option.textContent)
-    // No empty first option: the record already carries a disposition, and
-    // offering one would invite the agent to unset it.
-    expect(labels).toEqual(['Resolved', 'Follow-up Required', 'No Answer', 'Other'])
+    expect(await screen.findByText(/saving the record automatically before resuming calls/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/wrap-up note/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^done$/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^dial$/i })).toBeDisabled()
   })
 
-  // The record is opened for the agent with the ordinary outcome already
-  // chosen, so the common call is one press. Nothing is required of them.
-  it('arrives already filled in and takes one press', async () => {
-    const { api, user } = await renderCockpit({
-      presence: inWrapUp(),
-      dispositions: dispositionsFixture(),
-      currentWrapUp: openWrapUpFixture(),
-    })
-
-    expect(await screen.findByLabelText(/^disposition$/i)).toHaveValue('RESOLVED')
-    const done = screen.getByRole('button', { name: /^done$/i })
-    expect(done).toBeEnabled()
-
-    await user.click(done)
-    await waitFor(() =>
-      expect(api.commands).toContainEqual(
-        expect.objectContaining({
-          method: 'POST',
-          path: '/agent/wrap-up',
-          body: { dispositionCode: 'RESOLVED', note: '' },
-        }),
-      ),
-    )
-  })
-
-  // The record is the server's, so a reopened cockpit finds the work waiting
-  // with whatever was already written on it.
-  it('restores the open record after a reload', async () => {
+  it('does not show a previous note as the new call record or use an AI draft', async () => {
     await renderCockpit({
-      presence: inWrapUp(),
-      dispositions: dispositionsFixture(),
-      currentWrapUp: openWrapUpFixture({
-        dispositionCode: 'NO_ANSWER',
-        dispositionLabel: 'No Answer',
-        note: 'typed before the page was refreshed',
-      }),
-    })
-
-    expect(await screen.findByLabelText(/^disposition$/i)).toHaveValue('NO_ANSWER')
-    expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('typed before the page was refreshed')
-  })
-
-  describe('AI draft', () => {
-    const OTHER_CALL_ID = '019a0b7e-1111-7a2b-9c3d-4e5f6a7b8c9d'
-    const drafted = {
-      draftDispositionCode: 'FOLLOW_UP_REQUIRED',
-      draftNote: 'Customer asked for a callback on Friday.',
-      draftGeneratedAt: new Date().toISOString(),
-    }
-    const base = { presence: inWrapUp(), dispositions: dispositionsFixture() }
-
-    it('prefills from the record on load and marks it as AI-written', async () => {
-      await renderCockpit({ ...base, currentWrapUp: openWrapUpFixture(drafted) })
-
-      expect(await screen.findByLabelText(/^disposition$/i)).toHaveValue('FOLLOW_UP_REQUIRED')
-      expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('Customer asked for a callback on Friday.')
-      expect(screen.getByText('AI draft')).toBeInTheDocument()
-    })
-
-    it('shows nothing until a draft exists', async () => {
-      await renderCockpit({ ...base, currentWrapUp: openWrapUpFixture() })
-
-      expect(await screen.findByLabelText(/^disposition$/i)).toHaveValue('RESOLVED')
-      expect(screen.queryByText('AI draft')).not.toBeInTheDocument()
-    })
-
-    it('prefills when the draft arrives on the stream', async () => {
-      await renderCockpit({ ...base, currentWrapUp: openWrapUpFixture() })
-      await screen.findByLabelText(/^disposition$/i)
-
-      act(() => emitEvent('AGENT_WRAP_UP_DRAFTED', draftEvent(CALL_ID)))
-
-      await waitFor(() => expect(screen.getByLabelText(/^disposition$/i)).toHaveValue('FOLLOW_UP_REQUIRED'))
-      expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('Customer asked for a callback on Friday.')
-      expect(screen.getByText('AI draft')).toBeInTheDocument()
-    })
-
-    it('does not overwrite what the agent typed, and offers the draft instead', async () => {
-      const { user } = await renderCockpit({ ...base, currentWrapUp: openWrapUpFixture() })
-      const note = await screen.findByLabelText(/wrap-up note/i)
-      await user.type(note, 'my own words')
-
-      act(() => emitEvent('AGENT_WRAP_UP_DRAFTED', draftEvent(CALL_ID)))
-
-      await screen.findByRole('button', { name: /use ai draft/i })
-      expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('my own words')
-      // The untouched disposition does take the draft.
-      expect(screen.getByLabelText(/^disposition$/i)).toHaveValue('FOLLOW_UP_REQUIRED')
-
-      await user.click(screen.getByRole('button', { name: /use ai draft/i }))
-      expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('Customer asked for a callback on Friday.')
-      expect(screen.queryByRole('button', { name: /use ai draft/i })).not.toBeInTheDocument()
-    })
-
-    it('drops the AI mark once the agent edits the note', async () => {
-      const { user } = await renderCockpit({ ...base, currentWrapUp: openWrapUpFixture({ ...drafted, draftDispositionCode: undefined }) })
-      const note = await screen.findByLabelText(/wrap-up note/i)
-      await screen.findByText('AI draft')
-
-      await user.type(note, ' Also emailed.')
-
-      expect(screen.queryByText('AI draft')).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /use ai draft/i })).toBeInTheDocument()
-    })
-
-    it('ignores a draft for a different call', async () => {
-      await renderCockpit({ ...base, currentWrapUp: openWrapUpFixture() })
-      await screen.findByLabelText(/^disposition$/i)
-
-      act(() => emitEvent('AGENT_WRAP_UP_DRAFTED', draftEvent(OTHER_CALL_ID)))
-
-      expect(screen.getByLabelText(/^disposition$/i)).toHaveValue('RESOLVED')
-      expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('')
-      expect(screen.queryByText('AI draft')).not.toBeInTheDocument()
-    })
-
-    it('keeps the disposition when the draft suggests none', async () => {
-      await renderCockpit({
-        ...base,
-        currentWrapUp: openWrapUpFixture({ ...drafted, draftDispositionCode: undefined }),
-      })
-
-      expect(await screen.findByLabelText(/wrap-up note/i)).toHaveValue('Customer asked for a callback on Friday.')
-      expect(screen.getByLabelText(/^disposition$/i)).toHaveValue('RESOLVED')
-    })
-
-    it('keeps the disposition when a stream draft suggests none', async () => {
-      await renderCockpit({ ...base, currentWrapUp: openWrapUpFixture() })
-      await screen.findByLabelText(/^disposition$/i)
-
-      act(() => emitEvent('AGENT_WRAP_UP_DRAFTED', draftEvent(CALL_ID, { dispositionCode: undefined })))
-
-      await waitFor(() =>
-        expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('Customer asked for a callback on Friday.'),
-      )
-      expect(screen.getByLabelText(/^disposition$/i)).toHaveValue('RESOLVED')
-    })
-  })
-
-  // The server answers with the agent's most recent record, which during the
-  // next call is the previous call's. The new sheet starts blank.
-  describe('a new call after a wrapped-up one', () => {
-    const NEW_CALL_ID = '019a0b7e-2222-7a2b-9c3d-4e5f6a7b8c9d'
-    const newCall = { ...callFixture('TALKING'), callId: NEW_CALL_ID }
-    const previous = {
-      dispositionCode: 'NO_ANSWER',
-      dispositionLabel: 'No Answer',
-      note: 'previous customer note',
-      draftDispositionCode: 'FOLLOW_UP_REQUIRED',
-      draftNote: 'Customer asked for a callback on Friday.',
-      draftGeneratedAt: new Date().toISOString(),
-    }
-    const onNewCall = { calls: [newCall], presence: presenceFixture({ availability: 'ON_CALL' }), dispositions: dispositionsFixture() }
-
-    it('does not show the confirmed record or its AI draft', async () => {
-      await renderCockpit({ ...onNewCall, currentWrapUp: openWrapUpFixture({ ...previous, isConfirmed: true }) })
-      await screen.findByLabelText(/wrap-up note/i)
-      await settledOnNewCall()
-      expectBlankSheet()
-    })
-
-    it('does not show a previous record that was never confirmed', async () => {
-      await renderCockpit({ ...onNewCall, currentWrapUp: openWrapUpFixture(previous) })
-      await screen.findByLabelText(/wrap-up note/i)
-      await settledOnNewCall()
-      expectBlankSheet()
-    })
-
-    it('ignores a streamed draft for the previous call', async () => {
-      await renderCockpit({ ...onNewCall, currentWrapUp: openWrapUpFixture({ ...previous, isConfirmed: true }) })
-      await screen.findByLabelText(/wrap-up note/i)
-      await settledOnNewCall()
-
-      act(() => emitEvent('AGENT_WRAP_UP_DRAFTED', draftEvent(CALL_ID)))
-
-      expectBlankSheet()
-    })
-  })
-
-  // The timer counts up from when the call ended, because nothing is going to
-  // take the decision off the agent — there is no deadline to count down to.
-  it('counts the time in after-call work upwards', async () => {
-    await renderCockpit({
-      presence: inWrapUp({ enteredAt: new Date(Date.now() - 42_000).toISOString() }),
-      dispositions: dispositionsFixture(),
-    })
-    expect(await screen.findByText('00:42')).toBeInTheDocument()
-  })
-
-  it('still accepts a filing after the agent has moved on', async () => {
-    // Something took them out of after-call work — their own choice, a
-    // supervisor — while they were still typing. The call stays theirs to file
-    // against until the next one is wrapped.
-    const { api, user } = await renderCockpit({
-      presence: presenceFixture({ availability: 'READY', wrapUpCallId: CALL_ID }),
-      dispositions: dispositionsFixture(),
-      currentWrapUp: openWrapUpFixture(),
-    })
-
-    await user.selectOptions(await screen.findByLabelText(/^disposition$/i), 'RESOLVED')
-    await user.click(screen.getByRole('button', { name: /^done$/i }))
-
-    await waitFor(() =>
-      expect(api.commands).toContainEqual(
-        expect.objectContaining({
-          method: 'POST',
-          path: '/agent/wrap-up',
-          body: { dispositionCode: 'RESOLVED', note: '' },
-        }),
-      ),
-    )
-  })
-
-  // The block is guidance, and it lives on the server's answer rather than on
-  // a screen's memory: reloading the page is not a way past it.
-  it('holds the agent out of the next call until the record is confirmed', async () => {
-    const { user } = await renderCockpit({
-      presence: presenceFixture({ availability: 'READY', wrapUpCallId: CALL_ID }),
-      dispositions: dispositionsFixture(),
-      currentWrapUp: openWrapUpFixture(),
-    })
-
-    // Dialling out would start another conversation with this one unwritten.
-    const number = await screen.findByPlaceholderText(/customer number/i)
-    expect(number).toBeDisabled()
-    expect(screen.getAllByText(/finish the wrap-up first/i).length).toBeGreaterThan(0)
-
-    await user.click(screen.getByRole('button', { name: /^done$/i }))
-    await waitFor(() =>
-      expect(screen.getByPlaceholderText(/customer number/i)).toBeEnabled(),
-    )
-    expect(screen.queryByText(/finish the wrap-up first/i)).toBeNull()
-  })
-
-  it('offers nothing to file when no call has been handled', async () => {
-    await renderCockpit({ presence: presenceFixture({ availability: 'READY' }) })
-    expect(await screen.findByText(/wrap-up starts when a call ends/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^done$/i })).toBeNull()
-  })
-
-  // The note is written while the agent is still talking — that is when they
-  // know what to write — and it is the same note when the call ends, because
-  // it is about the same conversation.
-  it('takes the note during the call and keeps it when the call ends', async () => {
-    const { api, user, refetch } = await renderCockpit({
-      ...onCall,
-      dispositions: dispositionsFixture(),
-    })
-
-    const note = await screen.findByLabelText(/wrap-up note/i)
-    await user.type(note, 'promised to email the invoice')
-    // The outcome belongs to a finished call, so it is not offered yet.
-    expect(screen.getByLabelText(/^disposition$/i)).toBeDisabled()
-    expect(screen.getByRole('button', { name: /^done$/i })).toBeDisabled()
-
-    // The caller hangs up. The two facts do not land together on a live
-    // system: for about a second the call is gone and presence has not yet
-    // said "after-call work", and the note must survive that gap.
-    api.calls = []
-    await refetch()
-    expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('promised to email the invoice')
-
-    api.presence = inWrapUp()
-    await refetch()
-
-    await waitFor(() => expect(screen.getByLabelText(/^disposition$/i)).toBeEnabled())
-    expect(screen.getByLabelText(/wrap-up note/i)).toHaveValue('promised to email the invoice')
-
-    await user.selectOptions(screen.getByLabelText(/^disposition$/i), 'RESOLVED')
-    await user.click(screen.getByRole('button', { name: /^done$/i }))
-    await waitFor(() =>
-      expect(api.commands).toContainEqual(
-        expect.objectContaining({
-          method: 'POST',
-          path: '/agent/wrap-up',
-          body: { dispositionCode: 'RESOLVED', note: 'promised to email the invoice' },
-        }),
-      ),
-    )
-  })
-
-  // An agent can be on a new call while the last one is still unfiled: a
-  // direct call reaches them in after-call work. Filing then would put this
-  // conversation's note on the previous conversation.
-  it('will not file the previous call while a new one is in progress', async () => {
-    await renderCockpit({
+      presence: presenceFixture({ availability: 'ON_CALL' }),
       calls: [callFixture('TALKING')],
-      presence: presenceFixture({
-        availability: 'ON_CALL',
-        wrapUpCallId: '00000000-0000-4000-8000-0000000000c9',
-      }),
-      dispositions: dispositionsFixture(),
+      currentWrapUp: openWrapUpFixture({ note: 'previous customer note', draftNote: 'unused AI draft', draftGeneratedAt: new Date().toISOString() }),
     })
-
-    // The snapshots do not land together: presence knows about the unfiled
-    // call before /calls/mine reports the live one.
-    await waitFor(() => expect(screen.getByLabelText(/^disposition$/i)).toBeDisabled())
-    expect(screen.getByRole('button', { name: /^done$/i })).toBeDisabled()
+    await screen.findByRole('button', { name: /hang up/i })
+    expect(screen.queryByText('previous customer note')).not.toBeInTheDocument()
+    expect(screen.queryByText('unused AI draft')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/wrap-up note/i)).not.toBeInTheDocument()
   })
 
-  // Once confirmed, the record itself says so, and the card reads it back.
-  it('shows what was confirmed as soon as the record says so', async () => {
-    const { user } = await renderCockpit({
-      presence: inWrapUp(),
-      dispositions: dispositionsFixture(),
-      currentWrapUp: openWrapUpFixture(),
-      myCDRs: [],
-    })
-
-    await user.selectOptions(await screen.findByLabelText(/^disposition$/i), 'NO_ANSWER')
-    await user.type(screen.getByLabelText(/wrap-up note/i), 'nobody there')
-    await user.click(screen.getByRole('button', { name: /^done$/i }))
-
-    expect(await screen.findByText('No Answer')).toBeInTheDocument()
-    expect(screen.getByText('nobody there')).toBeInTheDocument()
-    expect(screen.queryByLabelText(/wrap-up note/i)).toBeNull()
-  })
-
-  // Finished work is a record, not a form: what was filed is shown back and
-  // the next call gives the agent a fresh sheet.
-  it('shows the last filing read-only once the work is done', async () => {
+  it('keeps historical human notes readable', async () => {
     await renderCockpit({
-      presence: presenceFixture({ availability: 'READY' }),
-      myCDRs: [
-        cdrFixture({
-          wrapUp: {
-            agentId: '00000000-0000-4000-8000-0000000000a1',
-            dispositionCode: 'FOLLOW_UP_REQUIRED',
-            dispositionLabel: 'Follow-up Required',
-            note: 'calling them back tomorrow',
-            isConfirmed: true,
-            createdAt: new Date().toISOString(),
-          },
-        }),
-      ],
+      currentWrapUp: openWrapUpFixture({ isConfirmed: true, dispositionLabel: 'Follow-up Required', note: 'calling them back tomorrow' }),
     })
-
-    expect(await screen.findByText('Follow-up Required')).toBeInTheDocument()
-    expect(screen.getByText('calling them back tomorrow')).toBeInTheDocument()
-    expect(screen.queryByLabelText(/wrap-up note/i)).toBeNull()
-    expect(screen.queryByRole('button', { name: /^done$/i })).toBeNull()
+    expect(await screen.findByText('calling them back tomorrow')).toBeInTheDocument()
+    expect(screen.getByText('Follow-up Required')).toBeInTheDocument()
   })
 })
 

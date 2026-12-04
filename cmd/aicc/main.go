@@ -499,6 +499,7 @@ func run() error {
 		Reconcile: reconcileLive(coordinator, outboundSvc, hasBotSession,
 			link.IsUp, slog.Default(), reconcileBackoffMin),
 	}.connect()
+	agentSvc.ResumeAutomaticWrapUps(ctx)
 
 	// Business data a request attached to a call reaches the call itself here,
 	// and the bot's own session below. It deliberately never goes through the

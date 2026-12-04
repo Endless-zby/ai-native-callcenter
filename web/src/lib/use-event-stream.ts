@@ -47,6 +47,7 @@ export function applyToCache(queryClient: ReturnType<typeof useQueryClient>, eve
     if (payload) applyCampaignUpdated(queryClient, payload)
   }
   if (event.type === 'CALL_CDR') {
+    void queryClient.invalidateQueries({ queryKey: WRAP_UP_KEY })
     // A finished call moves every ledger-backed screen.
     void queryClient.invalidateQueries({ queryKey: CDRS_KEY })
     void queryClient.invalidateQueries({ queryKey: REPORTS_KEY })

@@ -173,11 +173,8 @@ func (s *Server) AgentNotReady(w http.ResponseWriter, r *http.Request) {
 	s.writePresence(w, r, agentID, p, err)
 }
 
-// GetAgentWrapUp serves the record waiting on this agent.
-//
-// It is what a reloaded cockpit reads to know there is still after-call work
-// to confirm: the state lives on the server, so refreshing the page is not a
-// way past it. 204 when there is nothing.
+// GetAgentWrapUp serves this agent's latest after-call record, saved by the
+// platform without requiring manual confirmation. 204 when none is available.
 func (s *Server) GetAgentWrapUp(w http.ResponseWriter, r *http.Request) {
 	agentID, ok := s.agentIDFor(w, r)
 	if !ok {
@@ -194,7 +191,7 @@ func (s *Server) GetAgentWrapUp(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// The call is known and the record is not: after-call work began
 			// before this was written, or the open failed. Either way there is
-			// nothing to show yet, and confirming will create one.
+			// nothing to show yet; automatic saving retries in the background.
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

@@ -502,8 +502,8 @@
         "tags": [
           "agents"
         ],
-        "summary": "The after-call work waiting on the caller",
-        "description": "The record opened for the call this agent just finished, whether or not they have confirmed it. 204 when there is nothing to confirm. Requires the AGENT role.",
+        "summary": "The agent's latest after-call record",
+        "description": "The record saved automatically for the call this agent just finished, whether or not it has been explicitly confirmed through the API. Automatic records do not require confirmation before returning to READY. 204 when no record is available. Requires the AGENT role.",
         "responses": {
           "200": {
             "description": "The open record.",
@@ -516,7 +516,7 @@
             }
           },
           "204": {
-            "description": "Nothing to confirm."
+            "description": "No after-call record is available."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -7853,7 +7853,7 @@
       },
       "Presence": {
         "type": "object",
-        "description": "One agent's presence. enteredAt is when this state began, which for WRAP_UP is when the call ended — after-call work has no deadline, it ends when the agent files it.",
+        "description": "One agent's presence. enteredAt is when this state began. WRAP_UP holds routing only while the platform automatically saves the default after-call record, including storage retries. No agent confirmation is required; a break, sign-out, new call or missing phone is never overridden by automatic completion.",
         "properties": {
           "agentId": {
             "type": "string",
@@ -9733,7 +9733,7 @@
       },
       "WrapUp": {
         "type": "object",
-        "description": "One agent's after-call work for one call. The platform opens it when the call ends — a default disposition, an empty note — and the agent confirms it; isConfirmed is what separates a record somebody looked at from one nobody has. The label is captured at filing time so the record survives later edits to the vocabulary.",
+        "description": "One agent's after-call record for one call. The platform saves the default disposition and an empty note automatically when the call ends, then releases after-call work without requiring agent confirmation. isConfirmed remains false for automatic records; true means an agent explicitly confirmed the record through the API. The label is captured at filing time so the record survives later edits to the vocabulary.",
         "properties": {
           "agentId": {
             "type": "string",

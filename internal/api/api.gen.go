@@ -2825,7 +2825,7 @@ type PostCallTranscriptionSegment struct {
 // PostCallTranscriptionStatus Where a post-call transcription run is. PENDING waits for a worker (or for a retry's backoff), RUNNING is with the recogniser, DONE has its segments, FAILED has given up and carries error.
 type PostCallTranscriptionStatus string
 
-// Presence One agent's presence. enteredAt is when this state began, which for WRAP_UP is when the call ended — after-call work has no deadline, it ends when the agent files it.
+// Presence One agent's presence. enteredAt is when this state began. WRAP_UP holds routing only while the platform automatically saves the default after-call record, including storage retries. No agent confirmation is required; a break, sign-out, new call or missing phone is never overridden by automatic completion.
 type Presence struct {
 	// AgentID Whose presence this is. The cockpit needs it to tell its own party from the other side on a call where both parties are agents — an internal extension-to-extension call reaches both of them through /calls/mine, and picking the first party that happens to carry an agentId shows one agent the other one's state.
 	AgentID openapi_types.UUID `json:"agentId"`
@@ -3721,7 +3721,7 @@ type WebhookSubscriptionWrite struct {
 // Weekday defines model for Weekday.
 type Weekday string
 
-// WrapUp One agent's after-call work for one call. The platform opens it when the call ends — a default disposition, an empty note — and the agent confirms it; isConfirmed is what separates a record somebody looked at from one nobody has. The label is captured at filing time so the record survives later edits to the vocabulary.
+// WrapUp One agent's after-call record for one call. The platform saves the default disposition and an empty note automatically when the call ends, then releases after-call work without requiring agent confirmation. isConfirmed remains false for automatic records; true means an agent explicitly confirmed the record through the API. The label is captured at filing time so the record survives later edits to the vocabulary.
 type WrapUp struct {
 	AgentID          openapi_types.UUID `json:"agentId"`
 	CreatedAt        time.Time          `json:"createdAt"`
@@ -4118,7 +4118,7 @@ type ServerInterface interface {
 	// CreateAgentSIPSession Issue the phone credentials for this agent
 	// (POST /agent/sip-session)
 	CreateAgentSIPSession(w http.ResponseWriter, r *http.Request)
-	// GetAgentWrapUp The after-call work waiting on the caller
+	// GetAgentWrapUp The agent's latest after-call record
 	// (GET /agent/wrap-up)
 	GetAgentWrapUp(w http.ResponseWriter, r *http.Request)
 	// AgentWrapUp Confirm after-call work
@@ -4499,7 +4499,7 @@ func (_ Unimplemented) CreateAgentSIPSession(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetAgentWrapUp The after-call work waiting on the caller
+// GetAgentWrapUp The agent's latest after-call record
 // (GET /agent/wrap-up)
 func (_ Unimplemented) GetAgentWrapUp(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)

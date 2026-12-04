@@ -357,10 +357,9 @@ func TestTheDraftStartsOnlyOnceTheRecordIsOpen(t *testing.T) {
 	}
 }
 
-// The switch path knows which party was the agent's leg and hands it to the
-// draft job, so the agent's part of the transcript does not depend on the
-// agent having spoken; the path with no leg to name hands over nothing.
-func TestTheDraftIsToldWhichLegJustEnded(t *testing.T) {
+// Automatic completion does not request an AI draft; the explicit manual
+// path still supports drafting for API integrations.
+func TestAutomaticCompletionDoesNotRequestAnAIDraft(t *testing.T) {
 	t.Parallel()
 	store := newFakeStore()
 	agentID := uuid.Must(uuid.NewV7())
@@ -383,7 +382,7 @@ func TestTheDraftIsToldWhichLegJustEnded(t *testing.T) {
 	}
 	drafts.mu.Lock()
 	defer drafts.mu.Unlock()
-	if len(drafts.parties) != 2 || drafts.parties[0] != party || drafts.parties[1] != uuid.Nil {
-		t.Errorf("parties handed to the draft job = %v, want [%s, nil]", drafts.parties, party)
+	if len(drafts.parties) != 1 || drafts.parties[0] != uuid.Nil {
+		t.Errorf("parties handed to the draft job = %v, want [nil]", drafts.parties)
 	}
 }
