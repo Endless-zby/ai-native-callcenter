@@ -86,6 +86,14 @@ message rendering at 1024px. A production call's saved task was compared with
 the existing callback API in Chromium; its message, number and state matched.
 The installed viewer's existing history and Chinese analysis were preserved.
 
+Open **选择事件** to select multiple event checkboxes without modifier keys.
+Selected event names match exactly, with OR between selections. The optional
+**事件关键词** input keeps substring matching; it and the other filters still
+apply together with the selections. **清空选择** removes the event selections;
+**重置筛选** clears all filters. Common dialogue/tool events are always offered,
+and observed names remain available when a history query changes the rows.
+The selections apply to live filtering, paginated history queries and export.
+
 Click **导出对话 TXT** to download plain UTF-8 text grouped by call ID, with
 each call's user speech, model replies, tool arguments and results ordered by
 time. Current filters (including event and time) select the calls; the export

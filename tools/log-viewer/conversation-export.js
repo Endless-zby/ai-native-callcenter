@@ -122,7 +122,7 @@
       button.textContent = '取消导出'; status.textContent = '正在定位通话…';
       try {
         const params = getParams(), callIds = new Set();
-        const labels = { group: '分类', text: '全文', event: '事件', callId: '通话 ID', requestId: '请求 ID', channelId: '通道 ID', level: '级别', from: '开始时间', to: '结束时间' };
+        const labels = { group: '分类', text: '全文', event: '事件关键词', events: '所选事件', callId: '通话 ID', requestId: '请求 ID', channelId: '通道 ID', level: '级别', from: '开始时间', to: '结束时间' };
         const filterText = [...params].map(([key, value]) => `${labels[key] || key}：${value}`).join('；');
         let skippedLines = await scan(params, request, record => {
           if (typeof record.callId === 'string' && record.callId.trim()) callIds.add(record.callId);

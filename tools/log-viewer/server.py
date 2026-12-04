@@ -38,6 +38,7 @@ def history_page(log_dir: Path, params: dict) -> dict:
     limit = min(max(int(value("limit") or HISTORY_PAGE_SIZE), 1), HISTORY_PAGE_SIZE)
     filters = {key: value(key).strip().lower() for key in
                ("text", "event", "callId", "requestId", "channelId", "level", "group")}
+    selected_events = {event.strip().lower() for event in params.get("events", []) if event.strip()}
     bounds = {}
     for key in ("from", "to"):
         if value(key):
@@ -50,6 +51,8 @@ def history_page(log_dir: Path, params: dict) -> dict:
 
     def matches(record: dict) -> bool:
         event = str(record.get("event", ""))
+        if selected_events and event.lower() not in selected_events:
+            return False
         group = filters["group"]
         patterns = {"http": r"^HTTP_", "call": r"^(CALL_|SWITCH_|PARTY_)",
                     "ai": r"^(MODEL_|TOOL_|AUDIO_)", "model": r"^MODEL_", "sse": r"^SSE_"}

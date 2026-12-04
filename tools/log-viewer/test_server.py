@@ -107,6 +107,32 @@ class LogViewerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.query(**{"from": "2026-12-02T04:00:00Z", "to": "2026-12-01T04:00:00Z"})
 
+    def test_history_selected_events_match_any_exact_event_and_preserve_other_filters(self) -> None:
+        self.write([
+            {"event": "MODEL_CALLER_TRANSCRIPT", "callId": "call-a", "content": "客户"},
+            {"event": "MODEL_BOT_TRANSCRIPT", "callId": "call-a", "content": "回答"},
+            {"event": "MODEL_BOT_TRANSCRIPT_EXTRA", "callId": "call-a"},
+            {"event": "TOOL_CALL_HANDLED", "callId": "call-a"},
+            {"event": "MODEL_BOT_TRANSCRIPT", "callId": "call-b"},
+        ])
+        params = {"events": [" model_caller_transcript ", "MODEL_BOT_TRANSCRIPT", ""], "callId": ["call-a"]}
+        page = history_page(self.root, params)
+        self.assertEqual([record["content"] for record in page["records"]], ["回答", "客户"])
+        page = history_page(self.root, {**params, "event": ["caller"]})
+        self.assertEqual([record["content"] for record in page["records"]], ["客户"])
+        self.assertEqual(len(history_page(self.root, {"events": [""]})["records"]), 5)
+
+    def test_history_selected_events_survive_pagination(self) -> None:
+        self.write([{"event": "MODEL_CALLER_TRANSCRIPT" if index % 2 else "TOOL_CALL_HANDLED", "index": index}
+                    for index in range(HISTORY_PAGE_SIZE + 3)])
+        self.write([{"event": "UNSELECTED"}])
+        params = {"events": ["MODEL_CALLER_TRANSCRIPT", "TOOL_CALL_HANDLED"]}
+        first = history_page(self.root, params)
+        second = history_page(self.root, {**params, "cursor": [first["nextCursor"]]})
+        self.assertEqual([record["index"] for record in first["records"] + second["records"]],
+                         list(reversed(range(HISTORY_PAGE_SIZE + 3))))
+        self.assertIsNone(second["nextCursor"])
+
     def test_history_cursor_rejects_other_files_and_truncation(self) -> None:
         self.write([{"index": index} for index in range(3)])
         cursor = self.query(limit=1)["nextCursor"]

@@ -55,6 +55,24 @@ try {
   const reset = async () => { await page.locator('#reset').click(); };
   await page.goto(url);
   await waitRows(6); // Five application records and the file boundary record.
+  await page.locator('#event-summary').click();
+  await page.getByRole('checkbox', { name: 'HTTP_REQUEST_COMPLETED', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'PARTY_STATE_CHANGED', exact: true }).check();
+  await waitRows(2);
+  assert.match(await page.locator('#event-summary').textContent(), /已选 2 项/);
+  await page.locator('#level').selectOption('ERROR');
+  await waitRows(1);
+  await page.locator('#level').selectOption('');
+  await page.getByRole('checkbox', { name: 'HTTP_REQUEST_COMPLETED', exact: true }).uncheck();
+  await waitRows(1);
+  await page.locator('#clear-events').click();
+  await waitRows(6);
+  await page.getByRole('checkbox', { name: 'MODEL_BOT_TRANSCRIPT', exact: true }).check();
+  await waitRows(0);
+  await reset();
+  assert.equal(await page.getByRole('checkbox', { name: 'MODEL_BOT_TRANSCRIPT', exact: true }).isChecked(), false);
+  await waitRows(6);
+  await page.locator('#event-summary').click();
   await page.locator('[data-group="http"]').click();
   await waitRows(1);
   await reset();
@@ -138,7 +156,7 @@ try {
   const exportRecords = [
     { time: '2026-11-29T11:00:00Z', event: 'MODEL_CALLER_TRANSCRIPT', callId: 'export-call-a', content: '筛选时间之前的用户问题' },
     { time: '2026-11-29T12:00:00Z', event: 'EXPORT_MATCH', callId: 'export-call-a' },
-    { time: '2026-11-29T12:00:00Z', event: 'EXPORT_MATCH', callId: 'export-call-b' },
+    { time: '2026-11-29T12:00:00Z', event: 'EXPORT_OTHER', callId: 'export-call-b' },
     ...Array.from({ length: 601 }, (_, index) => ({ time: '2026-11-29T12:00:01Z', event: 'MODEL_BOT_TRANSCRIPT', callId: index % 2 ? 'export-call-b' : 'export-call-a', content: `分页回答 ${index}` })),
     { event: 'MODEL_CALLER_TRANSCRIPT', callId: 'unmatched-call', content: '不应导出的对话' },
     { time: '2026-11-29T12:00:02Z', event: 'MODEL_TOOL_ARGUMENTS', callId: 'export-call-a', toolCallId: 'export-tool', toolName: 'take_message', content: '{"message":"1220房，两瓶水"}' },
@@ -146,15 +164,31 @@ try {
     { time: '2026-11-29T12:00:03Z', event: 'TOOL_CALL_HANDLED', callId: 'export-call-a', toolCallId: 'export-tool', tool: 'take_message', isOk: true },
   ];
   await writeFile(path.join(directory, 'aicc-20261129-120000.log'), exportRecords.map(record => JSON.stringify(record)).join('\n') + '\n');
-  await page.locator('#event').fill('EXPORT_MATCH');
+  await page.locator('#event').fill('EXPORT_');
   await page.locator('#from').fill('2026-11-29T12:00');
   await page.locator('#to').fill('2026-11-29T12:00');
+  await page.locator('#history').click();
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('已到最早记录'));
+  await waitRows(2);
+  await page.locator('#event').fill('');
+  await page.locator('#event-summary').click();
+  await page.getByRole('checkbox', { name: 'EXPORT_MATCH', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'EXPORT_OTHER', exact: true }).check();
+  await page.locator('#event-summary').click();
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('已到最早记录'));
+  await waitRows(2);
+  const selectedQuery = page.waitForRequest(request => {
+    const address = new URL(request.url());
+    return address.pathname === '/history' && address.searchParams.getAll('events').join(',') === 'EXPORT_MATCH,EXPORT_OTHER';
+  });
   const downloaded = page.waitForEvent('download');
   await page.locator('#export-conversation').click();
+  await selectedQuery;
   const download = await downloaded;
   assert.match(download.suggestedFilename(), /^aicc-conversations-.*\.txt$/);
   const transcript = await readFile(await download.path(), 'utf8');
   assert.equal(transcript.match(/通话 ID：export-call-/g).length, 2);
+  assert.match(transcript, /所选事件：EXPORT_MATCH；所选事件：EXPORT_OTHER/);
   assert.equal(transcript.match(/分页回答 \d+/g).length, 601);
   assert.match(transcript, /筛选时间之前的用户问题/);
   assert.match(transcript, /工具调用：take_message/);
@@ -184,6 +218,17 @@ try {
   page.off('download', countDownload);
   await page.unroute('**/history?**', failExport);
   await reset();
+  await page.locator('#event-summary').click();
+  assert.equal(await page.evaluate(() => {
+    const bounds = document.querySelector('.event-menu').getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= innerWidth;
+  }), true, 'event multiselect overflows at 1024px');
+  await page.getByRole('checkbox', { name: 'MODEL_CALLER_TRANSCRIPT', exact: true }).focus();
+  assert.equal(await page.evaluate(() => document.activeElement.value), 'MODEL_CALLER_TRANSCRIPT');
+  const eventScreenshot = path.join(root, 'logs/logging-validation/event-multiselect.png');
+  await mkdir(path.dirname(eventScreenshot), { recursive: true });
+  await page.screenshot({ path: eventScreenshot, fullPage: true });
+  await page.locator('#event-summary').click();
   await page.setViewportSize({ width: 1280, height: 900 });
   const screenshot = path.join(root, 'logs/logging-validation/log-viewer.png');
   await mkdir(path.dirname(screenshot), { recursive: true });
@@ -249,7 +294,7 @@ try {
   // Both files remain read-only to the viewer; its SSE cursor is independent.
   assert.equal(await readFile(archived, 'utf8'), archiveText);
   assert.equal(await readFile(rotated, 'utf8'), JSON.stringify({ event: 'ROTATED', msg: 'from new process' }) + '\n' + JSON.stringify({ event: 'LIVE_AFTER_HISTORY', msg: 'live after archive search' }) + '\n');
-  console.log('PASS: live append, filters, JSON detail, pause/resume, reconnect deduplication, rotation, server history beyond live caches, archive pagination, delayed history responses, return to live, grouped TXT export beyond 500 rows, whole conversations outside selection bounds, tool arguments/results, export cancellation and empty results, clear, offline import, model filter, complete multiline prompts, reordered and missing parts, text safety, 1024px layout');
+  console.log('PASS: live append, multi-event selection/clear/reset, filtered history and TXT export with repeated event parameters, filters, JSON detail, pause/resume, reconnect deduplication, rotation, server history beyond live caches, archive pagination, delayed history responses, return to live, grouped TXT export beyond 500 rows, whole conversations outside selection bounds, tool arguments/results, export cancellation and empty results, clear, offline import, model filter, complete multiline prompts, reordered and missing parts, text safety, keyboard focus and 1024px multiselect layout');
   console.log(`Screenshot: ${screenshot}`);
 } finally {
   await browser?.close();

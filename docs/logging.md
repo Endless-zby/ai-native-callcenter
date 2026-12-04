@@ -44,6 +44,11 @@ and follows new ones. Filters include text, event, level, call/request/channel
 IDs and local time range. Click an event to inspect the full JSON or an ID to
 filter it. Pause freezes the display while bounded reception continues.
 
+Open **选择事件** to check multiple events. Any selected event matches (exact
+names, OR); the optional **事件关键词** and other filters apply at the same
+time. **清空选择** removes those selections and **重置筛选** clears all filters.
+The same selections are sent to history queries and conversation exports.
+
 To export conversations, set event/time/ID filters and click **导出对话 TXT**.
 The filters select call IDs across all history pages. The export then includes
 the selected calls' whole available user/model dialogue and tool arguments and

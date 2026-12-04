@@ -30,6 +30,15 @@
     .hint { font-size: 12px; }
     .card { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow: hidden; }
     .filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; padding: 16px; }
+    .filter-card { overflow: visible; }
+    .event-filter { min-width: 0; }
+    .event-picker { position: relative; margin-top: 6px; }
+    .event-picker summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+    .event-menu { position: absolute; top: 24px; left: 0; z-index: 5; width: min(480px, calc(100vw - 64px)); padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 16px #18181b18; }
+    .event-menu-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    #event-options { max-height: 240px; overflow-y: auto; }
+    .event-option { display: flex; align-items: center; gap: 8px; padding: 5px 0; overflow-wrap: anywhere; color: var(--text); }
+    .event-option input { width: 16px; height: 16px; flex: 0 0 16px; }
     label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
     input, select { width: 100%; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--surface); font-size: 13px; color: var(--text); }
     .presets { border-top: 1px solid var(--border); padding: 12px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -84,13 +93,22 @@
   </header>
   <main>
     <div class="intro"><strong>应用运行日志</strong><span id="source" class="muted">正在连接日志文件…</span></div>
-    <section class="card" aria-label="筛选条件">
+    <section class="card filter-card" aria-label="筛选条件">
       <div class="filters">
         <label>全文搜索<input id="text" type="search" placeholder="事件、消息、状态或任意字段值"></label>
         <label>通话 ID<input id="callId" placeholder="callId"></label>
         <label>请求 ID<input id="requestId" placeholder="requestId"></label>
         <label>通道 ID<input id="channelId" placeholder="channelId"></label>
-        <label>事件<input id="event" list="events" placeholder="全部事件 / 输入关键词"><datalist id="events"></datalist></label>
+        <div class="event-filter">
+          <label>事件关键词<input id="event" list="events" placeholder="可选，输入事件关键词"><datalist id="events"></datalist></label>
+          <details id="event-picker" class="event-picker">
+            <summary id="event-summary">选择事件（全部）</summary>
+            <div class="event-menu">
+              <div class="event-menu-head"><span class="hint">可多选，匹配任一所选事件；其他筛选条件仍生效</span><button id="clear-events" type="button">清空选择</button></div>
+              <div id="event-options" role="group" aria-label="事件多选"></div>
+            </div>
+          </details>
+        </div>
         <label>级别<select id="level"><option value="">全部级别</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option><option>CRITICAL</option></select></label>
         <label>开始时间（本地）<input id="from" type="datetime-local" step="1"></label>
         <label>结束时间（本地）<input id="to" type="datetime-local" step="1"></label>
@@ -134,6 +152,9 @@
     (() => {
       const select = id => document.getElementById(id);
       const filterIds = ['text', 'event', 'callId', 'requestId', 'channelId', 'level', 'from', 'to'];
+      const selectedEvents = new Set();
+      const knownEvents = new Set(['MODEL_CALLER_TRANSCRIPT', 'MODEL_BOT_TRANSCRIPT', 'MODEL_MESSAGE_SENDING', 'MODEL_MESSAGE_RECEIVED', 'MODEL_TOOL_ARGUMENTS', 'TOOL_CALL_REQUESTED', 'TOOL_CALL_HANDLED']);
+      let eventOptionsSignature = '';
       const records = [];
       const seen = new Set();
       const seenIds = [];
@@ -149,6 +170,7 @@
       function schedule() { if (!timer) timer = setTimeout(() => { timer = null; render(); }, 200); }
       function historyParams() {
         const params = new URLSearchParams({ group });
+        for (const event of [...selectedEvents].sort()) params.append('events', event);
         for (const id of filterIds) {
           const value = select(id).value.trim();
           if (value) params.set(id, ['from', 'to'].includes(id) ? new Date(value).toISOString() : value);
@@ -205,6 +227,7 @@
         const input = snapshot || records;
         const matching = input.filter(({record, search}) => {
           const event = stringify(record.event);
+          if (selectedEvents.size && !selectedEvents.has(event)) return false;
           if (group === 'http' && !/^HTTP_/.test(event)) return false;
           if (group === 'call' && !/^(CALL_|SWITCH_|PARTY_)/.test(event)) return false;
           if (group === 'ai' && !/^(MODEL_|TOOL_|AUDIO_)/.test(event) && !/^(ai |first (media|bot audio)|turn latency)/.test(stringify(record.msg))) return false;
@@ -244,8 +267,21 @@
         select('rows').replaceChildren(fragment);
         select('empty').hidden = Boolean(visible.length);
         select('empty').textContent = records.length ? '没有匹配的日志。可调整条件或重置筛选。' : '等待新日志，或导入已有日志文件。';
-        const names = [...new Set(input.map(item => stringify(item.record.event)).filter(Boolean))].sort().slice(0, 200);
+        for (const {record} of input) { if (record.event) knownEvents.add(stringify(record.event)); }
+        const names = [...knownEvents].sort();
         select('events').replaceChildren(...names.map(name => { const option = document.createElement('option'); option.value = name; return option; }));
+        const signature = JSON.stringify(names);
+        if (signature !== eventOptionsSignature) {
+          eventOptionsSignature = signature;
+          select('event-options').replaceChildren(...names.map(name => {
+            const label = document.createElement('label'); label.className = 'event-option';
+            const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.value = name;
+            checkbox.onchange = () => { if (checkbox.checked) selectedEvents.add(name); else selectedEvents.delete(name); filtersChanged(); };
+            label.append(checkbox, document.createTextNode(name)); return label;
+          }));
+        }
+        for (const checkbox of select('event-options').querySelectorAll('input')) checkbox.checked = selectedEvents.has(checkbox.value);
+        select('event-summary').textContent = selectedEvents.size ? `选择事件（已选 ${selectedEvents.size} 项）` : '选择事件（全部）';
       }
       function setGroup(next) { group = next; document.querySelectorAll('[data-group]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.group === group))); }
       function filtersChanged() {
@@ -258,7 +294,8 @@
       }
       filterIds.forEach(id => select(id).addEventListener('input', filtersChanged));
       document.querySelectorAll('[data-group]').forEach(button => button.onclick = () => { setGroup(button.dataset.group); filtersChanged(); });
-      select('reset').onclick = () => { filterIds.forEach(id => select(id).value = ''); setGroup('all'); filtersChanged(); };
+      select('reset').onclick = () => { filterIds.forEach(id => select(id).value = ''); selectedEvents.clear(); setGroup('all'); filtersChanged(); };
+      select('clear-events').onclick = () => { selectedEvents.clear(); filtersChanged(); };
       select('pause').onclick = () => { if (snapshot) { snapshot = null; } else { snapshot = records.slice(); snapshot.total = total; } select('pause').textContent = snapshot ? '继续显示' : '暂停显示'; render(); };
       select('clear').onclick = () => { stopHistory(); historyCursor = null; select('older').disabled = true; records.length = 0; total = 0; snapshot = null; select('pause').textContent = '暂停显示'; notice(''); render(); };
       select('close').onclick = () => select('detail').close();
