@@ -312,7 +312,8 @@ class LogViewerTest(unittest.TestCase):
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
-            for path in ["/", "/events", "/history", "/callbacks.js", "/callback-tasks?callId=invalid"]:
+            for path in ["/", "/events", "/history", "/callbacks.js", "/callback-tasks?callId=invalid",
+                         "/call-trace.js", "/call-trace?callId=invalid"]:
                 for authorization in ["", "Basic invalid!", "Bearer fixture-password",
                                       "Basic " + base64.b64encode(b"logs:wrong-password").decode(),
                                       "Basic " + base64.b64encode(b"someone:fixture-password").decode()]:
@@ -330,11 +331,27 @@ class LogViewerTest(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertIn(b"EventSource", response.read())
             connection.close()
+            for path, expected in [("/call-trace?callId=invalid", 400),
+                                   ("/call-trace?callId=01a2409a-a652-7853-a61c-0129b2cb73e8", 200),
+                                   ("/call-trace.js", 200)]:
+                connection = http.client.HTTPConnection(*server.server_address, timeout=3)
+                connection.request("GET", path, headers={"Authorization": "Basic " + token})
+                response = connection.getresponse()
+                self.assertEqual(response.status, expected)
+                response.read()
+                connection.close()
         finally:
             self.hub.stop_event.set()
             server.shutdown()
             worker.join(timeout=3)
             server.server_close()
+
+    def test_history_sip_call_id_is_case_sensitive_and_exact(self) -> None:
+        self.write([{"callId": "call-a", "sipCallId": "AbC@example"},
+                    {"callId": "call-b", "sipCallId": "abc@example"},
+                    {"callId": "call-c", "sipCallId": "AbC@example.extra"}])
+        result = self.query(sipCallId="AbC@example")
+        self.assertEqual([record["callId"] for record in result["records"]], ["call-a"])
 
 
 if __name__ == "__main__":

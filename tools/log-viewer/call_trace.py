@@ -1,0 +1,394 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import json
+import os
+from pathlib import Path
+import re
+import uuid
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+
+MAX_SCAN_BYTES = 64 * 1024 * 1024
+MAX_LINE_BYTES = 256 * 1024
+MAX_EVENTS = 10000
+MAX_TRACE_BYTES = 8 * 1024 * 1024
+SWITCH_LINE = re.compile(r"^(?P<channel>[0-9a-fA-F-]{36})\s+(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+.*?\[(?P<level>DEBUG|INFO|NOTICE|WARNING|ERR|CRIT)\]\s+(?P<message>.*)$")
+
+
+def _files(directory, pattern, warnings):
+    if directory is None:
+        return []
+    directory = Path(directory)
+    if not directory.is_dir():
+        warnings.add("日志目录不存在或不可读，链路可能不完整。")
+        return []
+    return sorted((path for path in directory.glob(pattern)
+                   if path.is_file() and not path.is_symlink()
+                   and path.resolve().parent == directory.resolve()), reverse=True)
+
+
+def _lines(paths, warnings):
+    remaining = MAX_SCAN_BYTES
+    for path in paths:
+        if path.suffix == ".gz":
+            warnings.add("压缩的历史日志未读取，链路可能不完整；请先在独立目录解压后查询。")
+            continue
+        try:
+            with path.open("rb") as stream:
+                initial = os.fstat(stream.fileno())
+                size = initial.st_size
+                number = 0
+                skipping = False
+                while size > 0:
+                    if remaining <= 0:
+                        warnings.add("扫描达到 64 MiB 上限，链路不完整；请核对原始文件。")
+                        return
+                    line = stream.readline(min(size, remaining, MAX_LINE_BYTES + 1))
+                    if not line:
+                        warnings.add("扫描时日志文件发生截断，链路可能不完整，请刷新重试。")
+                        break
+                    size -= len(line)
+                    remaining -= len(line)
+                    if skipping or len(line) > MAX_LINE_BYTES:
+                        warnings.add("跳过超长日志行，链路可能不完整。")
+                        skipping = not line.endswith(b"\n")
+                        if not skipping:
+                            number += 1
+                        continue
+                    number += 1
+                    if not line.endswith(b"\n"):
+                        warnings.add("日志末行尚未写完，链路可能不完整，请稍后刷新。")
+                        continue
+                    yield path.name, number, line
+                current = path.stat()
+                if (current.st_dev, current.st_ino) != (initial.st_dev, initial.st_ino) or current.st_size < initial.st_size:
+                    warnings.add("扫描时日志文件发生替换或截断，链路可能不完整，请刷新重试。")
+        except OSError:
+            warnings.add("部分日志文件无法读取，链路可能不完整。")
+
+
+def _json(line):
+    try:
+        value = json.loads(line)
+        return value if isinstance(value, dict) else {}
+    except (ValueError, RecursionError, UnicodeError):
+        return {}
+
+
+def _time_key(value):
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            raise ValueError("missing timezone")
+        fraction = re.search(r"\.(\d+)", value)
+        nanos = int(fraction[1][:9].ljust(9, "0")) if fraction else 0
+        return stamp.astimezone(timezone.utc), nanos
+    except (ValueError, TypeError, AttributeError, OverflowError):
+        return datetime.max.replace(tzinfo=timezone.utc), 0
+
+
+def _event(record, filename, number, source="AICC"):
+    return {"time": str(record.get("time", "")), "source": source,
+            "event": str(record.get("event") or record.get("msg", "")),
+            "description": str(record.get("msg", "")),
+            "level": str(record.get("level", "INFO")),
+            "logFile": filename, "line": number, "record": record}
+
+
+def _application_event(record, filename, number):
+    event = record.get("event", "")
+    message = record.get("msg", "")
+    descriptions = {
+        "invite accepted": "AI 接收到 FreeSWITCH 的 INVITE",
+        "ai conversation started": "模型会话已启动",
+        "provider connection upgraded": "模型 WebSocket 连接已建立",
+        "hanging up after the farewell": "告别音播放完成，开始执行挂断",
+        "sip bye sent": "AI → FreeSWITCH：已发送 BYE（本地 UDP 写入成功，尚不能证明对端收到）",
+        "caller leg ended, closing the model session": "AI 支路结束，关闭模型会话",
+        "transferring the caller to the fallback queue": "AI 服务故障，转入人工兜底队列；来电侧继续保持通话",
+    }
+    keep = (event.startswith(("CALL_", "SWITCH_", "PARTY_", "TOOL_"))
+            or event in {"MODEL_PLAYBACK_DRAINED", "MODEL_CALLER_TRANSCRIPT", "MODEL_BOT_TRANSCRIPT"}
+            or message in descriptions or record.get("level") in {"ERROR", "WARN"}
+            or message in {"flow entered phase", "tool ran", "ai call could not run", "media went dead"}
+            or message.startswith("flow reached a terminal phase"))
+    if not keep:
+        return None
+    result = _event(record, filename, number)
+    if message in descriptions:
+        result["description"] = descriptions[message]
+        if message == "sip bye sent" and record.get("to"):
+            result["description"] += "；实际发送目标：" + str(record["to"])
+        if message == "hanging up after the farewell" and record.get("reason"):
+            result["description"] += "；原因：" + str(record["reason"])
+    elif event == "MODEL_PLAYBACK_DRAINED":
+        result["description"] = "模型第 " + str(record.get("turn", "?")) + " 轮音频在应用播放队列中播放完成"
+    elif event in {"MODEL_CALLER_TRANSCRIPT", "MODEL_BOT_TRANSCRIPT"}:
+        result["description"] = ("用户转写：" if event == "MODEL_CALLER_TRANSCRIPT" else "模型生成文本（不代表已完整播放）：") + str(record.get("content", ""))
+    elif event.startswith("TOOL_") or message == "tool ran":
+        result["description"] = ("工具请求：" if event == "TOOL_CALL_REQUESTED" else "工具处理：") + str(record.get("tool", ""))
+        if "isOk" in record:
+            result["description"] += "；成功" if record["isOk"] else "；失败或被拒绝"
+    elif event == "PARTY_STATE_CHANGED":
+        result["description"] = "通道状态：" + str(record.get("fromState", "")) + " → " + str(record.get("state", "")) + "；" + str(record.get("cause", ""))
+    elif event == "CALL_COMMAND_REQUESTED":
+        result["description"] = "已请求交换机操作：" + str(record.get("operation", ""))
+    elif event == "SWITCH_COMMAND_RESULT":
+        result["description"] = "交换机命令返回：" + str(record.get("command", "")) + "；" + str(record.get("outcome", ""))
+    return result
+
+
+def _header(headers, name):
+    for key, value in headers.items():
+        if isinstance(key, str) and key.lower() == name:
+            return str(value[0]) if isinstance(value, list) and value else str(value or "")
+    return ""
+
+
+def resolve_call_id(log_dir, identifier, fs_log_dir, warnings):
+    if not isinstance(identifier, str) or not identifier or len(identifier) > 256 or any(ord(char) < 32 for char in identifier):
+        raise ValueError("invalid call identifier")
+    fallback = ""
+    try:
+        value = uuid.UUID(identifier)
+    except ValueError:
+        pass
+    else:
+        if not value.int:
+            raise ValueError("nil call ID")
+        fallback = str(value)
+    channels = set()
+    for _, _, line in _lines(_files(fs_log_dir, "freeswitch.log*", warnings), warnings):
+        text = line.decode("utf-8", errors="replace")
+        match = SWITCH_LINE.match(text)
+        if match and "receiving invite from " in match["message"]:
+            sip_id = re.search(r"call-id: (\S+)", match["message"])
+            if sip_id and sip_id[1] == identifier:
+                channels.add(match["channel"])
+    found = set()
+    for _, _, line in _lines(_files(log_dir, "aicc-*.log", warnings), warnings):
+        record = _json(line)
+        headers = record.get("headers", {})
+        caller_channel = next((value for key, value in headers.items() if key.lower() == "x-aicc-channel-id"), None) if isinstance(headers, dict) else None
+        if (str(record.get("callId", "")).lower() == fallback and fallback
+                or record.get("sipCallId") == identifier
+                or (isinstance(record.get("channelId"), str) and record["channelId"] in channels)
+                or (isinstance(caller_channel, str) and caller_channel in channels)):
+            try:
+                value = uuid.UUID(str(record.get("callId", "")))
+                if value.int:
+                    found.add(str(value))
+            except ValueError:
+                pass
+    if not found and fallback:
+        return fallback
+    if len(found) != 1:
+        raise ValueError("Call-ID 未匹配到唯一通话，请核对 ID 或使用 AICC 通话 ID。")
+    return found.pop()
+
+
+def _packets(directory, warnings):
+    for filename, number, line in _lines(_files(directory, "*.jsonl", warnings), warnings):
+        yield filename, number, _json(line)
+    remaining = MAX_SCAN_BYTES
+    for path in _files(directory, "*.sip.json", warnings):
+        try:
+            size = path.stat().st_size
+            if size > min(remaining, 16 * 1024 * 1024):
+                warnings.add("SIP 报文文件过大，未全部读取；信令链路可能不完整。")
+                continue
+            remaining -= size
+            with path.open("rb") as stream:
+                value = json.loads(stream.read(size + 1))
+            if isinstance(value, list):
+                for index, packet in enumerate(value, 1):
+                    if isinstance(packet, dict):
+                        yield path.name, index, packet
+        except (OSError, ValueError, RecursionError):
+            warnings.add("部分 SIP 报文文件无法解析，信令链路可能不完整。")
+
+
+def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone="UTC"):
+    warnings = set()
+    call_id = resolve_call_id(log_dir, call_id, fs_log_dir, warnings)
+    zone = ZoneInfo(fs_timezone)
+    events = []
+    channels = set()
+    sip_ids = set()
+    caller_sip_ids = set()
+    caller_channel = ""
+    caller = ""
+    callee = ""
+    has_start = False
+    app_bye = False
+    switch_bye = False
+    device = {"userAgent": "", "sourceAddress": "", "contact": "", "sipCallId": "", "evidence": None}
+    retained_bytes = 0
+
+    def append(event):
+        nonlocal retained_bytes
+        size = len(json.dumps(event, ensure_ascii=False).encode())
+        if len(events) >= MAX_EVENTS:
+            warnings.add("事件达到 10000 条上限，链路不完整。")
+            return
+        if retained_bytes + size > MAX_TRACE_BYTES:
+            warnings.add("链路内容达到 8 MiB 上限，链路不完整。")
+            return
+        retained_bytes += size
+        events.append(event)
+
+    paths = _files(log_dir, "aicc-*.log", warnings)
+    for filename, number, line in _lines(paths, warnings):
+        if call_id.encode() not in line.lower():
+            continue
+        record = _json(line)
+        if str(record.get("callId", "")).lower() != call_id:
+            continue
+        if isinstance(record.get("channelId"), str) and record["channelId"]:
+            channels.add(record["channelId"])
+        if isinstance(record.get("sipCallId"), str) and record["sipCallId"]:
+            sip_ids.add(record["sipCallId"])
+        if record.get("msg") == "invite accepted":
+            raw_headers = record.get("headers", {})
+            headers = {key.lower(): value for key, value in raw_headers.items()} if isinstance(raw_headers, dict) else {}
+            caller = str(headers.get("x-aicc-ani", ""))
+            callee = str(headers.get("x-aicc-did", ""))
+            caller_channel = str(headers.get("x-aicc-channel-id", ""))
+            if caller_channel:
+                channels.add(caller_channel)
+            has_start = True
+        if record.get("msg") == "sip bye sent":
+            app_bye = True
+        event = _application_event(record, filename, number)
+        if event:
+            append(event)
+
+    for filename, number, line in _lines(paths, warnings):
+        record = _json(line)
+        if record.get("callId"):
+            continue
+        if not ((isinstance(record.get("sipCallId"), str) and record["sipCallId"] in sip_ids)
+                or (isinstance(record.get("channelId"), str) and record["channelId"] in channels)):
+            continue
+        event = _application_event(record, filename, number)
+        if event:
+            append(event)
+
+    if fs_log_dir is None:
+        warnings.add("未配置 FreeSWITCH 日志目录，当前只展示应用中已记录的链路。")
+    for filename, number, line in _lines(_files(fs_log_dir, "freeswitch.log*", warnings), warnings):
+        text = line.decode("utf-8", errors="replace").rstrip()
+        if text[:36] not in channels:
+            continue
+        match = SWITCH_LINE.match(text)
+        if not match:
+            continue
+        message = match["message"]
+        stamp = datetime.fromisoformat(match["time"]).replace(tzinfo=zone).astimezone(timezone.utc).isoformat()
+        record = {"time": stamp, "msg": message, "channelId": match["channel"], "level": match["level"]}
+        event = _event(record, filename, number, "FreeSWITCH")
+        if "receiving invite from " in message:
+            address = re.search(r"receiving invite from (\S+)", message)
+            sip_id = re.search(r"call-id: (\S+)", message)
+            if sip_id:
+                sip_ids.add(sip_id[1])
+                if match["channel"] == caller_channel:
+                    caller_sip_ids.add(sip_id[1])
+                    device["sipCallId"] = sip_id[1]
+            if match["channel"] == caller_channel and address:
+                device["sourceAddress"] = address[1]
+                event["description"] = "FreeSWITCH 收到来电 INVITE；实际来源：" + address[1]
+        elif "Sending BYE to " in message:
+            is_caller = match["channel"] == caller_channel
+            switch_bye = switch_bye or is_caller
+            event["description"] = "FreeSWITCH → " + ("来电侧" if is_caller else "对端支路") + "：记录了 BYE 发送动作；通道名称不是实际发包地址，对端确认尚未知"
+        elif "Hangup " in message:
+            event["description"] = "FreeSWITCH 结束通道：" + message
+        elif not any(key in message for key in ("Sending CANCEL", "bot finished", "bot leg vanished", "bot leg failed", "joining queue", "exit queue", "Sending ACK", "entering state [terminated]")):
+            continue
+        append(event)
+
+    request_keys = {}
+    packet_rows = []
+    packet_keys = set()
+    for filename, number, packet in _packets(sip_log_dir, warnings):
+        headers = packet.get("headers", {})
+        if not isinstance(headers, dict):
+            continue
+        sip_id = _header(headers, "call-id") or _header(headers, "i")
+        if sip_id not in sip_ids:
+            continue
+        first = str(packet.get("startLine", ""))
+        if not first.startswith(("INVITE ", "ACK ", "BYE ", "CANCEL ", "SIP/2.0 ")):
+            continue
+        packet_key = json.dumps([packet.get("time"), packet.get("source"), packet.get("destination"), first, headers], sort_keys=True)
+        if packet_key in packet_keys:
+            continue
+        if len(packet_rows) >= MAX_EVENTS:
+            warnings.add("SIP 报文达到 10000 条上限，链路不完整。")
+            break
+        packet_keys.add(packet_key)
+        event = {"time": str(packet.get("time", "")), "source": "SIP 报文", "event": "SIP_MESSAGE",
+                 "description": str(packet.get("source", "")) + " → " + str(packet.get("destination", "")) + "：" + first,
+                 "level": "INFO", "logFile": filename, "line": number,
+                 "record": {key: packet[key] for key in ("time", "source", "destination", "startLine") if key in packet}}
+        event["record"]["headers"] = {key: value for key, value in headers.items()
+                                        if isinstance(key, str) and key.lower() in {"call-id", "cseq", "user-agent", "server", "contact", "via", "route", "record-route", "from", "to", "reason"}}
+        cseq = _header(headers, "cseq")
+        via = _header(headers, "via")
+        branch = re.search(r"branch=([^;\s]+)", via)
+        transaction = (sip_id, cseq, branch[1] if branch else "")
+        if (sip_id in caller_sip_ids and first.startswith("INVITE ")
+                and packet.get("source") == device["sourceAddress"]):
+            agent = _header(headers, "user-agent")
+            if not device["evidence"] or (agent and not device["userAgent"]):
+                device.update(userAgent=agent, sourceAddress=str(packet.get("source", "")),
+                              contact=_header(headers, "contact"), sipCallId=sip_id,
+                              evidence={"logFile": filename, "line": number})
+            request_keys.setdefault("callerEndpoint", packet.get("source"))
+            request_keys.setdefault("switchEndpoint", packet.get("destination"))
+        packet_rows.append((event, packet, sip_id, transaction))
+
+    packet_rows.sort(key=lambda item: _time_key(item[0]["time"]))
+    outgoing = {}
+    replies = {}
+    for event, packet, sip_id, transaction in packet_rows:
+        first = str(packet.get("startLine", ""))
+        if sip_id in caller_sip_ids and first.startswith("BYE ") and packet.get("source") == request_keys.get("switchEndpoint"):
+            previous = outgoing.get(transaction, {"count": 0})
+            outgoing[transaction] = {"count": previous["count"] + 1,
+                                     "source": packet.get("source"), "destination": packet.get("destination")}
+            if outgoing[transaction]["count"] > 1:
+                event["description"] += "；同一 BYE 第 " + str(outgoing[transaction]["count"]) + " 次发送（重传）"
+        elif first.startswith("SIP/2.0 ") and transaction in outgoing:
+            status = first.split(" ", 2)[1]
+            request = outgoing[transaction]
+            if (transaction[2] and status.isdigit() and int(status) >= 200 and packet.get("source") == request["destination"]
+                    and packet.get("destination") == request["source"]):
+                replies[transaction] = status
+        append(event)
+
+    if not has_start:
+        warnings.add("未找到本通电话的起始 INVITE，主被叫或支路关联可能缺失。")
+    if not caller_sip_ids:
+        warnings.add("尚未关联到来电侧 SIP Call-ID，不能把其他通话的设备或回包归入本通电话。")
+    if not device["userAgent"]:
+        warnings.add("原日志未记录来电设备 User-Agent，设备标识显示为未记录，不推测设备型号。")
+    confirmed = bool(outgoing) and all(replies.get(key) == "200" for key in outgoing)
+    if not outgoing:
+        confirmation = "未记录来电侧 BYE 报文及回包，送达情况未确认"
+    elif confirmed:
+        confirmation = "已捕获来电侧 BYE 对应的 200 OK；话机实际状态仍需设备侧核对"
+    elif any(key in replies for key in outgoing):
+        confirmation = "已记录部分 BYE 响应（" + ", ".join(sorted(set(replies.values()))) + "），未全部确认成功"
+    else:
+        confirmation = "抓包范围内未发现来电侧 BYE 对应响应，不等于已证明对端未收到"
+    events.sort(key=lambda event: (_time_key(event["time"]), event["logFile"], event["line"]))
+    return {"callId": call_id, "callerNumber": caller, "calleeNumber": callee,
+            "device": device, "channelIds": sorted(channels), "sipCallIds": sorted(sip_ids),
+            "summary": {"appByeSent": app_bye, "switchByeRequested": switch_bye,
+                        "callerByeCaptured": bool(outgoing), "callerByeConfirmed": confirmed,
+                        "callerByeAttempts": sum(item["count"] for item in outgoing.values()), "confirmation": confirmation},
+            "warnings": sorted(warnings), "events": events,
+            "isTruncated": any("上限" in warning or "超长" in warning for warning in warnings)}

@@ -4,6 +4,78 @@ An independent static page with a read-only Python 3.10+ companion. No build,
 pip dependencies, application routes or container restarts are required.
 Operational instructions: [Reading logs](../../docs/logging.md#browser-viewer).
 
+## Call chains
+
+The **链路** entry beside a call ID opens a separate **通话链路** dialog.
+The existing log list, JSON records and file formats are unchanged. The dialog
+reads all retained application process files, correlates the call's channel
+IDs with FreeSWITCH logs, and shows caller/callee, SIP Call-IDs, call control,
+model/tool milestones and BYE observations in chronological order. Each entry
+links the observation to its source filename and line or capture entry.
+Refresh reads the files again; **导出链路 JSON** downloads the displayed chain.
+No application call-control request, packet capture or log rewrite is performed.
+
+Use the existing **通话 ID** filter for an AICC domain ID. The additional
+**SIP Call-ID** filter matches the full application-log field exactly and
+case-sensitively in the live view. **查询历史** also resolves the exact SIP ID
+to its AICC call ID and returns that call's original records across both SIP
+legs, including a caller-side SIP ID found only in FreeSWITCH logs. The same
+lookup powers **查看通话链路**. The companion joins the exact FreeSWITCH SIP ID
+to its channel and then to the AICC call ID. Matching phone numbers never join
+separate calls. An unresolved history query falls back to exact application
+field matching with a warning; an unresolved or ambiguous chain lookup fails
+explicitly.
+
+The installer discovers `aicc_fs-log` and supplies `LOG_VIEWER_FS_LOG_DIR`.
+For a manual launch, use `--fs-log-dir /path/to/freeswitch/log`.
+`LOG_VIEWER_FS_TIMEZONE` / `--fs-timezone` defaults to `UTC`; set the actual
+FreeSWITCH log timezone when it differs. Configure paths on the same host as
+the log files; the viewer does not SSH to another deployment.
+
+Historical ordinary logs do not necessarily contain a phone's User-Agent,
+Contact, actual BYE destination, retries or SIP replies. Those fields remain
+**未记录** / **未确认**; a FreeSWITCH channel name is never treated as the
+packet destination, a released channel is never treated as a received BYE,
+and an INVITE's 200 OK never confirms a BYE. An AI-leg BYE during transfer
+does not mean the caller's whole call ended.
+
+Optional `LOG_VIEWER_SIP_LOG_DIR` / `--sip-log-dir` reads existing, sanitized
+SIP observations: newline-delimited `*.jsonl` objects, or a `*.sip.json` array.
+Each object contains `time` (ISO time with timezone), `source`, `destination`,
+`startLine` and `headers` (SIP header names with string or string-list values).
+These are already-decoded observations, not raw PCAP files. The tool does not
+start a capture or turn on FreeSWITCH SIP tracing. Inbound caller INVITEs with
+an exactly correlated SIP Call-ID supply the actual device User-Agent (for
+example NewRockTech OM20G-4S), source and Contact. The switch's own User-Agent
+and another call's device are never substituted. BYE confirmation requires a
+matching Call-ID, CSeq, Via branch and reverse endpoint pair. Repeated copies
+of the same capture observation are deduplicated; real later retries remain.
+Only selected SIP headers are returned; authorization headers and bodies are
+excluded. Keep capture data in a directory reserved for diagnostic evidence.
+
+Reads are bounded to 64 MiB per scan, 10,000 events and 8 MiB of retained
+timeline content. Skipped oversized lines, unreadable files, compressed logs,
+truncation, missing starts and missing sources produce visible warnings rather
+than a claim of completeness. Compressed history must be decompressed into
+a separate diagnostic directory before reading it. The endpoints inherit the
+viewer's browser login and never accept a caller-supplied filesystem path.
+
+Copy `call_trace.py` and `call-trace.js` along with the existing viewer files
+when updating an installation. Update only the independent viewer service;
+business containers do not need restarting. Standalone viewer routes do not
+add an endpoint to the product REST API.
+
+Validation commands:
+
+```sh
+python3 -m unittest discover -s tools/log-viewer -p 'test_*.py' -v
+node tools/log-viewer/call-trace-browser-test.mjs
+```
+
+The call-chain browser check uses a delayed response and a 1024px viewport,
+and covers SIP lookup, device provenance, BYE evidence, JSON export, empty and
+error states and literal rendering of untrusted strings.
+
 The current production viewer is installed at `http://10.1.91.56:9080/`.
 Open it in a browser and use its configured independent log-viewer account. It is a separate
 systemd service, starts at boot, and does not restart the business containers.

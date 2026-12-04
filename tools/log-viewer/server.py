@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 import uuid
 from callback_api import CallbackUnavailable, callback_tasks
+from call_trace import call_trace, resolve_call_id
 
 
 MAX_LINE_BYTES = 256 * 1024
@@ -31,13 +32,14 @@ HISTORY_SCAN_BYTES = 4 * 1024 * 1024
 HISTORY_PAGE_SIZE = 500
 
 
-def history_page(log_dir: Path, params: dict) -> dict:
+def history_page(log_dir: Path, params: dict, resolved_call_id=None) -> dict:
     def value(key: str) -> str:
         return params.get(key, [""])[0]
 
     limit = min(max(int(value("limit") or HISTORY_PAGE_SIZE), 1), HISTORY_PAGE_SIZE)
     filters = {key: value(key).strip().lower() for key in
-               ("text", "event", "callId", "requestId", "channelId", "level", "group")}
+               ("text", "event", "callId", "sipCallId", "requestId", "channelId", "level", "group")}
+    filters["sipCallId"] = value("sipCallId").strip()
     selected_events = {event.strip().lower() for event in params.get("events", []) if event.strip()}
     bounds = {}
     for key in ("from", "to"):
@@ -61,6 +63,9 @@ def history_page(log_dir: Path, params: dict) -> dict:
                 return False
         if any(filters[key] and filters[key] not in str(record.get(key, "")).lower()
                for key in ("event", "callId", "requestId", "channelId")):
+            return False
+        if (filters["sipCallId"] and str(record.get("sipCallId", "")) != filters["sipCallId"]
+                and not (resolved_call_id and str(record.get("callId", "")).lower() == resolved_call_id)):
             return False
         if filters["level"] and str(record.get("level", "INFO")).lower() != filters["level"]:
             return False
@@ -275,10 +280,11 @@ class LogHub:
             self.poll()
 
 
-def handler_for(hub: LogHub, credentials: dict | None = None):
+def handler_for(hub: LogHub, credentials: dict | None = None, fs_log_dir=None, sip_log_dir=None, fs_timezone="UTC"):
     page = Path(__file__).with_name("index.html").read_bytes()
     callbacks_script = Path(__file__).with_name("callbacks.js").read_bytes()
     export_script = Path(__file__).with_name("conversation-export.js").read_bytes()
+    trace_script = Path(__file__).with_name("call-trace.js").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args) -> None:
@@ -293,10 +299,28 @@ def handler_for(hub: LogHub, credentials: dict | None = None):
                 self.end_headers()
                 return
             parsed = urlsplit(self.path)
-            if parsed.path in ("/", "/callbacks.js", "/conversation-export.js"):
-                content = {"/": page, "/callbacks.js": callbacks_script, "/conversation-export.js": export_script}[parsed.path]
+            if parsed.path in ("/", "/callbacks.js", "/conversation-export.js", "/call-trace.js"):
+                content = {"/": page, "/callbacks.js": callbacks_script, "/conversation-export.js": export_script,
+                           "/call-trace.js": trace_script}[parsed.path]
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8" if parsed.path == "/" else "text/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(content)
+            elif parsed.path == "/call-trace":
+                try:
+                    payload = call_trace(hub.log_dir, parse_qs(parsed.query).get("callId", [""])[0],
+                                         fs_log_dir, sip_log_dir, fs_timezone)
+                    status = 200
+                except (ValueError, TypeError, KeyError):
+                    status, payload = 400, {"error": "请提供有效的通话 ID，或能唯一关联通话的 SIP Call-ID。"}
+                except OSError:
+                    status, payload = 503, {"error": "无法读取链路日志，请检查日志目录和读取权限。"}
+                content = json.dumps(payload, ensure_ascii=False).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(content)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
@@ -321,7 +345,18 @@ def handler_for(hub: LogHub, credentials: dict | None = None):
                 self.events(parse_qs(parsed.query))
             elif parsed.path == "/history":
                 try:
-                    result = history_page(hub.log_dir, parse_qs(parsed.query))
+                    params = parse_qs(parsed.query)
+                    identifier = params.get("sipCallId", [""])[0].strip()
+                    resolved_call_id = None
+                    resolution_warnings = set()
+                    if identifier:
+                        try:
+                            resolved_call_id = resolve_call_id(hub.log_dir, identifier, fs_log_dir, resolution_warnings)
+                        except ValueError:
+                            resolution_warnings.add("SIP Call-ID 未能唯一关联通话；当前只匹配原日志中完全相同的 sipCallId 字段。")
+                    result = history_page(hub.log_dir, params, resolved_call_id)
+                    result["resolvedCallId"] = resolved_call_id
+                    result["warnings"] = sorted(resolution_warnings)
                 except (ValueError, TypeError, RecursionError):
                     self.send_error(400, "Invalid history query or expired cursor; run the query again")
                     return
@@ -399,6 +434,9 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9080)
     parser.add_argument("--password-file", type=Path, help="JSON with username and SHA-256 passwordHash for browser login")
+    parser.add_argument("--fs-log-dir", type=Path, default=os.environ.get("LOG_VIEWER_FS_LOG_DIR") or None, help="Optional read-only FreeSWITCH log directory")
+    parser.add_argument("--sip-log-dir", type=Path, default=os.environ.get("LOG_VIEWER_SIP_LOG_DIR") or None, help="Optional sanitized SIP JSON evidence directory")
+    parser.add_argument("--fs-timezone", default=os.environ.get("LOG_VIEWER_FS_TIMEZONE", "UTC"), help="Timezone used by FreeSWITCH file timestamps")
     args = parser.parse_args()
     if not args.log_dir.is_dir():
         parser.error(f"log directory does not exist: {args.log_dir}")
@@ -420,7 +458,7 @@ def main() -> None:
     if not is_loopback and not credentials:
         parser.error("--password-file is required when listening outside loopback")
     hub = LogHub(args.log_dir)
-    with ThreadingHTTPServer((args.host, args.port), handler_for(hub, credentials)) as server:
+    with ThreadingHTTPServer((args.host, args.port), handler_for(hub, credentials, args.fs_log_dir, args.sip_log_dir, args.fs_timezone)) as server:
         hub.poll()
         worker = threading.Thread(target=hub.watch, name="log-viewer-tail", daemon=True)
         worker.start()

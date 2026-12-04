@@ -20,7 +20,7 @@ done
 python3 -c 'import ipaddress,sys; ipaddress.ip_address(sys.argv[1]); assert 1 <= int(sys.argv[2]) <= 65535' "$bind_address" "$port"
 log_dir=$(docker volume inspect --format '{{.Mountpoint}}' aicc_app-logs)
 test -d "$log_dir"
-for viewer_file in server.py index.html callback_api.py callbacks.js conversation-export.js; do
+for viewer_file in server.py index.html callback_api.py callbacks.js conversation-export.js call_trace.py call-trace.js; do
   test -f "$source_dir/$viewer_file"
 done
 if [[ -e /etc/systemd/system/aicc-log-viewer.service ]] && ! grep -q '/opt/aicc-log-viewer/server.py' /etc/systemd/system/aicc-log-viewer.service; then
@@ -28,7 +28,7 @@ if [[ -e /etc/systemd/system/aicc-log-viewer.service ]] && ! grep -q '/opt/aicc-
   exit 1
 fi
 install -d -m 0755 /opt/aicc-log-viewer
-install -m 0644 "$source_dir/server.py" "$source_dir/index.html" "$source_dir/callback_api.py" "$source_dir/callbacks.js" "$source_dir/conversation-export.js" /opt/aicc-log-viewer/
+install -m 0644 "$source_dir/server.py" "$source_dir/index.html" "$source_dir/callback_api.py" "$source_dir/callbacks.js" "$source_dir/conversation-export.js" "$source_dir/call_trace.py" "$source_dir/call-trace.js" /opt/aicc-log-viewer/
 
 python3 - <<'PY'
 import hashlib
@@ -49,12 +49,13 @@ else:
     print('VIEWER_PASSWORD=' + password)
 PY
 
-python3 - "$log_dir" "$bind_address" "$port" <<'PY'
+fs_log_dir=$(docker volume inspect --format '{{.Mountpoint}}' aicc_fs-log 2>/dev/null || true)
+python3 - "$log_dir" "$bind_address" "$port" "$fs_log_dir" <<'PY'
 import json
 from pathlib import Path
 import sys
 
-log_dir, address, port = sys.argv[1:]
+log_dir, address, port, fs_log_dir = sys.argv[1:]
 unit = '''[Unit]
 Description=AICC read-only log viewer
 After=network-online.target docker.service
@@ -62,6 +63,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+Environment=LOG_VIEWER_FS_LOG_DIR={fs_log_dir}
 EnvironmentFile=-/etc/aicc-log-viewer.env
 ExecStart=/usr/bin/python3 /opt/aicc-log-viewer/server.py --log-dir {log_dir} --host {address} --port {port} --password-file /etc/aicc-log-viewer.json
 Restart=on-failure
@@ -75,7 +77,7 @@ ProtectControlGroups=true
 
 [Install]
 WantedBy=multi-user.target
-'''.format(log_dir=json.dumps(log_dir), address=address, port=int(port))
+'''.format(log_dir=json.dumps(log_dir), address=address, port=int(port), fs_log_dir=json.dumps(fs_log_dir))
 Path('/etc/systemd/system/aicc-log-viewer.service').write_text(unit)
 PY
 systemctl daemon-reload
