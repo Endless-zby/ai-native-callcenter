@@ -38,6 +38,7 @@
     body.append(facts, paragraph('AI → FreeSWITCH BYE：' + (data.summary.appByeSent ? '已记录本地发送' : '未记录')),
       paragraph('FreeSWITCH → 来电侧 BYE：' + (data.summary.callerByeCaptured ? `已捕获 ${data.summary.callerByeAttempts} 次发送` : data.summary.switchByeRequested ? '交换机日志记录发送动作，实际目的地址未记录' : '未记录')),
       paragraph(data.summary.confirmation));
+    if (data.summary.callerByeDestinations?.length) body.append(paragraph('来电侧 BYE 实际目的 IP／端口：' + data.summary.callerByeDestinations.join('、')));
     const note = paragraph('按时间排列当前可关联的记录；缺失日志、设备信息和回包不会被推测为成功。时间使用浏览器本地时区。'); note.className = 'hint'; body.append(note);
     for (const warning of data.warnings) { const node = paragraph(warning); node.className = 'notice'; body.append(node); }
     if (!data.events.length) { body.append(paragraph('未找到这通电话的链路记录，请检查 ID、日志保留范围和日志来源。')); return; }

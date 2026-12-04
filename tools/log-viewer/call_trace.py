@@ -277,6 +277,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
 
     if fs_log_dir is None:
         warnings.add("未配置 FreeSWITCH 日志目录，当前只展示应用中已记录的链路。")
+    if sip_log_dir is None:
+        warnings.add("未配置 SIP 信令采集，普通交换机日志无法提供实际 BYE 目的 IP、设备标识和回包；启用采集后只对新通话生效。")
     for filename, number, line in _lines(_files(fs_log_dir, "freeswitch.log*", warnings), warnings):
         text = line.decode("utf-8", errors="replace").rstrip()
         if text[:36] not in channels:
@@ -355,6 +357,10 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     replies = {}
     for event, packet, sip_id, transaction in packet_rows:
         first = str(packet.get("startLine", ""))
+        leg = "来电侧" if sip_id in caller_sip_ids else "AI／其他支路"
+        event["description"] = leg + " SIP：" + str(packet.get("source", "")) + " → " + str(packet.get("destination", "")) + "；" + first
+        event["sourceAddress"] = str(packet.get("source", ""))
+        event["destinationAddress"] = str(packet.get("destination", ""))
         if sip_id in caller_sip_ids and first.startswith("BYE ") and packet.get("source") == request_keys.get("switchEndpoint"):
             previous = outgoing.get(transaction, {"count": 0})
             outgoing[transaction] = {"count": previous["count"] + 1,
@@ -375,6 +381,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         warnings.add("尚未关联到来电侧 SIP Call-ID，不能把其他通话的设备或回包归入本通电话。")
     if not device["userAgent"]:
         warnings.add("原日志未记录来电设备 User-Agent，设备标识显示为未记录，不推测设备型号。")
+    if sip_log_dir is not None and not packet_rows:
+        warnings.add("这通电话没有可关联的 SIP 报文，可能发生于采集开启前、已超出保留范围，或使用了尚未采集的 TCP／加密信令；历史发包地址无法补推。")
     confirmed = bool(outgoing) and all(replies.get(key) == "200" for key in outgoing)
     if not outgoing:
         confirmation = "未记录来电侧 BYE 报文及回包，送达情况未确认"
@@ -389,6 +397,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
             "device": device, "channelIds": sorted(channels), "sipCallIds": sorted(sip_ids),
             "summary": {"appByeSent": app_bye, "switchByeRequested": switch_bye,
                         "callerByeCaptured": bool(outgoing), "callerByeConfirmed": confirmed,
-                        "callerByeAttempts": sum(item["count"] for item in outgoing.values()), "confirmation": confirmation},
+                        "callerByeAttempts": sum(item["count"] for item in outgoing.values()),
+                        "callerByeDestinations": sorted({item["destination"] for item in outgoing.values()}),
+                        "confirmation": confirmation},
             "warnings": sorted(warnings), "events": events,
             "isTruncated": any("上限" in warning or "超长" in warning for warning in warnings)}

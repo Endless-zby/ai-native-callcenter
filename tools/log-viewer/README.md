@@ -76,6 +76,38 @@ The call-chain browser check uses a delayed response and a 1024px viewport,
 and covers SIP lookup, device provenance, BYE evidence, JSON export, empty and
 error states and literal rendering of untrusted strings.
 
+## Observing actual SIP addresses
+
+Ordinary FreeSWITCH `Sending BYE to sofia/...` lines identify a channel,
+not the network destination. To populate the actual source/destination IP,
+Contact, device User-Agent, BYE retransmissions and SIP responses for future
+calls, install the separate passive observer on the switch host:
+
+```sh
+bash tools/log-viewer/install-sip-observer.sh 5080,6060
+```
+
+The viewer must already be installed, and the host must have `tcpdump`.
+This enables `aicc-sip-observer.service` and supplies the viewer's existing
+`LOG_VIEWER_SIP_LOG_DIR` through a systemd drop-in. It restarts only the
+observer and independent viewer, never the application or FreeSWITCH.
+The observer captures the configured UDP signaling ports on the host with
+actual packet addresses, decodes headers in memory, and writes sanitized
+`sip-observed-*.jsonl` under `/var/lib/aicc-sip-observer`. No PCAP, SIP body,
+SDP, authentication header or RTP audio is stored. Files use mode 0600 and
+are rotated at 4 MiB with at most 12 files (48 MiB). Both services start on
+boot; check `systemctl status aicc-sip-observer` and its journal if evidence
+stops arriving. Disable it with `systemctl disable --now aicc-sip-observer`.
+
+The collector supports UDP IPv4/IPv6 SIP with Ethernet, raw IP and Linux
+cooked capture headers. IP-fragmented packets, IPv6 extension headers and
+TCP/TLS/WSS reassembly/decryption are not supported and are not fabricated
+as observations. SIP carried on other ports also requires an explicitly
+configured port list. There is no historical backfill: calls made before
+the collector starts still show unknown addresses/replies where the original
+logs did not record them. Captured SIP messages are additional timeline rows
+with actual IP/port endpoints; they do not rewrite old FreeSWITCH records.
+
 The current production viewer is installed at `http://10.1.91.56:9080/`.
 Open it in a browser and use its configured independent log-viewer account. It is a separate
 systemd service, starts at boot, and does not restart the business containers.

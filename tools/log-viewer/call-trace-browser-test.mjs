@@ -54,6 +54,7 @@ try {
   assert.match(await dialog.textContent(), /1001/);
   assert.match(await dialog.textContent(), /221\.13\.31\.75:5442/);
   assert.match(await dialog.textContent(), /222\.85\.230\.225:5060/);
+  assert.match(await dialog.textContent(), /来电侧 BYE 实际目的 IP／端口：222\.85\.230\.225:5060/);
   assert.match(await dialog.textContent(), /未发现来电侧 BYE 对应响应/);
   assert.equal(await dialog.locator('img').count(), 0);
   assert.equal(await page.evaluate(() => window.injected), undefined);
