@@ -39,6 +39,7 @@
     #event-options { max-height: 240px; overflow-y: auto; }
     .event-option { display: flex; align-items: center; gap: 8px; padding: 5px 0; overflow-wrap: anywhere; color: var(--text); }
     .event-option input { width: 16px; height: 16px; flex: 0 0 16px; }
+    .event-option small { display: block; color: var(--muted); }
     label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
     input, select { width: 100%; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--surface); font-size: 13px; color: var(--text); }
     .presets { border-top: 1px solid var(--border); padding: 12px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -54,11 +55,11 @@
     th { position: sticky; top: 0; text-align: left; z-index: 1; background: var(--surface); font-weight: 500; color: var(--muted); font-size: 12px; }
     th, td { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); }
     td { font-size: 13px; font-variant-numeric: tabular-nums; }
-    td:first-child { white-space: nowrap; }
+    td:first-child, td.category-cell { white-space: nowrap; }
     tr:last-child td { border-bottom: 0; }
     tbody tr:hover { background: var(--bg); }
     .cell { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .time-col { width: 190px; } .level-col { width: 76px; } .event-col { width: 250px; } .id-col { width: 210px; }
+    .time-col { width: 190px; } .level-col { width: 76px; } .category-col { width: 110px; } .event-col { width: 250px; } .id-col { width: 210px; }
     .event-button, .id-button { display: block; border: 0; border-radius: 0; background: none; height: 35px; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
     .event-button { font-size: 12px; font-family: ui-monospace, monospace; }
     .id-button { color: var(--accent); font-size: 12px; }
@@ -86,7 +87,7 @@
     .dialog-head strong { margin-right: auto; overflow-wrap: anywhere; }
     pre { font: 12px/1.7 ui-monospace, monospace; padding: 16px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
     .file-button { display: inline-flex; align-items: center; color: var(--text); font-size: 13px; }
-    @media (max-width: 1100px) { .event-col { width: 205px; } .id-col { width: 175px; } }
+    @media (max-width: 1100px) { .time-col { width: 170px; } .level-col { width: 66px; } .event-col { width: 160px; } .id-col { width: 140px; } }
     @media (max-width: 800px) { header, main { padding: 16px; } .actions { margin-left: 0; } .filters { grid-template-columns: 1fr 1fr; } .table-scroll { max-height: 60vh; } table { min-width: 880px; } }
   </style>
 </head>
@@ -145,7 +146,7 @@
       <div class="results-meta"><span id="meta" role="status">等待日志…</span><span class="hint">最新记录在前 · 点击事件查看完整 JSON · 点击 ID 快速筛选</span></div>
       <div class="table-scroll">
         <table>
-          <thead><tr><th class="time-col">本地时间</th><th class="level-col">级别</th><th class="event-col">事件</th><th class="id-col">通话 / 请求 ID</th><th>原始消息 / 内容</th><th style="width:120px">回访任务</th></tr></thead>
+          <thead><tr><th class="time-col">本地时间</th><th class="level-col">级别</th><th class="category-col">分类</th><th class="event-col">事件</th><th class="id-col">通话 / 请求 ID</th><th>原始消息 / 内容</th><th style="width:120px">回访任务</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
         <div id="empty" class="empty">等待新日志，或导入已有日志文件。</div>
@@ -169,7 +170,70 @@
       const select = id => document.getElementById(id);
       const filterIds = ['text', 'event', 'callId', 'sipCallId', 'requestId', 'channelId', 'level', 'from', 'to'];
       const selectedEvents = new Set();
-      const knownEvents = new Set(['MODEL_CALLER_TRANSCRIPT', 'MODEL_BOT_TRANSCRIPT', 'MODEL_MESSAGE_SENDING', 'MODEL_MESSAGE_RECEIVED', 'MODEL_TOOL_ARGUMENTS', 'TOOL_CALL_REQUESTED', 'TOOL_CALL_HANDLED']);
+      const eventDescriptions = new Map(Object.entries({
+        HTTP_REQUEST_COMPLETED: 'HTTP 请求处理结束，查看状态码及耗时',
+        CALL_OPERATION_REQUESTED: '收到通话操作请求',
+        CALL_OPERATION_RESULT: '通话操作返回结果，不代表话机已完成操作',
+        CALL_COMMAND_REQUESTED: '已向交换机请求执行通话命令',
+        SWITCH_COMMAND_RESULT: '交换机命令返回结果',
+        PARTY_STATE_CHANGED: '通话支路状态变化，如接通或释放',
+        MODEL_CALLER_TRANSCRIPT: '用户语音的识别文本',
+        MODEL_BOT_TRANSCRIPT: '模型生成的回复文本，不代表完整播放',
+        MODEL_MESSAGE_SENDING: '发送给模型的协议消息，含提示词和工具结果',
+        MODEL_MESSAGE_RECEIVED: '收到模型的协议消息',
+        MODEL_MESSAGE_RESULT: '模型消息发送结果',
+        MODEL_TOOL_ARGUMENTS: '模型生成的工具调用参数',
+        MODEL_RESPONSE_TEXT: '模型回复的文本片段',
+        MODEL_ROUND_STARTED: '模型服务开始生成一轮响应',
+        MODEL_ROUND_FINISHED: '模型服务结束一轮响应，含用量信息',
+        MODEL_RESPONSE_STARTED: '应用开始处理模型回复',
+        MODEL_RESPONSE_FINISHED: '模型回复生成结束，不代表播放结束',
+        MODEL_RESPONSE_INTERRUPTED: '模型回复被打断',
+        MODEL_PLAYBACK_DRAINED: '该轮音频播放队列已排空',
+        MODEL_CONTENT_FAILED: '模型消息内容记录失败',
+        TOOL_CALL_REQUESTED: '模型请求调用业务工具',
+        TOOL_CALL_HANDLED: '工具处理结果，含成功、失败或守卫拒绝',
+        AUDIO_SUMMARY: 'AI 支路 RTP 音频统计',
+        SSE_OPENED: '浏览器状态推送连接建立',
+        SSE_CLOSED: '浏览器状态推送连接关闭',
+        VIEWER_FILE: '查看器切换到新的日志文件',
+        VIEWER_GAP: '查看器记录存在缺口',
+        VIEWER_READ_ERROR: '查看器读取日志失败',
+        VIEWER_LINE_SKIPPED: '查看器跳过超长日志行',
+        RAW_LOG: '无法解析为结构化对象的原始日志',
+        'invite accepted': 'AICC 接受 SIP 来电，记录编解码等信息',
+        'rtp started': 'AICC 启动 RTP 音频会话，记录端口和对端地址',
+        'sip bye sent': 'AICC 已发出 BYE，不代表对端已确认',
+        'ai conversation started': 'AI 对话会话启动',
+        'flow entered phase': '流程进入阶段，记录节点及访问次数',
+        'flow returned to phase': '流程返回之前的阶段',
+        'tool ran': '流程工具执行完成',
+        'first media': '收到首个来电音频包',
+        'first bot audio': '收到首段模型音频',
+        'turn latency': '对话轮次延迟记录',
+        'ai echo measurement': '来电音频回声测量结果',
+        'ai echo suppression': '回声抑制状态和统计',
+        'ai uplink clock': '发往模型的音频节拍和补帧统计',
+        'transferring the caller': '开始将来电转到人工队列',
+        'hanging up after the farewell': '告别语播放完成，开始挂断',
+        'caller spoke over the closing line; answering them before the armed action runs': '告别语被打断，先回应用户再执行结束动作',
+        'flow reached a terminal phase; the armed action ends the call': '流程进入终止阶段，等待已安排的结束动作',
+        'flow reached a terminal phase; the call ends after the closing line': '流程进入终止阶段，播放结束语后结束通话',
+      }));
+      const eventName = record => stringify(record.event || record.msg || 'RAW_LOG');
+      const categoryLabels = { http: 'HTTP 请求', call: '通话与交换机', model: '模型对话', ai: 'AI 与音频', sse: '事件流', viewer: '查看器', other: '其他' };
+      function eventCategory(record) {
+        const event = eventName(record);
+        if (/^HTTP_/.test(event)) return 'http';
+        if (/^(CALL_|SWITCH_|PARTY_)/.test(event)) return 'call';
+        if (/^MODEL_/.test(event)) return 'model';
+        if (/^SSE_/.test(event)) return 'sse';
+        if (/^(VIEWER_|RAW_LOG$)/.test(event)) return 'viewer';
+        if (/^(TOOL_|AUDIO_)/.test(event) || /^(ai |rtp |flow |tool |first (media|bot audio)|turn latency|transferring the caller|hanging up after the farewell)/.test(event)) return 'ai';
+        if (/^(sip |invite |no ack for accepted invite|media never started|media went dead)/.test(event)) return 'call';
+        return 'other';
+      }
+      const knownEvents = new Set(eventDescriptions.keys());
       let eventOptionsSignature = '';
       const records = [];
       const seen = new Set();
@@ -232,6 +296,7 @@
         if (id) { seen.add(id); seenIds.push(id); if (seenIds.length > 6000) seen.delete(seenIds.shift()); }
         total++;
         records.push({record, search: JSON.stringify(record).toLowerCase()});
+        knownEvents.add(eventName(record));
         if (records.length > 3000) records.shift();
         if (record.event === 'VIEWER_FILE') select('source').textContent = record.logFile || '日志文件';
         if (['VIEWER_GAP', 'VIEWER_READ_ERROR', 'VIEWER_LINE_SKIPPED'].includes(record.event)) notice(record.msg);
@@ -244,15 +309,13 @@
         const to = filters.to ? new Date(filters.to).valueOf() : Infinity;
         const input = snapshot || records;
         const matching = input.filter(({record, search}) => {
-          const event = stringify(record.event);
+          const event = eventName(record);
           if (selectedEvents.size && !selectedEvents.has(event)) return false;
-          if (group === 'http' && !/^HTTP_/.test(event)) return false;
-          if (group === 'call' && !/^(CALL_|SWITCH_|PARTY_)/.test(event)) return false;
-          if (group === 'ai' && !/^(MODEL_|TOOL_|AUDIO_)/.test(event) && !/^(ai |first (media|bot audio)|turn latency)/.test(stringify(record.msg))) return false;
-          if (group === 'model' && !/^MODEL_/.test(event)) return false;
-          if (group === 'sse' && !/^SSE_/.test(event)) return false;
+          const category = eventCategory(record);
+          if (group !== 'all' && category !== group && !(group === 'ai' && category === 'model')) return false;
           if (filters.text && !search.includes(filters.text)) return false;
-          if (['event', 'callId', 'requestId', 'channelId'].some(key => filters[key] && !stringify(record[key]).toLowerCase().includes(filters[key]))) return false;
+          if (filters.event && !event.toLowerCase().includes(filters.event)) return false;
+          if (['callId', 'requestId', 'channelId'].some(key => filters[key] && !stringify(record[key]).toLowerCase().includes(filters[key]))) return false;
           if (filters.sipCallId && stringify(record.sipCallId) !== filters.sipCallId && !(mode === 'history' && historyResolvedCallId && record.callId === historyResolvedCallId)) return false;
           if (filters.level && stringify(record.level || 'INFO').toLowerCase() !== filters.level) return false;
           if (filters.from || filters.to) {
@@ -271,6 +334,11 @@
           const levelCell = document.createElement('td'), badge = document.createElement('span');
           const level = stringify(record.level || 'INFO').toUpperCase();
           badge.className = 'badge ' + (['DEBUG', 'INFO', 'WARN', 'ERROR', 'CRITICAL'].includes(level) ? level : ''); badge.textContent = level; levelCell.append(badge); row.append(levelCell);
+          const categoryCell = document.createElement('td');
+          categoryCell.className = 'category-cell';
+          categoryCell.textContent = categoryLabels[eventCategory(record)];
+          categoryCell.title = eventCategory(record) === 'model' ? '模型对话，也包含在“AI 与音频”快速筛选中' : categoryCell.textContent;
+          row.append(categoryCell);
           const eventCell = document.createElement('td'), eventButton = document.createElement('button');
           eventButton.className = 'event-button'; eventButton.textContent = stringify(record.event || record.msg || 'RAW_LOG'); eventButton.title = eventButton.textContent + ' · 查看详情';
           eventButton.onclick = () => showDetail(record);
@@ -288,17 +356,19 @@
         select('rows').replaceChildren(fragment);
         select('empty').hidden = Boolean(visible.length);
         select('empty').textContent = records.length ? '没有匹配的日志。可调整条件或重置筛选。' : '等待新日志，或导入已有日志文件。';
-        for (const {record} of input) { if (record.event) knownEvents.add(stringify(record.event)); }
         const names = [...knownEvents].sort();
-        select('events').replaceChildren(...names.map(name => { const option = document.createElement('option'); option.value = name; return option; }));
         const signature = JSON.stringify(names);
         if (signature !== eventOptionsSignature) {
           eventOptionsSignature = signature;
+          select('events').replaceChildren(...names.map(name => { const option = document.createElement('option'); option.value = name; option.label = eventDescriptions.get(name) || '日志中的原始事件，暂无中文说明'; return option; }));
           select('event-options').replaceChildren(...names.map(name => {
             const label = document.createElement('label'); label.className = 'event-option';
-            const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.value = name;
+            const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.value = name; checkbox.setAttribute('aria-label', name);
             checkbox.onchange = () => { if (checkbox.checked) selectedEvents.add(name); else selectedEvents.delete(name); filtersChanged(); };
-            label.append(checkbox, document.createTextNode(name)); return label;
+            const text = document.createElement('span'), description = document.createElement('small');
+            description.textContent = eventDescriptions.get(name) || '日志中的原始事件，暂无中文说明';
+            text.append(document.createTextNode(name), description);
+            label.append(checkbox, text); return label;
           }));
         }
         for (const checkbox of select('event-options').querySelectorAll('input')) checkbox.checked = selectedEvents.has(checkbox.value);

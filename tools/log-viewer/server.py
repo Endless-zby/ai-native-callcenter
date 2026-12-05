@@ -32,6 +32,19 @@ HISTORY_SCAN_BYTES = 4 * 1024 * 1024
 HISTORY_PAGE_SIZE = 500
 
 
+def event_category(record: dict) -> str:
+    event = str(record.get("event") or record.get("msg") or "RAW_LOG")
+    for category, pattern in (
+        ("http", r"^HTTP_"), ("call", r"^(CALL_|SWITCH_|PARTY_)"),
+        ("model", r"^MODEL_"), ("sse", r"^SSE_"), ("viewer", r"^(VIEWER_|RAW_LOG$)"),
+        ("ai", r"^(TOOL_|AUDIO_|ai |rtp |flow |tool |first (media|bot audio)|turn latency|transferring the caller|hanging up after the farewell)"),
+        ("call", r"^(sip |invite |no ack for accepted invite|media never started|media went dead)"),
+    ):
+        if re.search(pattern, event):
+            return category
+    return "other"
+
+
 def history_page(log_dir: Path, params: dict, resolved_call_id=None) -> dict:
     def value(key: str) -> str:
         return params.get(key, [""])[0]
@@ -52,17 +65,18 @@ def history_page(log_dir: Path, params: dict, resolved_call_id=None) -> dict:
         raise ValueError("start time must not be after end time")
 
     def matches(record: dict) -> bool:
-        event = str(record.get("event", ""))
+        event = str(record.get("event") or record.get("msg") or "RAW_LOG")
         if selected_events and event.lower() not in selected_events:
             return False
         group = filters["group"]
-        patterns = {"http": r"^HTTP_", "call": r"^(CALL_|SWITCH_|PARTY_)",
-                    "ai": r"^(MODEL_|TOOL_|AUDIO_)", "model": r"^MODEL_", "sse": r"^SSE_"}
-        if group in patterns and not re.search(patterns[group], event):
-            if group != "ai" or not re.search(r"^(ai |first (media|bot audio)|turn latency)", str(record.get("msg", ""))):
+        category = event_category(record)
+        if group in {"http", "call", "ai", "model", "sse", "viewer", "other"}:
+            if category != group and not (group == "ai" and category == "model"):
                 return False
+        if filters["event"] and filters["event"] not in event.lower():
+            return False
         if any(filters[key] and filters[key] not in str(record.get(key, "")).lower()
-               for key in ("event", "callId", "requestId", "channelId")):
+               for key in ("callId", "requestId", "channelId")):
             return False
         if (filters["sipCallId"] and str(record.get("sipCallId", "")) != filters["sipCallId"]
                 and not (resolved_call_id and str(record.get("callId", "")).lower() == resolved_call_id)):

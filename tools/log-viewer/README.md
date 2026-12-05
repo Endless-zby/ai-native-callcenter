@@ -191,6 +191,18 @@ the existing callback API in Chromium; its message, number and state matched.
 The installed viewer's existing history and Chinese analysis were preserved.
 
 Open **选择事件** to select multiple event checkboxes without modifier keys.
+Options show the original event name and a Chinese explanation. Common SIP,
+RTP, flow, model, call-control and viewer events are available before records
+arrive; additional names observed in live, historical or imported records are
+retained for the page session, with an explicit fallback for unknown meanings.
+Both live and historical event filters use `event`, falling back to `msg` when
+no event is present, just like the event column. This includes `rtp started`,
+`invite accepted` and `flow entered phase` without rewriting source records.
+Each row also shows its derived category: HTTP requests, calls and switch,
+model conversations, AI and audio, event streams, viewer diagnostics, or other.
+The same classification drives live and historical presets; the broader AI
+and audio preset includes model conversations. SIP lifecycle messages belong
+to calls and switch, while RTP and flow messages belong to AI and audio.
 Selected event names match exactly, with OR between selections. The optional
 **事件关键词** input keeps substring matching; it and the other filters still
 apply together with the selections. **清空选择** removes the event selections;

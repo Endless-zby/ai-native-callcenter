@@ -225,6 +225,11 @@ try {
   }), true, 'event multiselect overflows at 1024px');
   await page.getByRole('checkbox', { name: 'MODEL_CALLER_TRANSCRIPT', exact: true }).focus();
   assert.equal(await page.evaluate(() => document.activeElement.value), 'MODEL_CALLER_TRANSCRIPT');
+  assert.match(await page.locator('.event-option').filter({ has: page.getByRole('checkbox', { name: 'MODEL_CALLER_TRANSCRIPT', exact: true }) }).textContent(), /用户语音的识别文本/);
+  for (const [name, description] of [['rtp started', '启动 RTP'], ['invite accepted', '接受 SIP'], ['flow entered phase', '流程进入阶段']]) {
+    const option = page.locator('.event-option').filter({ has: page.getByRole('checkbox', { name, exact: true }) });
+    assert.match(await option.textContent(), new RegExp(description));
+  }
   const eventScreenshot = path.join(root, 'logs/logging-validation/event-multiselect.png');
   await mkdir(path.dirname(eventScreenshot), { recursive: true });
   await page.screenshot({ path: eventScreenshot, fullPage: true });
@@ -233,6 +238,48 @@ try {
   const screenshot = path.join(root, 'logs/logging-validation/log-viewer.png');
   await mkdir(path.dirname(screenshot), { recursive: true });
   await page.screenshot({ path: screenshot, fullPage: true });
+  const categoryRecords = [
+    { event: 'HTTP_REQUEST_COMPLETED', callId: 'category-call' },
+    { event: 'MODEL_CALLER_TRANSCRIPT', callId: 'category-call' },
+    { event: 'SSE_OPENED', callId: 'category-call' },
+    { msg: 'rtp started', callId: 'category-call' },
+    { msg: 'invite accepted', callId: 'category-call' },
+    { msg: 'flow entered phase', callId: 'category-call' },
+    { msg: 'unfamiliar diagnostic', callId: 'category-call' },
+    { event: 'AUDIO_SUMMARY', msg: 'rtp started', callId: 'category-call' },
+  ];
+  await appendFile(rotated, categoryRecords.map(record => JSON.stringify(record)).join('\n') + '\n');
+  await page.locator('#live').click();
+  await page.locator('#callId').fill('category-call');
+  await waitRows(8);
+  assert.deepEqual(await page.locator('thead th').allTextContents(), ['本地时间', '级别', '分类', '事件', '通话 / 请求 ID', '原始消息 / 内容', '回访任务']);
+  for (const [name, category] of [['rtp started', 'AI 与音频'], ['invite accepted', '通话与交换机'], ['flow entered phase', 'AI 与音频'], ['MODEL_CALLER_TRANSCRIPT', '模型对话'], ['HTTP_REQUEST_COMPLETED', 'HTTP 请求'], ['SSE_OPENED', '事件流'], ['unfamiliar diagnostic', '其他']]) {
+    const row = page.locator('#rows tr').filter({ has: page.getByRole('button', { name, exact: true }) });
+    assert.equal(await row.locator('td').nth(2).textContent(), category);
+  }
+  await page.locator('[data-group="ai"]').click();
+  await waitRows(4);
+  await page.locator('#event-summary').click();
+  await page.getByRole('checkbox', { name: 'rtp started', exact: true }).check();
+  await waitRows(1);
+  await page.locator('#event-summary').click();
+  await page.route('**/history?**', async route => {
+    await new Promise(resolve => setTimeout(resolve, 40));
+    await route.fallback();
+  });
+  await page.locator('#history').click();
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('已到最早记录'));
+  await waitRows(1);
+  assert.match(await page.locator('#rows').textContent(), /rtp started/);
+  await page.locator('#event').fill('invite');
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('已到最早记录'));
+  await waitRows(0);
+  await reset();
+  await page.locator('#event').fill('flow entered');
+  await page.locator('#callId').fill('category-call');
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('已到最早记录'));
+  await waitRows(1);
+  await reset();
   await page.locator('#clear').click();
   await waitRows(0);
   const offline = await context.newPage();
@@ -293,7 +340,11 @@ try {
   assert.deepEqual(errors, []);
   // Both files remain read-only to the viewer; its SSE cursor is independent.
   assert.equal(await readFile(archived, 'utf8'), archiveText);
-  assert.equal(await readFile(rotated, 'utf8'), JSON.stringify({ event: 'ROTATED', msg: 'from new process' }) + '\n' + JSON.stringify({ event: 'LIVE_AFTER_HISTORY', msg: 'live after archive search' }) + '\n');
+  assert.equal(await readFile(rotated, 'utf8'), [
+    { event: 'ROTATED', msg: 'from new process' },
+    { event: 'LIVE_AFTER_HISTORY', msg: 'live after archive search' },
+    ...categoryRecords,
+  ].map(record => JSON.stringify(record)).join('\n') + '\n');
   console.log('PASS: live append, multi-event selection/clear/reset, filtered history and TXT export with repeated event parameters, filters, JSON detail, pause/resume, reconnect deduplication, rotation, server history beyond live caches, archive pagination, delayed history responses, return to live, grouped TXT export beyond 500 rows, whole conversations outside selection bounds, tool arguments/results, export cancellation and empty results, clear, offline import, model filter, complete multiline prompts, reordered and missing parts, text safety, keyboard focus and 1024px multiselect layout');
   console.log(`Screenshot: ${screenshot}`);
 } finally {

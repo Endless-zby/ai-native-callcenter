@@ -122,6 +122,39 @@ class LogViewerTest(unittest.TestCase):
         self.assertEqual([record["content"] for record in page["records"]], ["客户"])
         self.assertEqual(len(history_page(self.root, {"events": [""]})["records"]), 5)
 
+    def test_history_filters_use_displayed_event_with_message_fallback(self) -> None:
+        self.write([
+            {"msg": "rtp started", "callId": "call-a"},
+            {"msg": "rtp started later", "callId": "call-a"},
+            {"msg": "invite accepted", "callId": "call-a"},
+            {"msg": "flow entered phase", "callId": "call-a"},
+            {"event": "AUDIO_SUMMARY", "msg": "rtp started", "callId": "call-a"},
+            {"msg": "rtp started", "callId": "call-b"},
+        ])
+        page = history_page(self.root, {"events": ["rtp started", "invite accepted", "flow entered phase"],
+                                        "callId": ["call-a"]})
+        self.assertEqual([row["msg"] for row in page["records"]],
+                         ["flow entered phase", "invite accepted", "rtp started"])
+        self.assertTrue(all("event" not in row for row in page["records"]))
+        self.assertEqual(len(self.query(event="started", callId="call-a")["records"]), 2)
+        self.assertEqual(len(self.query(events="AUDIO_SUMMARY")["records"]), 1)
+
+    def test_history_category_filters_include_message_only_events(self) -> None:
+        records = [
+            {"event": "HTTP_REQUEST_COMPLETED"}, {"event": "CALL_OPERATION_RESULT"},
+            {"event": "MODEL_CALLER_TRANSCRIPT"}, {"event": "TOOL_CALL_HANDLED"},
+            {"event": "SSE_OPENED"}, {"event": "VIEWER_FILE"}, {"msg": "unknown diagnostic"},
+            {"msg": "rtp started"}, {"msg": "invite accepted"}, {"msg": "flow entered phase"},
+        ]
+        self.write(records)
+        for group, indices in {"http": [0], "call": [1, 8], "model": [2], "ai": [2, 3, 7, 9],
+                               "sse": [4], "viewer": [5], "other": [6]}.items():
+            with self.subTest(group=group):
+                result = self.query(group=group)["records"]
+                self.assertEqual([{key: value for key, value in row.items() if key != "logFile"} for row in result],
+                                 [records[index] for index in reversed(indices)])
+        self.assertEqual(len(self.query(group="ai", events="rtp started")["records"]), 1)
+
     def test_history_selected_events_survive_pagination(self) -> None:
         self.write([{"event": "MODEL_CALLER_TRANSCRIPT" if index % 2 else "TOOL_CALL_HANDLED", "index": index}
                     for index in range(HISTORY_PAGE_SIZE + 3)])
