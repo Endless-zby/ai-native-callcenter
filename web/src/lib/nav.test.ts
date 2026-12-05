@@ -36,6 +36,7 @@ describe('the sidebar each role gets', () => {
       '/admin/cdr',
       '/admin/reports',
       '/admin/audit',
+      '/admin/system-logs',
       '/admin/telephony',
       '/admin/webhooks',
       '/admin/keys',

@@ -135,6 +135,23 @@ python3 tools/log-viewer/server.py --log-dir ./logs
 ```
 
 Open `http://127.0.0.1:9080/`. Use an SSH tunnel to read a production volume.
+
+For the **System Logs** page in the application, run the installer with a
+third argument, for example `bash tools/log-viewer/install-service.sh <lan-ip> 9080 9081`.
+Set `AICC_SYSTEM_LOGS_PORT=9081` in the application's environment (in
+`deploy/.env` for Compose) and redeploy the application. This requires
+the Go process and the viewer to share the host's loopback network. The
+loopback listener is for the Go proxy only. Leave it private and route
+browser requests through the existing HTTPS application origin. The LAN
+listener still requires its existing Basic login.
+
+The application checks `logs:read` on each request. Administrator sessions
+receive this scope, and integrations can use a key with that explicit grant.
+Keep proxy buffering disabled for `/api/v1/system-logs/events` and let the
+proxy pass `Last-Event-ID` through on reconnect. The application renews
+log streams once a minute so it can recheck permissions. Two concurrent
+history, trace or callback queries and eight simultaneous live streams can
+use the application integration.
 Keep `server.py`, `index.html`, `callback_api.py`, `callbacks.js` and `conversation-export.js` in the same
 directory. To copy this
 unpublished tool without changing the production build checkout:

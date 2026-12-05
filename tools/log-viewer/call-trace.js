@@ -62,11 +62,11 @@
     body.replaceChildren(paragraph('正在读取此通电话的完整保留日志并关联 SIP 支路…'));
     if (location.protocol === 'file:') { body.replaceChildren(paragraph('离线导入不能读取服务器完整链路，请通过服务器日志查看器打开。')); return; }
     try {
-      const response = await fetch('/call-trace?' + new URLSearchParams({ callId: identifier }), { signal: request.signal, cache: 'no-store' });
+      const response = await fetch('./call-trace?' + new URLSearchParams({ callId: identifier }), { signal: request.signal, cache: 'no-store' });
       if (response.status === 401 || response.status === 403) throw new Error('日志查看器登录已失效，请刷新页面并重新登录。');
       if (response.status === 404) throw new Error('独立日志服务尚未支持通话链路，请更新查看器服务。');
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || '通话链路读取失败，请稍后重试。');
+      if (!response.ok) throw new Error(data.error?.message || data.error || '通话链路读取失败，请稍后重试。');
       if (request.signal.aborted) return;
       if (!Array.isArray(data.events) || !data.device || !data.summary || !Array.isArray(data.warnings)) throw new Error('通话链路返回格式异常。');
       render(data); result = data; download.disabled = false; heading.textContent = '通话链路 · ' + data.callId;

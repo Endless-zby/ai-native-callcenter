@@ -401,9 +401,10 @@
         records.length = 0; total = 0; snapshot = null; seen.clear(); seenIds.length = 0;
         select('pause').textContent = '暂停显示'; select('source').textContent = '最新日志文件'; notice(''); render();
         source?.close(); connection('连接中…');
-        source = new EventSource('/events?tail=300');
+        source = new EventSource('./events?tail=300');
         source.onopen = () => connection('实时已连接', true);
-        source.onerror = () => connection('连接中断 · 正在自动重连');
+        source.onerror = () => connection(source.readyState === EventSource.CLOSED
+          ? '连接已关闭 · 请检查登录状态后重试' : '连接中断 · 正在自动重连');
         source.onmessage = event => { try { add(JSON.parse(event.data), event.lastEventId); } catch { notice('收到无法解析的记录，请检查原始日志文件。'); } };
       }
       function stopHistory() {
@@ -424,7 +425,7 @@
           do {
             params.set('limit', String(500 - results.length));
             if (nextCursor) params.set('cursor', nextCursor); else params.delete('cursor');
-            const response = await fetch('/history?' + params, { signal: request.signal, cache: 'no-store' });
+            const response = await fetch('./history?' + params, { signal: request.signal, cache: 'no-store' });
             if (!response.ok) throw new Error(response.status === 400 ? '查询条件无效或日志文件已变化，请重新查询。' : response.status === 404 ? '服务器尚未支持历史查询，请更新独立日志服务的 server.py 和 index.html 并重启该服务。' : `历史日志读取失败（HTTP ${response.status}），请检查登录状态和日志读取权限。`);
             const page = await response.json();
             if (request.signal.aborted) return;

@@ -4,6 +4,126 @@
  */
 
 export interface paths {
+    "/system-logs/viewer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the system log viewer
+         * @description The existing read-only viewer document. Its resources and data use the same authorization.
+         */
+        get: operations["getSystemLogViewer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/{asset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a system log viewer script
+         * @description Serves one of the scripts used by the viewer.
+         */
+        get: operations["getSystemLogViewerAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream application logs
+         * @description The viewer's server-sent events carry log records as JSON and use opaque resume IDs. Reconnect with Last-Event-ID to recheck authorization and resume.
+         */
+        get: operations["streamSystemLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Query retained application logs
+         * @description Returns one page of native log records and an optional cursor. The viewer bounds each scan.
+         */
+        get: operations["getSystemLogHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/call-trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a call trace
+         * @description Looks up application, FreeSWITCH and SIP records for a call ID or its SIP Call-ID where available.
+         */
+        get: operations["getSystemLogCallTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/callback-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a call's callback tasks
+         * @description Reads the callback tasks filed by a call using the viewer's existing lookup.
+         */
+        get: operations["getSystemLogCallbackTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -4175,6 +4295,233 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getSystemLogViewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get the system log viewer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogViewerAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Viewer script name. */
+                asset: "callbacks.js" | "conversation-export.js" | "call-trace.js";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a system log viewer script. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/javascript": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    streamSystemLogs: {
+        parameters: {
+            query?: {
+                /** @description Number of recent records to replay on a new connection. */
+                tail?: number;
+            };
+            header?: {
+                /** @description Opaque resume ID from the last received viewer event. */
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stream application logs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The viewer has reached its concurrency limit. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogHistory: {
+        parameters: {
+            query?: {
+                /** @description Filter or page setting: text. */
+                text?: string;
+                /** @description Filter or page setting: event. */
+                event?: string;
+                /** @description Call ID or SIP Call-ID for a trace, or call ID for a callback lookup. */
+                callId?: string;
+                /** @description Filter or page setting: sipCallId. */
+                sipCallId?: string;
+                /** @description Filter or page setting: requestId. */
+                requestId?: string;
+                /** @description Filter or page setting: channelId. */
+                channelId?: string;
+                /** @description Filter or page setting: level. */
+                level?: string;
+                /** @description Filter or page setting: group. */
+                group?: string;
+                /** @description Inclusive time bound in ISO 8601 with a timezone. */
+                from?: string;
+                /** @description Inclusive time bound in ISO 8601 with a timezone. */
+                to?: string;
+                /** @description Opaque cursor returned by the preceding history page. */
+                cursor?: string;
+                /** @description Exact event names, repeated for multiple selections. */
+                events?: string[];
+                /** @description Filter or page setting: limit. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Query retained application logs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The viewer has reached its concurrency limit. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogCallTrace: {
+        parameters: {
+            query: {
+                /** @description Call ID or SIP Call-ID for a trace, or call ID for a callback lookup. */
+                callId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a call trace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The viewer has reached its concurrency limit. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogCallbackTasks: {
+        parameters: {
+            query: {
+                /** @description Call ID or SIP Call-ID for a trace, or call ID for a callback lookup. */
+                callId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a call's callback tasks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The viewer has reached its concurrency limit. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     login: {
         parameters: {
             query?: never;

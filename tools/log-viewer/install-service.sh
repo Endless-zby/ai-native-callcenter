@@ -7,17 +7,18 @@ if [[ $EUID -ne 0 ]]; then
   echo 'Run as root (sudo -i first).' >&2
   exit 1
 fi
-if [[ $# -gt 2 ]]; then
-  echo 'Usage: install-service.sh [bind-address] [port]' >&2
+if [[ $# -gt 3 ]]; then
+  echo 'Usage: install-service.sh [bind-address] [port] [loopback-proxy-port]' >&2
   exit 1
 fi
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 bind_address=${1:-10.1.91.56}
 port=${2:-9080}
+proxy_port=${3:-0}
 for required in python3 docker systemctl install; do
   command -v "$required" >/dev/null
 done
-python3 -c 'import ipaddress,sys; ipaddress.ip_address(sys.argv[1]); assert 1 <= int(sys.argv[2]) <= 65535' "$bind_address" "$port"
+python3 -c 'import ipaddress,sys; ipaddress.ip_address(sys.argv[1]); assert 1 <= int(sys.argv[2]) <= 65535; assert 0 <= int(sys.argv[3]) <= 65535' "$bind_address" "$port" "$proxy_port"
 log_dir=$(docker volume inspect --format '{{.Mountpoint}}' aicc_app-logs)
 test -d "$log_dir"
 for viewer_file in server.py index.html callback_api.py callbacks.js conversation-export.js call_trace.py call-trace.js; do
@@ -50,12 +51,13 @@ else:
 PY
 
 fs_log_dir=$(docker volume inspect --format '{{.Mountpoint}}' aicc_fs-log 2>/dev/null || true)
-python3 - "$log_dir" "$bind_address" "$port" "$fs_log_dir" <<'PY'
+python3 - "$log_dir" "$bind_address" "$port" "$fs_log_dir" "$proxy_port" <<'PY'
 import json
 from pathlib import Path
 import sys
 
-log_dir, address, port, fs_log_dir = sys.argv[1:]
+log_dir, address, port, fs_log_dir, proxy_port = sys.argv[1:]
+proxy_arg = f' --proxy-port {int(proxy_port)}' if int(proxy_port) else ''
 unit = '''[Unit]
 Description=AICC read-only log viewer
 After=network-online.target docker.service
@@ -65,7 +67,7 @@ Wants=network-online.target
 Type=simple
 Environment=LOG_VIEWER_FS_LOG_DIR={fs_log_dir}
 EnvironmentFile=-/etc/aicc-log-viewer.env
-ExecStart=/usr/bin/python3 /opt/aicc-log-viewer/server.py --log-dir {log_dir} --host {address} --port {port} --password-file /etc/aicc-log-viewer.json
+ExecStart=/usr/bin/python3 /opt/aicc-log-viewer/server.py --log-dir {log_dir} --host {address} --port {port} --password-file /etc/aicc-log-viewer.json{proxy_arg}
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true
@@ -77,7 +79,7 @@ ProtectControlGroups=true
 
 [Install]
 WantedBy=multi-user.target
-'''.format(log_dir=json.dumps(log_dir), address=address, port=int(port), fs_log_dir=json.dumps(fs_log_dir))
+'''.format(log_dir=json.dumps(log_dir), address=address, port=int(port), fs_log_dir=json.dumps(fs_log_dir), proxy_arg=proxy_arg)
 Path('/etc/systemd/system/aicc-log-viewer.service').write_text(unit)
 PY
 systemctl daemon-reload

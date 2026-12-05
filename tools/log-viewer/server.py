@@ -7,6 +7,7 @@ import argparse
 import base64
 import binascii
 from collections import deque
+from contextlib import ExitStack
 from datetime import datetime, timezone
 import hashlib
 import hmac
@@ -294,7 +295,7 @@ class LogHub:
             self.poll()
 
 
-def handler_for(hub: LogHub, credentials: dict | None = None, fs_log_dir=None, sip_log_dir=None, fs_timezone="UTC"):
+def handler_for(hub: LogHub, credentials: dict | None = None, fs_log_dir=None, sip_log_dir=None, fs_timezone="UTC", scan_slots=None):
     page = Path(__file__).with_name("index.html").read_bytes()
     callbacks_script = Path(__file__).with_name("callbacks.js").read_bytes()
     export_script = Path(__file__).with_name("conversation-export.js").read_bytes()
@@ -313,6 +314,18 @@ def handler_for(hub: LogHub, credentials: dict | None = None, fs_log_dir=None, s
                 self.end_headers()
                 return
             parsed = urlsplit(self.path)
+            if scan_slots is not None and parsed.path in ("/history", "/call-trace", "/callback-tasks"):
+                if not scan_slots.acquire(blocking=False):
+                    self.send_error(429, "Log viewer is busy; retry shortly")
+                    return
+                try:
+                    self.serve_path(parsed)
+                finally:
+                    scan_slots.release()
+                return
+            self.serve_path(parsed)
+
+        def serve_path(self, parsed) -> None:
             if parsed.path in ("/", "/callbacks.js", "/conversation-export.js", "/call-trace.js"):
                 content = {"/": page, "/callbacks.js": callbacks_script, "/conversation-export.js": export_script,
                            "/call-trace.js": trace_script}[parsed.path]
@@ -447,11 +460,15 @@ def main() -> None:
     parser.add_argument("--log-dir", type=Path, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9080)
+    parser.add_argument("--proxy-port", type=int, metavar="PORT",
+                        help="Optional loopback listener for the authenticated Go proxy")
     parser.add_argument("--password-file", type=Path, help="JSON with username and SHA-256 passwordHash for browser login")
     parser.add_argument("--fs-log-dir", type=Path, default=os.environ.get("LOG_VIEWER_FS_LOG_DIR") or None, help="Optional read-only FreeSWITCH log directory")
     parser.add_argument("--sip-log-dir", type=Path, default=os.environ.get("LOG_VIEWER_SIP_LOG_DIR") or None, help="Optional sanitized SIP JSON evidence directory")
     parser.add_argument("--fs-timezone", default=os.environ.get("LOG_VIEWER_FS_TIMEZONE", "UTC"), help="Timezone used by FreeSWITCH file timestamps")
     args = parser.parse_args()
+    if args.proxy_port is not None and not 1 <= args.proxy_port <= 65535:
+        parser.error("--proxy-port must be between 1 and 65535")
     if not args.log_dir.is_dir():
         parser.error(f"log directory does not exist: {args.log_dir}")
     credentials = None
@@ -472,7 +489,15 @@ def main() -> None:
     if not is_loopback and not credentials:
         parser.error("--password-file is required when listening outside loopback")
     hub = LogHub(args.log_dir)
-    with ThreadingHTTPServer((args.host, args.port), handler_for(hub, credentials, args.fs_log_dir, args.sip_log_dir, args.fs_timezone)) as server:
+    with ExitStack() as stack:
+        server = stack.enter_context(ThreadingHTTPServer(
+            (args.host, args.port), handler_for(hub, credentials, args.fs_log_dir, args.sip_log_dir, args.fs_timezone)))
+        if args.proxy_port:
+            proxy = stack.enter_context(ThreadingHTTPServer(
+                ("127.0.0.1", args.proxy_port), handler_for(hub, None, args.fs_log_dir, args.sip_log_dir,
+                                                         args.fs_timezone, threading.BoundedSemaphore(2))))
+            threading.Thread(target=proxy.serve_forever, name="log-viewer-proxy", daemon=True).start()
+            stack.callback(proxy.shutdown)
         hub.poll()
         worker = threading.Thread(target=hub.watch, name="log-viewer-tail", daemon=True)
         worker.start()

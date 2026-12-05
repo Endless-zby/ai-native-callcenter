@@ -46,6 +46,7 @@
     "cdr": "CDR",
     "reports": "Reports",
     "audit": "Audit Log",
+    "systemLogs": "System Logs",
     "extensions": "Extensions",
     "numbers": "Numbers",
     "callbacks": "Callbacks",

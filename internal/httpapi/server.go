@@ -83,6 +83,7 @@ type TrunkReader interface {
 
 // Server owns the HTTP surface: REST, SSE and the embedded SPA.
 type Server struct {
+	systemLogs  *systemLogViewer
 	cfg         config.Config
 	auth        *auth.Service
 	hub         *events.Hub
@@ -169,6 +170,7 @@ type Deps struct {
 // New builds the server.
 func New(cfg config.Config, deps Deps) *Server {
 	return &Server{
+		systemLogs:  newSystemLogViewer(cfg.SystemLogsPort),
 		cfg:         cfg,
 		auth:        deps.Auth,
 		hub:         deps.Hub,
@@ -436,6 +438,11 @@ func (s *Server) router() chi.Router {
 				}
 
 				private.Get("/system/health", op.GetSystemHealth)
+				private.Get("/system-logs/viewer", op.GetSystemLogViewer)
+				private.Get("/system-logs/{asset}", op.GetSystemLogViewerAsset)
+				private.Get("/system-logs/history", op.GetSystemLogHistory)
+				private.Get("/system-logs/call-trace", op.GetSystemLogCallTrace)
+				private.Get("/system-logs/callback-tasks", op.GetSystemLogCallbackTasks)
 				private.Get("/switch", op.GetSwitch)
 				private.Post("/switch/match", op.MatchSwitchNumber)
 
@@ -448,6 +455,8 @@ func (s *Server) router() chi.Router {
 				}
 			})
 		})
+
+		v1.With(s.authenticate).Get("/system-logs/events", op.StreamSystemLogs)
 
 		// Long-lived stream: no timeout, it ends with the client connection.
 		//

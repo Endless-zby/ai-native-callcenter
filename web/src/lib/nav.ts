@@ -97,6 +97,7 @@ export const NAV: NavGroup[] = [
       // The trail names accounts and carries what their requests contained,
       // which is administration rather than supervision.
       { to: '/admin/audit', labelKey: 'nav.audit', icon: ScrollText, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/system-logs', labelKey: 'nav.systemLogs', icon: ScrollText, roles: ['ADMIN'], isReady: true },
       // The switch's own SIP view. Administration, not supervision: it shows
       // registration contacts and the static dialplan, and writes neither.
       { to: '/admin/telephony', labelKey: 'nav.switch', icon: Network, roles: ['ADMIN'], isReady: true },

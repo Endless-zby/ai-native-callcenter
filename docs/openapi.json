@@ -38,6 +38,7 @@
     "history:read:all": "Read what happened on every call, whoever took it. Widens history:read:own rather than replacing it.",
     "history:read:own": "Read what happened on this subject's own calls: CDRs, recordings, transcripts and their own day's numbers.",
     "keys:manage": "Create, disable and revoke API keys.",
+    "logs:read": "Read application and telephony diagnostics through the system log viewer, including call transcripts and tool results.",
     "quality:review": "Read and write quality reviews of recorded calls.",
     "reports:read": "Read the floor's aggregates: overview, per-queue and daily.",
     "switch:read": "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",
@@ -120,6 +121,487 @@
     }
   ],
   "paths": {
+    "/system-logs/viewer": {
+      "get": {
+        "operationId": "getSystemLogViewer",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get the system log viewer",
+        "description": "The existing read-only viewer document. Its resources and data use the same authorization.",
+        "responses": {
+          "200": {
+            "description": "Get the system log viewer.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+            "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+            "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/{asset}": {
+      "get": {
+        "operationId": "getSystemLogViewerAsset",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get a system log viewer script",
+        "description": "Serves one of the scripts used by the viewer.",
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "description": "Viewer script name.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "callbacks.js",
+                "conversation-export.js",
+                "call-trace.js"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get a system log viewer script.",
+            "content": {
+              "text/javascript": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+            "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+            "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/events": {
+      "get": {
+        "operationId": "streamSystemLogs",
+        "tags": [
+          "system"
+        ],
+        "summary": "Stream application logs",
+        "description": "The viewer's server-sent events carry log records as JSON and use opaque resume IDs. Reconnect with Last-Event-ID to recheck authorization and resume.",
+        "parameters": [
+          {
+            "name": "tail",
+            "in": "query",
+            "description": "Number of recent records to replay on a new connection.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "Opaque resume ID from the last received viewer event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stream application logs.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "The viewer has reached its concurrency limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+            "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+            "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/history": {
+      "get": {
+        "operationId": "getSystemLogHistory",
+        "tags": [
+          "system"
+        ],
+        "summary": "Query retained application logs",
+        "description": "Returns one page of native log records and an optional cursor. The viewer bounds each scan.",
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Filter or page setting: text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "description": "Filter or page setting: event.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "query",
+            "description": "Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sipCallId",
+            "in": "query",
+            "description": "Filter or page setting: sipCallId.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Filter or page setting: requestId.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channelId",
+            "in": "query",
+            "description": "Filter or page setting: channelId.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "Filter or page setting: level.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Filter or page setting: group.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive time bound in ISO 8601 with a timezone.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive time bound in ISO 8601 with a timezone.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor returned by the preceding history page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "events",
+            "in": "query",
+            "description": "Exact event names, repeated for multiple selections.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Filter or page setting: limit.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query retained application logs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "The viewer has reached its concurrency limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+            "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+            "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/call-trace": {
+      "get": {
+        "operationId": "getSystemLogCallTrace",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get a call trace",
+        "description": "Looks up application, FreeSWITCH and SIP records for a call ID or its SIP Call-ID where available.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "query",
+            "description": "Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get a call trace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "The viewer has reached its concurrency limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+            "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+            "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/callback-tasks": {
+      "get": {
+        "operationId": "getSystemLogCallbackTasks",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get a call's callback tasks",
+        "description": "Reads the callback tasks filed by a call using the viewer's existing lookup.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "query",
+            "description": "Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get a call's callback tasks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "The viewer has reached its concurrency limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+            "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+            "logs:read"
+            ]
+          }
+        ]
+      }
+    },
     "/auth/login": {
       "post": {
         "operationId": "login",

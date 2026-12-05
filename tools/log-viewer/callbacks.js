@@ -29,12 +29,12 @@
     body.replaceChildren(paragraph('正在读取当前回访任务…'));
     if (location.protocol === 'file:') { body.replaceChildren(paragraph('离线导入不能读取当前回访任务，请通过服务器日志查看器打开。')); return; }
     try {
-      const response = await fetch('/callback-tasks?' + new URLSearchParams({ callId }), { signal: request.signal, cache: 'no-store' });
+      const response = await fetch('./callback-tasks?' + new URLSearchParams({ callId }), { signal: request.signal, cache: 'no-store' });
       if (response.status === 401 || response.status === 403) throw new Error('日志查看器登录已失效，请刷新页面并重新登录。');
       if (response.status === 404) throw new Error('服务器尚未支持回访任务查询，请更新独立日志服务。');
       const result = await response.json();
       if (request.signal.aborted) return;
-      if (!response.ok) throw new Error(result.error || '回访任务读取失败，请稍后重试。');
+      if (!response.ok) throw new Error(result.error?.message || result.error || '回访任务读取失败，请稍后重试。');
       if (!Array.isArray(result.items)) throw new Error('回访任务返回格式异常，请稍后重试。');
       body.replaceChildren(paragraph('以下为此通电话关联的当前回访任务。模型调用工具不代表任务已成功创建。'));
       if (!result.items.length) body.append(paragraph('当前未找到此通电话的回访任务。可能尚未保存、创建失败，或该工具调用被拒绝。'));

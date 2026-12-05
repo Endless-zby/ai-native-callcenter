@@ -27,9 +27,10 @@ import (
 
 // Config is the complete runtime configuration of the application.
 type Config struct {
-	Env         string // "dev" | "prod"; affects logging format and error verbosity
-	HTTPAddr    string // main listener, e.g. ":8080"
-	MetricsAddr string // separate unauthenticated listener for /metrics, /healthz, /readyz
+	Env            string // "dev" | "prod"; affects logging format and error verbosity
+	HTTPAddr       string // main listener, e.g. ":8080"
+	SystemLogsPort int    // loopback port of the optional log viewer
+	MetricsAddr    string // separate unauthenticated listener for /metrics, /healthz, /readyz
 
 	DatabaseURL      string
 	DatabaseMaxConns int32
@@ -520,6 +521,7 @@ func Load() (Config, error) {
 	c := Config{
 		Env:                             env("AICC_ENV", "dev"),
 		HTTPAddr:                        env("AICC_HTTP_ADDR", ":8080"),
+		SystemLogsPort:                  envInt("AICC_SYSTEM_LOGS_PORT", 0),
 		MetricsAddr:                     env("AICC_METRICS_ADDR", "127.0.0.1:9090"),
 		DatabaseURL:                     env("AICC_DATABASE_URL", "postgres://aicc:aicc@127.0.0.1:5432/aicc?sslmode=disable"),
 		DatabaseMaxConns:                int32(envInt("AICC_DATABASE_MAX_CONNS", 10)),
@@ -667,6 +669,9 @@ func (c Config) validate() error {
 	}
 	if c.SessionTTL < time.Minute {
 		errs = append(errs, fmt.Errorf("AICC_SESSION_TTL must be >= 1m, got %s", c.SessionTTL))
+	}
+	if c.SystemLogsPort < 0 || c.SystemLogsPort > 65535 {
+		errs = append(errs, fmt.Errorf("AICC_SYSTEM_LOGS_PORT must be between 0 and 65535, got %d", c.SystemLogsPort))
 	}
 	// Caught here rather than in the browser. A phone is handed this URL and
 	// has nowhere to go with a value that is not a WebSocket one; the failure

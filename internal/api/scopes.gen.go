@@ -74,6 +74,9 @@ const (
 	// ScopeKeysManage — Create, disable and revoke API keys.
 	ScopeKeysManage = "keys:manage"
 
+	// ScopeLogsRead — Read application and telephony diagnostics through the system log viewer, including call transcripts and tool results.
+	ScopeLogsRead = "logs:read"
+
 	// ScopeQualityReview — Read and write quality reviews of recorded calls.
 	ScopeQualityReview = "quality:review"
 
@@ -116,6 +119,7 @@ var AllScopes = []string{
 	ScopeHistoryReadAll,
 	ScopeHistoryReadOwn,
 	ScopeKeysManage,
+	ScopeLogsRead,
 	ScopeQualityReview,
 	ScopeReportsRead,
 	ScopeSwitchRead,
@@ -147,6 +151,7 @@ var ScopeDescriptions = map[string]string{
 	ScopeHistoryReadAll:   "Read what happened on every call, whoever took it. Widens history:read:own rather than replacing it.",
 	ScopeHistoryReadOwn:   "Read what happened on this subject's own calls: CDRs, recordings, transcripts and their own day's numbers.",
 	ScopeKeysManage:       "Create, disable and revoke API keys.",
+	ScopeLogsRead:         "Read application and telephony diagnostics through the system log viewer, including call transcripts and tool results.",
 	ScopeQualityReview:    "Read and write quality reviews of recorded calls.",
 	ScopeReportsRead:      "Read the floor's aggregates: overview, per-queue and daily.",
 	ScopeSwitchRead:       "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",

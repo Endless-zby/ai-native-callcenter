@@ -48,6 +48,7 @@
     "cdr": "通话记录",
     "reports": "报表",
     "audit": "审计日志",
+    "systemLogs": "系统日志",
     "extensions": "分机",
     "numbers": "号码",
     "callbacks": "回访任务",

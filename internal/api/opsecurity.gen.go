@@ -339,6 +339,36 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"switch:read"},
 		KeyScopes:     []string{"switch:read"},
 	},
+	"GET /system-logs/call-trace": {
+		OperationID:   "getSystemLogCallTrace",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/callback-tasks": {
+		OperationID:   "getSystemLogCallbackTasks",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/events": {
+		OperationID:   "streamSystemLogs",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/history": {
+		OperationID:   "getSystemLogHistory",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/viewer": {
+		OperationID:   "getSystemLogViewer",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/{asset}": {
+		OperationID:   "getSystemLogViewerAsset",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
 	"GET /system/health": {
 		OperationID:   "getSystemHealth",
 		SessionScopes: []string{"config:read"},

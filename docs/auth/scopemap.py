@@ -47,6 +47,7 @@ VOCAB = {
     "users:write":      "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.",
     "keys:manage":      "Create, disable and revoke API keys.",
     "audit:read":       "Read the audit trail.",
+    "logs:read":        "Read system logs.",
 }
 
 # operationId -> (scopes, the rank floor that could reach it before scopes,
@@ -202,6 +203,13 @@ OPS = {
 
     # Audit.
     "listAuditLogs":            (["audit:read"], D, True),
+
+    "getSystemLogViewer":      (["logs:read"], D, True),
+    "getSystemLogViewerAsset": (["logs:read"], D, True),
+    "streamSystemLogs":        (["logs:read"], D, True),
+    "getSystemLogHistory":     (["logs:read"], D, True),
+    "getSystemLogCallTrace":   (["logs:read"], D, True),
+    "getSystemLogCallbackTasks": (["logs:read"], D, True),
 
     # New: the contract serves itself.
     "getOpenAPI":               ([], ANON, False),

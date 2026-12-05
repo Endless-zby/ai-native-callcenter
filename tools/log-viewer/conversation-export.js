@@ -106,7 +106,7 @@
         if (request.signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
         if (cursor) params.set('cursor', cursor); else params.delete('cursor');
         params.set('limit', '500');
-        const response = await fetch('/history?' + params, { signal: request.signal, cache: 'no-store' });
+        const response = await fetch('./history?' + params, { signal: request.signal, cache: 'no-store' });
         if (!response.ok) throw new Error(response.status === 400 ? '日志文件已变化或筛选条件无效，请重新导出。' : `历史读取失败（HTTP ${response.status}），请检查登录状态及独立日志服务。`);
         const page = await response.json();
         if (request.signal.aborted) throw new DOMException('Export cancelled', 'AbortError');

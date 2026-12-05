@@ -1423,6 +1423,27 @@ func (e Weekday) Valid() bool {
 	}
 }
 
+// Defines values for GetSystemLogViewerAssetParamsAsset.
+const (
+	GetSystemLogViewerAssetParamsAssetCallTraceJs          GetSystemLogViewerAssetParamsAsset = "call-trace.js"
+	GetSystemLogViewerAssetParamsAssetCallbacksJs          GetSystemLogViewerAssetParamsAsset = "callbacks.js"
+	GetSystemLogViewerAssetParamsAssetConversationExportJs GetSystemLogViewerAssetParamsAsset = "conversation-export.js"
+)
+
+// Valid indicates whether the value is a known member of the GetSystemLogViewerAssetParamsAsset enum.
+func (e GetSystemLogViewerAssetParamsAsset) Valid() bool {
+	switch e {
+	case GetSystemLogViewerAssetParamsAssetCallTraceJs:
+		return true
+	case GetSystemLogViewerAssetParamsAssetCallbacksJs:
+		return true
+	case GetSystemLogViewerAssetParamsAssetConversationExportJs:
+		return true
+	default:
+		return false
+	}
+}
+
 // APIKey An API key as it can be read back. The secret is returned once, by the create operation, and never again — this shape carries only the prefix, which is what a person recognises a key by.
 type APIKey struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -3959,6 +3980,72 @@ type GetReportQueuesParams struct {
 	To   *time.Time `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// GetSystemLogCallTraceParams defines parameters for GetSystemLogCallTrace.
+type GetSystemLogCallTraceParams struct {
+	// CallID Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.
+	CallID string `form:"callId" json:"callId"`
+}
+
+// GetSystemLogCallbackTasksParams defines parameters for GetSystemLogCallbackTasks.
+type GetSystemLogCallbackTasksParams struct {
+	// CallID Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.
+	CallID string `form:"callId" json:"callId"`
+}
+
+// StreamSystemLogsParams defines parameters for StreamSystemLogs.
+type StreamSystemLogsParams struct {
+	// Tail Number of recent records to replay on a new connection.
+	Tail *int `form:"tail,omitempty" json:"tail,omitempty"`
+
+	// LastEventID Opaque resume ID from the last received viewer event.
+	LastEventID *string `json:"Last-Event-ID,omitempty"`
+}
+
+// GetSystemLogHistoryParams defines parameters for GetSystemLogHistory.
+type GetSystemLogHistoryParams struct {
+	// Text Filter or page setting: text.
+	Text *string `form:"text,omitempty" json:"text,omitempty"`
+
+	// Event Filter or page setting: event.
+	Event *string `form:"event,omitempty" json:"event,omitempty"`
+
+	// CallID Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.
+	CallID *string `form:"callId,omitempty" json:"callId,omitempty"`
+
+	// SIPCallID Filter or page setting: sipCallId.
+	SIPCallID *string `form:"sipCallId,omitempty" json:"sipCallId,omitempty"`
+
+	// RequestID Filter or page setting: requestId.
+	RequestID *string `form:"requestId,omitempty" json:"requestId,omitempty"`
+
+	// ChannelID Filter or page setting: channelId.
+	ChannelID *string `form:"channelId,omitempty" json:"channelId,omitempty"`
+
+	// Level Filter or page setting: level.
+	Level *string `form:"level,omitempty" json:"level,omitempty"`
+
+	// Group Filter or page setting: group.
+	Group *string `form:"group,omitempty" json:"group,omitempty"`
+
+	// From Inclusive time bound in ISO 8601 with a timezone.
+	From *string `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Inclusive time bound in ISO 8601 with a timezone.
+	To *string `form:"to,omitempty" json:"to,omitempty"`
+
+	// Cursor Opaque cursor returned by the preceding history page.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Events Exact event names, repeated for multiple selections.
+	Events *[]string `form:"events,omitempty" json:"events,omitempty"`
+
+	// Limit Filter or page setting: limit.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetSystemLogViewerAssetParamsAsset defines parameters for GetSystemLogViewerAsset.
+type GetSystemLogViewerAssetParamsAsset string
+
 // ListTestNumbersParams defines parameters for ListTestNumbers.
 type ListTestNumbersParams struct {
 	// Prefix A number prefix in any common spelling. "+8613" and "008613" are international; digits without either are national in the deployment's default country code (AICC_DEFAULT_COUNTRY_CODE), so "138" is "+86138" when it is 86, and one leading trunk 0 is dropped. Spaces, dashes, dots and round brackets are ignored; an unencoded + (which arrives as a space) still reads as +. A value that is not a number is 422 VALIDATION_FAILED, params {field: "prefix", rule: NUMBER_INVALID}. Omitted or empty returns everything.
@@ -4409,6 +4496,24 @@ type ServerInterface interface {
 	// MatchSwitchNumber Test a number against the dialplan
 	// (POST /switch/match)
 	MatchSwitchNumber(w http.ResponseWriter, r *http.Request)
+	// GetSystemLogCallTrace Get a call trace
+	// (GET /system-logs/call-trace)
+	GetSystemLogCallTrace(w http.ResponseWriter, r *http.Request, params GetSystemLogCallTraceParams)
+	// GetSystemLogCallbackTasks Get a call's callback tasks
+	// (GET /system-logs/callback-tasks)
+	GetSystemLogCallbackTasks(w http.ResponseWriter, r *http.Request, params GetSystemLogCallbackTasksParams)
+	// StreamSystemLogs Stream application logs
+	// (GET /system-logs/events)
+	StreamSystemLogs(w http.ResponseWriter, r *http.Request, params StreamSystemLogsParams)
+	// GetSystemLogHistory Query retained application logs
+	// (GET /system-logs/history)
+	GetSystemLogHistory(w http.ResponseWriter, r *http.Request, params GetSystemLogHistoryParams)
+	// GetSystemLogViewer Get the system log viewer
+	// (GET /system-logs/viewer)
+	GetSystemLogViewer(w http.ResponseWriter, r *http.Request)
+	// GetSystemLogViewerAsset Get a system log viewer script
+	// (GET /system-logs/{asset})
+	GetSystemLogViewerAsset(w http.ResponseWriter, r *http.Request, asset GetSystemLogViewerAssetParamsAsset)
 	// GetSystemHealth Stream and trunk introspection
 	// (GET /system/health)
 	GetSystemHealth(w http.ResponseWriter, r *http.Request)
@@ -5078,6 +5183,42 @@ func (_ Unimplemented) GetSwitch(w http.ResponseWriter, r *http.Request) {
 // MatchSwitchNumber Test a number against the dialplan
 // (POST /switch/match)
 func (_ Unimplemented) MatchSwitchNumber(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogCallTrace Get a call trace
+// (GET /system-logs/call-trace)
+func (_ Unimplemented) GetSystemLogCallTrace(w http.ResponseWriter, r *http.Request, params GetSystemLogCallTraceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogCallbackTasks Get a call's callback tasks
+// (GET /system-logs/callback-tasks)
+func (_ Unimplemented) GetSystemLogCallbackTasks(w http.ResponseWriter, r *http.Request, params GetSystemLogCallbackTasksParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StreamSystemLogs Stream application logs
+// (GET /system-logs/events)
+func (_ Unimplemented) StreamSystemLogs(w http.ResponseWriter, r *http.Request, params StreamSystemLogsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogHistory Query retained application logs
+// (GET /system-logs/history)
+func (_ Unimplemented) GetSystemLogHistory(w http.ResponseWriter, r *http.Request, params GetSystemLogHistoryParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogViewer Get the system log viewer
+// (GET /system-logs/viewer)
+func (_ Unimplemented) GetSystemLogViewer(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogViewerAsset Get a system log viewer script
+// (GET /system-logs/{asset})
+func (_ Unimplemented) GetSystemLogViewerAsset(w http.ResponseWriter, r *http.Request, asset GetSystemLogViewerAssetParamsAsset) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8270,6 +8411,355 @@ func (siw *ServerInterfaceWrapper) MatchSwitchNumber(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetSystemLogCallTrace operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogCallTrace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSystemLogCallTraceParams
+
+	// ------------- Required query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogCallTrace(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogCallbackTasks operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogCallbackTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSystemLogCallbackTasksParams
+
+	// ------------- Required query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogCallbackTasks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamSystemLogs operation middleware
+func (siw *ServerInterfaceWrapper) StreamSystemLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StreamSystemLogsParams
+
+	// ------------- Optional query parameter "tail" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tail", r.URL.Query(), &params.Tail, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tail"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tail", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Last-Event-ID" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Last-Event-ID")]; found {
+		var LastEventID string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Last-Event-ID", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Last-Event-ID", valueList[0], &LastEventID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Last-Event-ID", Err: err})
+			return
+		}
+
+		params.LastEventID = &LastEventID
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamSystemLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSystemLogHistoryParams
+
+	// ------------- Optional query parameter "text" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "text", r.URL.Query(), &params.Text, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "text"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "text", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sipCallId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sipCallId", r.URL.Query(), &params.SIPCallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sipCallId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sipCallId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "requestId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "requestId", r.URL.Query(), &params.RequestID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "requestId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "requestId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "channelId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "channelId", r.URL.Query(), &params.ChannelID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "channelId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channelId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "group" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group", r.URL.Query(), &params.Group, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "events" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "events", r.URL.Query(), &params.Events, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "events"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "events", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogHistory(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogViewer operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogViewer(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogViewer(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogViewerAsset operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogViewerAsset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "asset" -------------
+	var asset GetSystemLogViewerAssetParamsAsset
+
+	err = runtime.BindStyledParameterWithOptions("simple", "asset", chi.URLParam(r, "asset"), &asset, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "asset", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogViewerAsset(w, r, asset)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSystemHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetSystemHealth(w http.ResponseWriter, r *http.Request) {
 
@@ -9035,6 +9525,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/switch/match", wrapper.MatchSwitchNumber)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/call-trace", wrapper.GetSystemLogCallTrace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/callback-tasks", wrapper.GetSystemLogCallbackTasks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/events", wrapper.StreamSystemLogs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/history", wrapper.GetSystemLogHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/viewer", wrapper.GetSystemLogViewer)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/{asset}", wrapper.GetSystemLogViewerAsset)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/system/health", wrapper.GetSystemHealth)

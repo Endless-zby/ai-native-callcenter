@@ -133,6 +133,7 @@ services:
       # opened onto the compose network only and no port is published.
       AICC_METRICS_ADDR: :9090
       AICC_LOG_LEVEL: ${AICC_LOG_LEVEL:-info}
+      AICC_SYSTEM_LOGS_PORT: ${AICC_SYSTEM_LOGS_PORT:-0}
     # The switch writes recordings as its own user into directories it creates
     # 0750, so reading them takes membership of its group rather than a mode
     # change on every new day's folder. 999 is the freeswitch group in the
