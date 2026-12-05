@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -25,6 +26,19 @@ type systemLogViewer struct {
 type systemLogViewerStatus int
 
 func (status systemLogViewerStatus) Error() string { return http.StatusText(int(status)) }
+
+type systemLogStreamBody struct {
+	io.ReadCloser
+	ctx context.Context
+}
+
+func (body systemLogStreamBody) Read(buffer []byte) (int, error) {
+	count, err := body.ReadCloser.Read(buffer)
+	if err != nil && errors.Is(body.ctx.Err(), context.DeadlineExceeded) {
+		return count, io.EOF
+	}
+	return count, err
+}
 
 func newSystemLogViewer(port int) *systemLogViewer {
 	if port == 0 {
@@ -49,6 +63,9 @@ func newSystemLogViewer(port int) *systemLogViewer {
 				response.Header.Set("Cache-Control", "no-store")
 				response.Header.Set("X-Content-Type-Options", "nosniff")
 				response.Header.Set("Referrer-Policy", "no-referrer")
+				if response.Request.URL.Path == "/events" {
+					response.Body = systemLogStreamBody{ReadCloser: response.Body, ctx: response.Request.Context()}
+				}
 				return nil
 			},
 			ErrorHandler: systemLogProxyError,
