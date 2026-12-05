@@ -67,6 +67,7 @@ try {
   await dialog.getByRole('button', { name: '导出链路 JSON' }).click();
   assert.match((await downloadEvent).suggestedFilename(), /aicc-call-trace-/);
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.locator('#advanced-filters > summary').click();
   await page.locator('#sipCallId').fill(sipId);
   await page.waitForFunction(() => document.querySelectorAll('#rows tr').length === 0);
   await page.getByRole('button', { name: '查看通话链路', exact: true }).click();

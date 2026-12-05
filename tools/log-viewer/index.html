@@ -8,21 +8,22 @@
   <style>
     :root { --bg: #fafafa; --surface: #fff; --border: #e5e7eb; --text: #18181b; --muted: #71717a; --accent: #4f46e5; font: 13px/1.5 Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); color-scheme: light; }
     * { box-sizing: border-box; }
-    body { margin: 0; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
     button, input, select { font: inherit; color: inherit; }
     button, .file-button { height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 0 12px; cursor: pointer; white-space: nowrap; }
     button:hover, .file-button:hover { border-color: var(--accent); }
     button:disabled { opacity: .5; cursor: default; }
     button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .primary { background: var(--accent); border-color: var(--accent); color: white; }
-    header { padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    header { flex-shrink: 0; padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
     .brand { font-weight: 650; letter-spacing: .03em; padding-right: 16px; border-right: 1px solid var(--border); }
     h1 { font-size: 16px; margin: 0; font-weight: 600; }
     .connection { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
     .dot { height: 6px; width: 6px; border-radius: 9999px; background: #d4d4d8; }
     .connection.connected .dot { background: #16a34a; }
     .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    main { padding: 24px; max-width: 1800px; margin: auto; }
+    main { padding: 24px; width: 100%; max-width: 1800px; margin: 0 auto; min-height: 0; flex: 1; display: flex; flex-direction: column; }
+    main > :not(.results) { flex-shrink: 0; }
     .intro { display: flex; align-items: baseline; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
     .intro strong { font-size: 16px; font-weight: 600; }
     #source { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -31,8 +32,10 @@
     .card { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow: hidden; }
     .filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; padding: 16px; }
     .filter-card { overflow: visible; }
-    .event-filter { min-width: 0; }
-    .event-picker { position: relative; margin-top: 6px; }
+    .quick-filters { grid-template-columns: 2fr 1fr 1fr auto; align-items: end; padding-bottom: 8px; }
+    .advanced-filters > summary { width: fit-content; margin: 0 16px 10px; cursor: pointer; color: var(--accent); font-size: 12px; }
+    .advanced-filters .filters { padding-top: 4px; }
+    .event-picker { position: relative; grid-column: 1 / -1; }
     .event-picker summary { cursor: pointer; color: var(--accent); font-size: 12px; }
     .event-menu { position: absolute; top: 24px; left: 0; z-index: 5; width: min(480px, calc(100vw - 64px)); padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 16px #18181b18; }
     .event-menu-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
@@ -48,9 +51,9 @@
     #reset { margin-left: auto; font-size: 12px; }
     .notice { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--border); border-left: 3px solid #f59e0b; border-radius: 6px; background: var(--surface); }
     [hidden] { display: none !important; }
-    .results { margin-top: 16px; }
-    .results-meta { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-    .table-scroll { overflow: auto; max-height: calc(100vh - 390px); min-height: 240px; }
+    .results { margin-top: 16px; min-height: 240px; flex: 1; display: flex; flex-direction: column; }
+    .results-meta { flex-shrink: 0; display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .table-scroll { overflow: auto; flex: 1; }
     table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     th { position: sticky; top: 0; text-align: left; z-index: 1; background: var(--surface); font-weight: 500; color: var(--muted); font-size: 12px; }
     th, td { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); }
@@ -88,7 +91,7 @@
     pre { font: 12px/1.7 ui-monospace, monospace; padding: 16px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
     .file-button { display: inline-flex; align-items: center; color: var(--text); font-size: 13px; }
     @media (max-width: 1100px) { .time-col { width: 170px; } .level-col { width: 66px; } .event-col { width: 160px; } .id-col { width: 140px; } }
-    @media (max-width: 800px) { header, main { padding: 16px; } .actions { margin-left: 0; } .filters { grid-template-columns: 1fr 1fr; } .table-scroll { max-height: 60vh; } table { min-width: 880px; } }
+    @media (max-width: 800px) { header, main { padding: 16px; } .actions { margin-left: 0; } .filters { grid-template-columns: 1fr 1fr; } table { min-width: 880px; } }
   </style>
 </head>
 <body>
@@ -109,14 +112,15 @@
   <main>
     <div class="intro"><strong>应用运行日志</strong><span id="source" class="muted">正在连接日志文件…</span></div>
     <section class="card filter-card" aria-label="筛选条件">
-      <div class="filters">
-        <label>全文搜索<input id="text" type="search" placeholder="事件、消息、状态或任意字段值"></label>
+      <div class="filters quick-filters">
+        <label>事件关键词<input id="event" list="events" placeholder="可选，输入事件关键词"><datalist id="events"></datalist></label>
         <label>通话 ID<input id="callId" placeholder="callId"></label>
         <label>请求 ID<input id="requestId" placeholder="requestId"></label>
-        <label>通道 ID<input id="channelId" placeholder="channelId"></label>
-        <label>SIP Call-ID<input id="sipCallId" placeholder="完整 Call-ID，精确匹配"></label>
-        <div class="event-filter">
-          <label>事件关键词<input id="event" list="events" placeholder="可选，输入事件关键词"><datalist id="events"></datalist></label>
+        <button id="reset">重置筛选</button>
+      </div>
+      <details id="advanced-filters" class="advanced-filters">
+        <summary>更多筛选<span id="advanced-filter-status" hidden>（筛选生效）</span></summary>
+        <div class="filters">
           <details id="event-picker" class="event-picker">
             <summary id="event-summary">选择事件（全部）</summary>
             <div class="event-menu">
@@ -124,21 +128,23 @@
               <div id="event-options" role="group" aria-label="事件多选"></div>
             </div>
           </details>
+          <label>全文搜索<input id="text" type="search" placeholder="事件、消息、状态或任意字段值"></label>
+          <label>通道 ID<input id="channelId" placeholder="channelId"></label>
+          <label>SIP Call-ID<input id="sipCallId" placeholder="完整 Call-ID，精确匹配"></label>
+          <label>级别<select id="level"><option value="">全部级别</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option><option>CRITICAL</option></select></label>
+          <label>开始时间（本地）<input id="from" type="datetime-local" step="1"></label>
+          <label>结束时间（本地）<input id="to" type="datetime-local" step="1"></label>
         </div>
-        <label>级别<select id="level"><option value="">全部级别</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option><option>CRITICAL</option></select></label>
-        <label>开始时间（本地）<input id="from" type="datetime-local" step="1"></label>
-        <label>结束时间（本地）<input id="to" type="datetime-local" step="1"></label>
-      </div>
-      <div class="presets" aria-label="事件分类">
-        <span class="hint">快速筛选</span>
-        <button class="preset" data-group="all" aria-pressed="true">全部</button>
-        <button class="preset" data-group="http" aria-pressed="false">HTTP 请求</button>
-        <button class="preset" data-group="call" aria-pressed="false">通话与交换机</button>
-        <button class="preset" data-group="ai" aria-pressed="false">AI 与音频</button>
-        <button class="preset" data-group="model" aria-pressed="false">模型对话</button>
-        <button class="preset" data-group="sse" aria-pressed="false">事件流</button>
-        <button id="reset">重置筛选</button>
-      </div>
+        <div class="presets" aria-label="事件分类">
+          <span class="hint">快速筛选</span>
+          <button class="preset" data-group="all" aria-pressed="true">全部</button>
+          <button class="preset" data-group="http" aria-pressed="false">HTTP 请求</button>
+          <button class="preset" data-group="call" aria-pressed="false">通话与交换机</button>
+          <button class="preset" data-group="ai" aria-pressed="false">AI 与音频</button>
+          <button class="preset" data-group="model" aria-pressed="false">模型对话</button>
+          <button class="preset" data-group="sse" aria-pressed="false">事件流</button>
+        </div>
+      </details>
     </section>
     <div id="notice" class="notice" role="status" hidden></div>
     <div id="export-status" class="hint" role="status" aria-live="polite"></div>
@@ -168,7 +174,8 @@
   <script>
     (() => {
       const select = id => document.getElementById(id);
-      const filterIds = ['text', 'event', 'callId', 'sipCallId', 'requestId', 'channelId', 'level', 'from', 'to'];
+      const advancedFilterIds = ['text', 'sipCallId', 'channelId', 'level', 'from', 'to'];
+      const filterIds = ['event', 'callId', 'requestId', ...advancedFilterIds];
       const selectedEvents = new Set();
       const eventDescriptions = new Map(Object.entries({
         HTTP_REQUEST_COMPLETED: 'HTTP 请求处理结束，查看状态码及耗时',
@@ -376,6 +383,9 @@
       }
       function setGroup(next) { group = next; document.querySelectorAll('[data-group]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.group === group))); }
       function filtersChanged() {
+        const advancedFiltersActive = selectedEvents.size > 0 || group !== 'all' ||
+          advancedFilterIds.some(id => select(id).value.trim());
+        select('advanced-filter-status').hidden = !advancedFiltersActive;
         conversationExport.cancel();
         historyResolvedCallId = null;
         render();

@@ -55,6 +55,23 @@ try {
   const reset = async () => { await page.locator('#reset').click(); };
   await page.goto(url);
   await waitRows(6); // Five application records and the file boundary record.
+  const moreFilters = page.locator('#advanced-filters > summary');
+  for (const field of ['event', 'callId', 'requestId']) assert.equal(await page.locator('#' + field).isVisible(), true);
+  assert.equal(await page.locator('#level').isVisible(), false);
+  const logHeight = () => page.locator('.table-scroll').evaluate(node => node.clientHeight);
+  const collapsedHeight = await logHeight();
+  await moreFilters.focus();
+  await moreFilters.press('Enter');
+  assert.ok(await logHeight() < collapsedHeight, 'collapsing filters should extend the log viewport');
+  await page.locator('#level').selectOption('ERROR');
+  await moreFilters.click();
+  assert.equal(await page.locator('#level').isVisible(), false);
+  assert.equal(await page.locator('#advanced-filter-status').isVisible(), true);
+  await waitRows(1);
+  await reset();
+  assert.equal(await page.locator('#advanced-filter-status').isVisible(), false);
+  await waitRows(6);
+  await moreFilters.click();
   await page.locator('#event-summary').click();
   await page.getByRole('checkbox', { name: 'HTTP_REQUEST_COMPLETED', exact: true }).check();
   await page.getByRole('checkbox', { name: 'PARTY_STATE_CHANGED', exact: true }).check();
@@ -285,6 +302,7 @@ try {
   const offline = await context.newPage();
   offline.on('pageerror', error => errors.push(error.message));
   await offline.goto(pathToFileURL(path.join(root, 'tools/log-viewer/index.html')).href);
+  await offline.locator('#advanced-filters > summary').click();
   const hostile = path.join(directory, 'import.log');
   await writeFile(hostile, JSON.stringify({ event: 'UNTRUSTED', msg: '<img src=x onerror="window.injected=true">' }) + '\nnot-json\n');
   await offline.locator('#files').setInputFiles(hostile);
