@@ -827,7 +827,11 @@
       "off": "Off",
       "apply": "Apply and publish",
       "applying": "Applying…",
-      "applyHint": "Saves the draft and publishes a new revision. New calls use it; calls in progress keep the old settings."
+      "applyHint": "Saves the draft and publishes a new revision. New calls use it; calls in progress keep the old settings.",
+      "defaultsTitle": "Deployment defaults",
+      "defaultsLoading": "Reading deployment defaults…",
+      "defaultsUnavailable": "Deployment defaults are unavailable. Blank fields still inherit them on the server.",
+      "defaultsHint": "Leave a field on “Use deployment default” to inherit these values. Applying publishes a new revision for the next call."
     }
   },
   "users": {

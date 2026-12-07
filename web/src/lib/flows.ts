@@ -487,6 +487,42 @@ export function useFlow(flowId: string) {
   })
 }
 
+/** The deployment settings a flow inherits when a model field is left blank. */
+export interface FlowModelDefaults {
+  provider: string
+  model: string
+  voice: string
+  enableSearch: boolean
+  searchAvailable: boolean
+  turnDetection: {
+    type: string
+    threshold?: number
+    silenceMs: number
+  }
+}
+
+/**
+ * The flow detail response carries the installation's model defaults in a
+ * response header. They are not part of FlowDetail because they belong to the
+ * deployment, not to the flow; an older server simply has no header and the
+ * editor says so rather than inventing values.
+ */
+export function useFlowModelDefaults(flowId: string) {
+  return useQuery({
+    queryKey: [...FLOWS_KEY, flowId, 'model-defaults'],
+    queryFn: async (): Promise<FlowModelDefaults> => {
+      const response = await fetch(`/api/v1/flows/${flowId}`, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+      if (!response.ok) throw new Error(`model defaults: HTTP ${response.status}`)
+      const raw = response.headers.get('X-AICC-Model-Defaults')
+      if (!raw) throw new Error('model defaults: header missing')
+      return JSON.parse(raw) as FlowModelDefaults
+    },
+  })
+}
+
 const revisionKey = (flowId: string, revisionId: string) =>
   [...FLOWS_KEY, flowId, 'revisions', revisionId] as const
 

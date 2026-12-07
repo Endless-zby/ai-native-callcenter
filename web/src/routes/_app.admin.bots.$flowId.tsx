@@ -23,6 +23,7 @@ import {
   unreachableNodes,
   useFlow,
   useFlowMutations,
+  useFlowModelDefaults,
   useFlowRevision,
   type FlowRevision,
   type FlowSpec,
@@ -327,6 +328,7 @@ function FlowDesigner() {
 
         <TabsContent value="model" className="pt-3">
           <ModelConfig
+            flowId={flowId}
             spec={spec}
             onChange={updateSpec}
             onApply={applyModel}
@@ -1095,12 +1097,14 @@ function Parameters({ tool }: { tool: FlowTool }) {
 }
 
 function ModelConfig({
+  flowId,
   spec,
   onChange,
   onApply,
   isApplying,
   disabled,
 }: {
+  flowId: string
   spec: FlowSpec
   onChange: (next: FlowSpec) => void
   onApply: () => void
@@ -1108,6 +1112,7 @@ function ModelConfig({
   disabled: boolean
 }) {
   const { t } = useTranslation()
+  const { data: defaults, isPending: defaultsPending, isError: defaultsError } = useFlowModelDefaults(flowId)
   const global = spec.global ?? {}
   const vendor = MODEL_VENDORS[0]
   const selectedModel = global.model ?? ''
@@ -1133,7 +1138,8 @@ function ModelConfig({
     'h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-1'
 
   return (
-    <div className="grid max-w-3xl gap-4">
+    <div className="grid max-w-5xl gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid gap-4">
       <section className="rounded-md border bg-card p-4">
         <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t('bots.model.vendorModel')}
@@ -1300,6 +1306,32 @@ function ModelConfig({
         </Button>
         <p className="text-xs text-muted-foreground">{t('bots.model.applyHint')}</p>
       </div>
+      </div>
+
+      <aside className="h-fit rounded-md border bg-muted/30 p-4">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('bots.model.defaultsTitle')}
+        </h2>
+        {defaultsPending && <p className="mt-3 text-xs text-muted-foreground">{t('bots.model.defaultsLoading')}</p>}
+        {defaultsError && <p className="mt-3 text-xs text-muted-foreground">{t('bots.model.defaultsUnavailable')}</p>}
+        {defaults && (
+          <dl className="mt-3 grid gap-3 text-sm">
+            <Fact label={t('bots.model.vendor')}>{defaults.provider || '—'}</Fact>
+            <Fact label={t('bots.model.model')}><span className="font-mono text-xs">{defaults.model || '—'}</span></Fact>
+            <Fact label={t('bots.model.voice')}><span className="font-mono text-xs">{defaults.voice || '—'}</span></Fact>
+            <Fact label={t('bots.model.temperature')}>{t('bots.model.providerDefault')}</Fact>
+            <Fact label={t('bots.model.turnDetection')}><span className="font-mono text-xs">{defaults.turnDetection.type || '—'}</span></Fact>
+            {defaults.turnDetection.threshold !== undefined && (
+              <Fact label={t('bots.model.threshold')}><span className="tabular">{defaults.turnDetection.threshold}</span></Fact>
+            )}
+            {defaults.turnDetection.type === 'server_vad' && defaults.turnDetection.silenceMs > 0 && (
+              <Fact label={t('bots.model.silenceMs')}><span className="tabular">{defaults.turnDetection.silenceMs}</span></Fact>
+            )}
+            <Fact label={t('bots.model.search')}>{defaults.enableSearch ? t('bots.model.on') : t('bots.model.off')}</Fact>
+          </dl>
+        )}
+        <p className="mt-4 text-xs text-muted-foreground">{t('bots.model.defaultsHint')}</p>
+      </aside>
     </div>
   )
 }
