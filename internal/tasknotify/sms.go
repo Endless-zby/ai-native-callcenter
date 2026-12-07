@@ -16,12 +16,14 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
-	tokenPath  = "/api/token"
-	sendPath   = "/api/sms/send"
-	smsVersion = "1.0.3"
+	tokenPath           = "/api/token"
+	sendPath            = "/api/sms/send"
+	smsVersion          = "1.0.3"
+	MaxSMSContentLength = 300
 )
 
 // SMS sends a notice through the SMS platform's token and send endpoints.
@@ -50,14 +52,15 @@ func NewSMS(baseURL, apiKey, secret, sign string) (*SMS, error) {
 		return nil, errors.New("SMS API key and secret are required")
 	}
 	sign = strings.TrimSpace(sign)
-	if sign == "" {
-		return nil, errors.New("SMS sign is required")
-	}
-	if !((strings.HasPrefix(sign, "[") && strings.HasSuffix(sign, "]")) ||
+	if sign != "" && !((strings.HasPrefix(sign, "[") && strings.HasSuffix(sign, "]")) ||
 		(strings.HasPrefix(sign, "【") && strings.HasSuffix(sign, "】"))) {
 		sign = "[" + sign + "]"
 	}
 	return &SMS{baseURL: endpoint, apiKey: apiKey, secret: secret, sign: sign, client: notificationClient()}, nil
+}
+
+func (sms *SMS) ContentFits(content string) bool {
+	return utf8.RuneCountInString(sms.sign)+utf8.RuneCountInString(content) <= MaxSMSContentLength
 }
 
 type tokenRequest struct {
@@ -165,7 +168,14 @@ type smsResponse struct {
 }
 
 func (sms *SMS) Send(ctx context.Context, notice Notice) (string, error) {
-	request := smsRequest{Recipients: []string{notice.Recipient}, Content: sms.sign + message(notice)}
+	content := notice.SMSContent
+	if content == "" {
+		content = message(notice)
+	}
+	if !sms.ContentFits(content) {
+		return "", &Failure{Code: "SMS_CONTENT_TOO_LONG"}
+	}
+	request := smsRequest{Recipients: []string{notice.Recipient}, Content: sms.sign + content}
 	for attempt := 0; ; attempt++ {
 		token, err := sms.accessToken(ctx)
 		if err != nil {

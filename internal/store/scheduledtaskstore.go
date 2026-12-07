@@ -231,6 +231,7 @@ func insertScheduledTaskDeliveries(ctx context.Context, transaction *queries.Que
 			ScheduledTaskID:    delivery.TaskID,
 			Channel:            string(delivery.Channel),
 			Recipient:          delivery.Recipient,
+			SmsContent:         delivery.SMSContent,
 			TaskName:           delivery.TaskName,
 			DidNumber:          delivery.DIDNumber,
 			QueueName:          delivery.QueueName,
@@ -263,6 +264,7 @@ func scheduledTaskParams(task scheduledtask.Task) (queries.InsertScheduledTaskPa
 		Window:       window,
 		Channel:      string(task.Channel),
 		Recipients:   task.Recipients,
+		SmsContent:   task.SMSContent,
 		Status:       string(task.Status),
 	}, nil
 }
@@ -273,7 +275,8 @@ func sameScheduledTaskConfig(previous, next scheduledtask.Task) bool {
 	return sameWindow && previous.IsEnabled == next.IsEnabled && previous.DIDID == next.DIDID &&
 		previous.FlowID == next.FlowID && previous.QueueID == next.QueueID &&
 		slices.Equal(previous.QueueIDs, next.QueueIDs) && previous.ThresholdSec == next.ThresholdSec &&
-		previous.Channel == next.Channel && slices.Equal(previous.Recipients, next.Recipients)
+		previous.Channel == next.Channel && previous.SMSContent == next.SMSContent &&
+		slices.Equal(previous.Recipients, next.Recipients)
 }
 
 func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
@@ -297,6 +300,7 @@ func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
 		Window:              window,
 		Channel:             scheduledtask.Channel(row.Channel),
 		Recipients:          row.Recipients,
+		SMSContent:          row.SmsContent,
 		Status:              scheduledtask.Status(row.Status),
 		AvailableAgentCount: available,
 		UnavailableSinceAt:  timeOrNil(row.UnavailableSinceAt),
@@ -318,6 +322,7 @@ func scheduledTaskDeliveryFrom(row queries.ScheduledTaskDelivery) scheduledtask.
 		TaskID:             row.ScheduledTaskID,
 		Channel:            scheduledtask.Channel(row.Channel),
 		Recipient:          row.Recipient,
+		SMSContent:         row.SmsContent,
 		TaskName:           row.TaskName,
 		DIDNumber:          row.DidNumber,
 		QueueName:          row.QueueName,

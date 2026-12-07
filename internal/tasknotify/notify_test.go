@@ -201,6 +201,43 @@ func TestSMSAcceptsSuccessfulResponseWithoutRecord(t *testing.T) {
 	}
 }
 
+func TestSMSSendsTheSavedBodyWithoutASignature(t *testing.T) {
+	const content = "前台队列暂无坐席，请安排接听。"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == tokenPath {
+			_, _ = io.WriteString(w, `{"retcode":0,"token":"mock-token","expires_in":300}`)
+			return
+		}
+		if request.URL.Path != sendPath {
+			t.Errorf("unexpected request path %q", request.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var payload smsRequest
+		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil || payload.Content != content {
+			t.Errorf("message = %q, %v; want exactly %q", payload.Content, err, content)
+		}
+		_, _ = io.WriteString(w, `{"retcode":0}`)
+	}))
+	defer server.Close()
+	sender, err := NewSMS(server.URL, "key", "secret", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, isTest := range []bool{true, false} {
+		notice := noticeFixture()
+		notice.IsTest, notice.SMSContent = isTest, content
+		if _, err := sender.Send(t.Context(), notice); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tooLong := noticeFixture()
+	tooLong.SMSContent = strings.Repeat("字", MaxSMSContentLength+1)
+	if _, err := sender.Send(t.Context(), tooLong); err == nil || err.Error() != "SMS_CONTENT_TOO_LONG" {
+		t.Fatalf("oversize body returned %v", err)
+	}
+}
+
 func TestWebhookUsesStableDeliveryKeyAndDoesNotFollowRedirect(t *testing.T) {
 	notice := noticeFixture()
 	notice.IsTest = true

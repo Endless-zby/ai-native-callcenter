@@ -753,10 +753,12 @@ The task checks the queue every minute and uses live agent availability
 events to catch brief recoveries between checks. A ready agent counts
 when their phone can take calls and they are not on a call.
 
-- For the SMS channel, provide `AICC_SCHEDULED_TASK_SMS_API_KEY`,
-  `AICC_SCHEDULED_TASK_SMS_SECRET` and the account's approved sign in
-  `AICC_SCHEDULED_TASK_SMS_SIGN`. The service prepends the sign to the
-  message. `AICC_SCHEDULED_TASK_SMS_BASE_URL` defaults to
+- For the SMS channel, provide `AICC_SCHEDULED_TASK_SMS_API_KEY` and
+  `AICC_SCHEDULED_TASK_SMS_SECRET`. Set the account's approved sign in
+  `AICC_SCHEDULED_TASK_SMS_SIGN` if the provider requires one. The service
+  prepends it to the message when set. Edit the SMS body on the scheduled
+  task or leave it blank to use the default. Tests use the saved body.
+  `AICC_SCHEDULED_TASK_SMS_BASE_URL` defaults to
   `https://sms.dakabg.com`. The delivery history records gateway acceptance.
 - To send to a push gateway, set `AICC_SCHEDULED_TASK_WEBHOOK_URL` and, if
   required, `AICC_SCHEDULED_TASK_WEBHOOK_TOKEN` for Bearer authentication.

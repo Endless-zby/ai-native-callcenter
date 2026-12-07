@@ -3404,6 +3404,9 @@ type ScheduledTask struct {
 	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.
 	Recipients []string `json:"recipients"`
 
+	// SMSContent The custom SMS body, when configured.
+	SMSContent *string `json:"smsContent,omitempty"`
+
 	// Status The latest observation of a scheduled task.
 	Status ScheduledTaskStatus `json:"status"`
 
@@ -3519,6 +3522,9 @@ type ScheduledTaskWrite struct {
 
 	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.
 	Recipients []string `json:"recipients"`
+
+	// SMSContent Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters.
+	SMSContent *string `json:"smsContent,omitempty"`
 
 	// ThresholdSec How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
 	ThresholdSec *int `json:"thresholdSec,omitempty"`

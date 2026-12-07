@@ -143,6 +143,8 @@
     "LAST_ADMIN": "This would leave nobody able to administer the platform.",
     "EXTENSION_POOL_EXHAUSTED": "There are no free extension numbers left in the pool.",
     "rules": {
+      "SMS_CONTENT_TOO_LONG": "SMS content and its signature must be 300 characters or fewer.",
+      "INVALID_SMS_CONTENT": "SMS content contains an unsupported character.",
       "INVALID_NAME": "Enter a name of up to 80 characters.",
       "INVALID_TIMEZONE": "Enter an IANA time zone, such as Asia/Shanghai.",
       "INVALID_WINDOW_TIME": "Enter a start time and a different end time.",
@@ -899,6 +901,8 @@
     "durationMin": "{{count}} min",
     "durationSec": "{{count}} sec",
     "recipients": "Recipients",
+    "smsContent": "SMS content",
+    "smsContentHint": "Leave blank for the default. Alerts and tests use the saved text. The limit includes the SMS signature ({{used}}/{{limit}} before the signature).",
     "limitHours": "Check only during these hours",
     "timezone": "Time zone",
     "startTime": "Start time",

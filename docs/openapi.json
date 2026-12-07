@@ -8983,6 +8983,11 @@
           "channel": {
             "$ref": "#/components/schemas/ScheduledTaskChannel"
           },
+          "smsContent": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters."
+          },
           "recipients": {
             "type": "array",
             "description": "SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.",
@@ -9065,6 +9070,11 @@
           },
           "channel": {
             "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "smsContent": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "The custom SMS body, when configured."
           },
           "recipients": {
             "type": "array",

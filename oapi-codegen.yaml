@@ -28,6 +28,7 @@ output-options:
     - DNC
     - DTMF
     - IDs
+    - SMS
     - SSE
 compatibility:
   # LOGGED_OUT and NOT_READY exist in two enums each; uniform type-prefixed

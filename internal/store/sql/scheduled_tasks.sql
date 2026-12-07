@@ -11,15 +11,15 @@ SELECT EXISTS (SELECT 1 FROM scheduled_tasks WHERE id = $1);
 
 -- name: InsertScheduledTask :one
 INSERT INTO scheduled_tasks (id, name, did_id, queue_id, threshold_sec, is_enabled, "window",
-                             channel, recipients, status, flow_id, queue_ids)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                             channel, recipients, status, flow_id, queue_ids, sms_content)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING *;
 
 -- name: UpdateScheduledTask :one
 UPDATE scheduled_tasks
 SET name = $2, did_id = $3, queue_id = $4, threshold_sec = $5, is_enabled = $6,
     "window" = $7, channel = $8, recipients = $9, status = $10, revision = revision + 1,
-    flow_id = $11, queue_ids = $12,
+    flow_id = $11, queue_ids = $12, sms_content = $13,
     available_agent_count = NULL, unavailable_since_at = NULL, last_checked_at = NULL, has_alerted = false
 WHERE id = $1
 RETURNING *;
@@ -45,8 +45,8 @@ UPDATE scheduled_tasks SET last_test_at = $2 WHERE id = $1;
 -- name: InsertScheduledTaskDelivery :exec
 INSERT INTO scheduled_task_deliveries (
     id, scheduled_task_id, channel, recipient, task_name, did_number, queue_name, threshold_sec,
-    unavailable_since_at, is_test, created_at, updated_at, next_attempt_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $11);
+    unavailable_since_at, is_test, created_at, updated_at, next_attempt_at, sms_content)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $11, $12);
 
 -- name: CancelPendingScheduledTaskAlerts :exec
 UPDATE scheduled_task_deliveries

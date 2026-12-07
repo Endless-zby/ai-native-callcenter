@@ -2341,6 +2341,8 @@ export interface components {
             isEnabled?: boolean;
             window?: components["schemas"]["ScheduledTaskWindow"];
             channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters. */
+            smsContent?: string;
             /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. */
             recipients: string[];
         };
@@ -2374,6 +2376,8 @@ export interface components {
             isEnabled: boolean;
             window?: components["schemas"]["ScheduledTaskWindow"];
             channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description The custom SMS body, when configured. */
+            smsContent?: string;
             /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. */
             recipients: string[];
             /**

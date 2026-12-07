@@ -23,6 +23,7 @@ const firstQueueName = asciiRun(80, 2)
 const otherQueueName = 'Hotel front desk'
 const overnightQueueName = 'Overnight support'
 const lastError = asciiRun(600, 4)
+const savedSmsContent = '请景区前台查看接听状态。'
 
 const task: ScheduledTask = {
   taskId,
@@ -31,8 +32,9 @@ const task: ScheduledTask = {
   flowId: invalidFlowId,
   queueId,
   queueIds: [queueId, otherQueueId],
-  channel: 'WEBHOOK',
-  recipients: ['front-desk'],
+  channel: 'SMS',
+  recipients: ['13800138000'],
+  smsContent: savedSmsContent,
   thresholdSec: 1800,
   isEnabled: true,
   status: 'UNAVAILABLE',
@@ -115,7 +117,7 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
         if (path === '/scheduled-tasks') return task
         if (path === `/scheduled-tasks/${taskId}/test-notification`) {
           const queued: ScheduledTaskDelivery = {
-            deliveryId: id('7'), channel: 'WEBHOOK', recipient: 'front-desk',
+            deliveryId: id('7'), channel: task.channel, recipient: task.recipients[0],
             isTest: true, status: 'PENDING', attempts: 0, createdAt: at, updatedAt: at,
           }
           deliveries.unshift(queued)
@@ -140,6 +142,9 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
 
   await user.click(screen.getByRole('button', { name: t('common.edit') }))
   const editing = within(await screen.findByRole('dialog'))
+  const smsLabel = t('scheduledTasks.smsContent')
+  const channelLabel = t('scheduledTasks.channel')
+  expect(editing.getByRole<HTMLTextAreaElement>('textbox', { name: smsLabel }).value).toBe(savedSmsContent)
   const invalidFlow = editing.getByRole<HTMLOptionElement>('option', {
     name: t('scheduledTasks.unavailableFlow', { name: invalidFlowName }),
   })
@@ -166,6 +171,13 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
   expect(fallbackQueues.getByText(firstQueueName)).toBeVisible()
   expect(fallbackQueues.getByText(otherQueueName)).toBeVisible()
   await user.type(form.getByLabelText(t('scheduledTasks.recipients')), '13800138000')
+  const customSms = '前台暂时无人接听，请检查坐席状态。'
+  await user.type(form.getByRole('textbox', { name: smsLabel }), customSms)
+  const channel = form.getByRole('combobox', { name: channelLabel })
+  await user.selectOptions(channel, 'WEBHOOK')
+  expect(form.queryByRole('textbox', { name: smsLabel })).toBeNull()
+  await user.selectOptions(channel, 'SMS')
+  expect(form.getByRole<HTMLTextAreaElement>('textbox', { name: smsLabel }).value).toBe(customSms)
   await user.click(form.getByLabelText(t('scheduledTasks.limitHours')))
   await expectLayout(ctx)
   const bounds = dialog.getBoundingClientRect()
@@ -178,8 +190,26 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
     method: 'POST', path: '/scheduled-tasks',
     body: {
       name: 'Hotel coverage', type: 'BOT_QUEUE_UNAVAILABLE', flowId,
-      thresholdSec: 1800, recipients: ['13800138000'], channel: 'SMS', isEnabled: false,
+      thresholdSec: 1800, recipients: ['13800138000'], channel: 'SMS', isEnabled: false, smsContent: customSms,
       window: { startTime: '09:00', endTime: '18:00', timezone: 'Asia/Shanghai' },
+    },
+  })
+
+  await user.click(screen.getByRole('button', { name: t('scheduledTasks.add') }))
+  const webhookForm = within(await screen.findByRole('dialog'))
+  await user.type(webhookForm.getByLabelText(t('scheduledTasks.name')), 'Webhook coverage')
+  await user.selectOptions(webhookForm.getByRole('combobox', { name: t('scheduledTasks.flow') }), flowId)
+  await user.type(webhookForm.getByRole('textbox', { name: smsLabel }), customSms)
+  await user.selectOptions(webhookForm.getByRole('combobox', { name: channelLabel }), 'WEBHOOK')
+  expect(webhookForm.queryByRole('textbox', { name: smsLabel })).toBeNull()
+  await user.type(webhookForm.getByLabelText(t('scheduledTasks.recipients')), 'front-desk')
+  await user.click(webhookForm.getByRole('button', { name: t('common.save') }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(backend.commands).toContainEqual({
+    method: 'POST', path: '/scheduled-tasks',
+    body: {
+      name: 'Webhook coverage', type: 'BOT_QUEUE_UNAVAILABLE', flowId,
+      thresholdSec: 1800, recipients: ['front-desk'], channel: 'WEBHOOK', isEnabled: false,
     },
   })
 })

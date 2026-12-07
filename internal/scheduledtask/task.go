@@ -75,6 +75,7 @@ type Task struct {
 	Window              *Window
 	Channel             Channel
 	Recipients          []string
+	SMSContent          string
 	Status              Status
 	AvailableAgentCount *int
 	UnavailableSinceAt  *time.Time
@@ -105,6 +106,7 @@ type Delivery struct {
 	UpdatedAt          time.Time
 	NextAttemptAt      time.Time
 	ProviderMessageID  string
+	SMSContent         string
 	LastError          string
 }
 
@@ -246,6 +248,19 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 	}
 	if task.Channel != ChannelSMS && task.Channel != ChannelWebhook {
 		return &ValidationError{Field: "channel", Rule: "INVALID_CHANNEL"}
+	}
+	if task.Channel == ChannelSMS {
+		task.SMSContent = strings.TrimSpace(task.SMSContent)
+		if strings.ContainsRune(task.SMSContent, 0) {
+			return &ValidationError{Field: "smsContent", Rule: "INVALID_SMS_CONTENT"}
+		}
+		sms, isConfigured := s.channels[ChannelSMS].(*tasknotify.SMS)
+		if utf8.RuneCountInString(task.SMSContent) > tasknotify.MaxSMSContentLength ||
+			(task.SMSContent != "" && isConfigured && !sms.ContentFits(task.SMSContent)) {
+			return &ValidationError{Field: "smsContent", Rule: "SMS_CONTENT_TOO_LONG"}
+		}
+	} else {
+		task.SMSContent = ""
 	}
 	if task.IsEnabled && s.channels[task.Channel] == nil {
 		return &ValidationError{Field: "channel", Rule: "CHANNEL_NOT_CONFIGURED"}
@@ -400,6 +415,7 @@ func newDeliveries(task Task, queues []catalog.Queue, at time.Time, isTest bool)
 		delivery := Delivery{
 			ID: uuid.Must(uuid.NewV7()), TaskID: task.ID, Channel: task.Channel, Recipient: recipient,
 			TaskName: task.Name, QueueName: queueLabel,
+			SMSContent:   task.SMSContent,
 			ThresholdSec: task.ThresholdSec, IsTest: isTest, Status: DeliveryStatusPending,
 			CreatedAt: at, UpdatedAt: at, NextAttemptAt: at,
 		}

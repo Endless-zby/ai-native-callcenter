@@ -161,3 +161,70 @@ func TestScheduledTaskAlertIsRecordedOnceAndStopsRetryingAfterRecovery(t *testin
 		t.Fatalf("history = %+v, %v, want one cancelled delivery", deliveries, err)
 	}
 }
+
+func TestScheduledTaskDeliveryKeepsTheSMSContentItWasEnqueuedWith(t *testing.T) {
+	ctx := context.Background()
+	dsn := scratchDB(t)
+	db := openScratch(t, dsn)
+	gooseFor(t)
+	if err := goose.UpToContext(ctx, db, "migrations", 54); err != nil {
+		t.Fatalf("migrate before SMS content: %v", err)
+	}
+	taskID, legacyDeliveryID := uuid.New(), uuid.New()
+	if _, err := db.ExecContext(ctx, `INSERT INTO scheduled_tasks (
+		id, name, queue_id, threshold_sec, channel, recipients, status)
+		VALUES ($1, 'Legacy SMS task', $2, 1800, 'SMS', '{13800000000}', 'DISABLED')`,
+		taskID, uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO scheduled_task_deliveries (
+		id, scheduled_task_id, channel, recipient, task_name, did_number, queue_name,
+		threshold_sec, is_test, status)
+		VALUES ($1, $2, 'SMS', '13800000000', 'Legacy SMS task', '', '', 1800, true, 'ACCEPTED')`,
+		legacyDeliveryID, taskID); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.UpContext(ctx, db, "migrations"); err != nil {
+		t.Fatalf("migrate SMS content: %v", err)
+	}
+	st, err := Open(ctx, dsn, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	tasks := st.ScheduledTasks()
+	configurations, err := tasks.List(ctx)
+	if err != nil || len(configurations) != 1 || configurations[0].SMSContent != "" {
+		t.Fatalf("migrated tasks = %+v, %v, want one task with default content", configurations, err)
+	}
+	history, err := tasks.Deliveries(ctx, taskID)
+	if err != nil || len(history) != 1 || history[0].SMSContent != "" || history[0].ID != legacyDeliveryID {
+		t.Fatalf("migrated deliveries = %+v, %v, want original delivery with default content", history, err)
+	}
+
+	const original = "酒店前台无人可接听。\n请安排值班人员。"
+	task := configurations[0]
+	task.SMSContent = original
+	task, err = tasks.Update(ctx, task)
+	if err != nil || task.SMSContent != original {
+		t.Fatalf("saved SMS content = %q, %v", task.SMSContent, err)
+	}
+	queuedAt := time.Now().UTC()
+	delivery := scheduledtask.Delivery{
+		ID: uuid.New(), TaskID: task.ID, Channel: task.Channel, Recipient: task.Recipients[0],
+		TaskName: task.Name, ThresholdSec: task.ThresholdSec, IsTest: true,
+		SMSContent: task.SMSContent, CreatedAt: queuedAt,
+	}
+	if err := tasks.EnqueueTest(ctx, task.ID, task.Revision, []scheduledtask.Delivery{delivery}, queuedAt); err != nil {
+		t.Fatalf("enqueue SMS: %v", err)
+	}
+	task.SMSContent = ""
+	updated, err := tasks.Update(ctx, task)
+	if err != nil || updated.SMSContent != "" {
+		t.Fatalf("cleared SMS content = %q, %v", updated.SMSContent, err)
+	}
+	claimed, err := tasks.Claim(ctx, queuedAt, nil)
+	if err != nil || claimed.ID != delivery.ID || claimed.SMSContent != original {
+		t.Fatalf("claimed delivery = %+v, %v, want the original SMS content", claimed, err)
+	}
+}

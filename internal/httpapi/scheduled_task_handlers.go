@@ -140,6 +140,9 @@ func decodeScheduledTask(w http.ResponseWriter, r *http.Request) (scheduledtask.
 	if body.ThresholdSec != nil {
 		task.ThresholdSec = *body.ThresholdSec
 	}
+	if body.SMSContent != nil {
+		task.SMSContent = *body.SMSContent
+	}
 	if body.Window != nil {
 		task.Window = &scheduledtask.Window{
 			Timezone: body.Window.Timezone, StartTime: body.Window.StartTime, EndTime: body.Window.EndTime,
@@ -164,6 +167,9 @@ func apiScheduledTask(task scheduledtask.Task) api.ScheduledTask {
 	}
 	if task.DIDID != uuid.Nil {
 		out.DIDID = &task.DIDID
+	}
+	if task.SMSContent != "" {
+		out.SMSContent = &task.SMSContent
 	}
 	if task.Window != nil {
 		out.Window = &api.ScheduledTaskWindow{

@@ -31,6 +31,7 @@ type Notice struct {
 	ThresholdSec       int        `json:"thresholdSec"`
 	UnavailableSinceAt *time.Time `json:"unavailableSinceAt,omitempty"`
 	IsTest             bool       `json:"isTest"`
+	SMSContent         string     `json:"-"`
 }
 
 type Sender interface {

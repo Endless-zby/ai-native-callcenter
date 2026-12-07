@@ -143,6 +143,8 @@
     "LAST_ADMIN": "这一步会让平台没有人能管理。",
     "EXTENSION_POOL_EXHAUSTED": "分机号池里没有空号了。",
     "rules": {
+      "SMS_CONTENT_TOO_LONG": "短信内容与签名合计不能超过 300 个字符。",
+      "INVALID_SMS_CONTENT": "短信内容包含不支持的字符。",
       "INVALID_NAME": "请输入不超过 80 个字符的任务名称。",
       "INVALID_TIMEZONE": "请输入 IANA 时区，例如 Asia/Shanghai。",
       "INVALID_WINDOW_TIME": "请填写不同的开始时间和结束时间。",
@@ -895,6 +897,8 @@
     "durationMin": "{{count}} 分钟",
     "durationSec": "{{count}} 秒",
     "recipients": "接收人",
+    "smsContent": "短信内容",
+    "smsContentHint": "留空使用默认内容。自动告警和测试通知均使用已保存的内容。长度上限包含短信签名（当前 {{used}}/{{limit}}，不含签名）。",
     "limitHours": "限制检查时段（默认全天）",
     "timezone": "时区",
     "startTime": "开始时间",

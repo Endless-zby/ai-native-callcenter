@@ -30,17 +30,19 @@ export const Route = createFileRoute('/_app/admin/scheduled-tasks')({
 })
 
 const channels: ScheduledTaskChannel[] = ['SMS', 'WEBHOOK']
+const MAX_SMS_CONTENT_LENGTH = 300
 const defaultWindow: ScheduledTaskWindow = {
   timezone: 'Asia/Shanghai',
   startTime: '09:00',
   endTime: '18:00',
 }
 
-type TaskDraft = Omit<ScheduledTaskWrite, 'type' | 'flowId' | 'didId' | 'queueId' | 'thresholdSec' | 'recipients'> & {
+type TaskDraft = Omit<ScheduledTaskWrite, 'type' | 'flowId' | 'didId' | 'queueId' | 'thresholdSec' | 'recipients' | 'smsContent'> & {
   taskId?: string
   flowId: string
   thresholdMinutes: string
   recipients: string
+  smsContent: string
 }
 
 type FlowTarget = { flow: Flow; queues: Queue[] }
@@ -55,6 +57,7 @@ function taskDraft(task?: ScheduledTask, channel: ScheduledTaskChannel = 'SMS'):
     window: task?.window,
     channel: task?.channel ?? channel,
     recipients: task?.recipients.join(', ') ?? '',
+    smsContent: task?.smsContent ?? '',
   }
 }
 
@@ -99,7 +102,7 @@ function ScheduledTasksPage() {
   }
 
   function submit(draft: TaskDraft) {
-    const { taskId, thresholdMinutes, recipients, ...fields } = draft
+    const { taskId, thresholdMinutes, recipients, smsContent, ...fields } = draft
     const thresholdSec = Math.round(Number(thresholdMinutes) * 60)
     const destinations = recipients.split(/[,，\n]+/).map((value) => value.trim()).filter(Boolean)
     if (!fields.name.trim() || !fields.flowId || destinations.length === 0) {
@@ -114,9 +117,23 @@ function ScheduledTasksPage() {
       setFormError(t('scheduledTasks.channelUnavailable'))
       return
     }
+    const customContent = fields.channel === 'SMS' ? smsContent.trim() : ''
+    if (Array.from(customContent).length > MAX_SMS_CONTENT_LENGTH) {
+      setFormError(t('errors.rules.SMS_CONTENT_TOO_LONG'))
+      return
+    }
     setFormError(undefined)
     save.mutate(
-      { taskId, task: { ...fields, type: 'BOT_QUEUE_UNAVAILABLE', thresholdSec, recipients: destinations } },
+      {
+        taskId,
+        task: {
+          ...fields,
+          type: 'BOT_QUEUE_UNAVAILABLE',
+          thresholdSec,
+          recipients: destinations,
+          smsContent: customContent || undefined,
+        },
+      },
       { onSuccess: () => edit(null) },
     )
   }
@@ -350,6 +367,23 @@ function TaskDialog({
       <Field label={t('scheduledTasks.recipients')} hint={t(`scheduledTasks.recipientHints.${draft.channel}`)} error={field('recipients')}>
         <Input required value={draft.recipients} onChange={(event) => onChange({ ...draft, recipients: event.target.value })} />
       </Field>
+      {draft.channel === 'SMS' && (
+        <Field
+          label={t('scheduledTasks.smsContent')}
+          hint={t('scheduledTasks.smsContentHint', {
+            used: Array.from(draft.smsContent.trim()).length,
+            limit: MAX_SMS_CONTENT_LENGTH,
+          })}
+          error={field('smsContent')}
+        >
+          <textarea
+            rows={2}
+            className="block w-full resize-none rounded-md border bg-card px-2 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            value={draft.smsContent}
+            onChange={(event) => onChange({ ...draft, smsContent: event.target.value })}
+          />
+        </Field>
+      )}
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={Boolean(window)} onChange={(event) => onChange({ ...draft, window: event.target.checked ? defaultWindow : undefined })} />
         {t('scheduledTasks.limitHours')}
