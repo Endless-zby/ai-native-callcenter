@@ -141,7 +141,7 @@ function Webhooks() {
               </Td>
               <Td className="text-xs text-muted-foreground">
                 <CellText maxWidth="max-w-72" wrap>
-                  {describeFilter(sub.filter, t('webhooks.everyCall'))}
+                  {describeFilter(sub.filter, t('webhooks.everyCall'), t)}
                 </CellText>
               </Td>
               <Td className="text-xs text-muted-foreground">
@@ -445,7 +445,7 @@ function SubscriptionEditor({
               <label key={value} className="flex items-center gap-1">
                 <input type="checkbox" checked={draft.callTypes.includes(value)}
                   onChange={() => toggle('callTypes', value)} />
-                {value}
+                {t(`callTypes.${value}`)}
               </label>
             ))}
           </div>
@@ -457,7 +457,7 @@ function SubscriptionEditor({
               <label key={value} className="flex items-center gap-1">
                 <input type="checkbox" checked={draft.statuses.includes(value)}
                   onChange={() => toggle('statuses', value)} />
-                {value}
+                {t(`webhooks.cdrStatuses.${value}`)}
               </label>
             ))}
           </div>
@@ -617,16 +617,16 @@ function DeliveryStatus({ row }: { row: WebhookDelivery }) {
  * there reads as "misconfigured" when it is the commonest and most deliberate
  * setting there is.
  */
-function describeFilter(filter: WebhookFilter, everyCall: string): string {
+function describeFilter(filter: WebhookFilter, everyCall: string, translate: (key: string) => string): string {
   const parts: string[] = []
   const add = (key: string, values: readonly (string | boolean)[] | undefined) => {
     if (values && values.length > 0) parts.push(`${key}=${values.join(',')}`)
   }
-  add('callType', filter.callType)
+  add('callType', filter.callType?.map((value) => translate(`callTypes.${value}`)))
   add('did', filter.did)
-  add('status', filter.status)
+  add('status', filter.status?.map((value) => translate(`webhooks.cdrStatuses.${value}`)))
   add('queueId', filter.queueId?.map(shortId))
-  add('isContained', filter.isContained)
+  add('isContained', filter.isContained?.map((value) => translate(value ? 'webhooks.containmentTrue' : 'webhooks.containmentFalse')))
   return parts.length > 0 ? parts.join(' · ') : everyCall
 }
 

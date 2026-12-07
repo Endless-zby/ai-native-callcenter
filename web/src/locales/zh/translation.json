@@ -1007,7 +1007,13 @@
     "payloadHint": "固定投递头和 CDR 字段。在编辑器中点击字段即可插入 {path} 占位符。",
     "bodyTemplate": "自定义 Body 模板",
     "bodyTemplateHint": "留空使用固定 WebhookCdrDelivery JSON。占位符支持 {deliveryId}、{revision}、{attempt} 和 {cdr.<字段>}。占位符在引号内会自动转义，在引号外会作为 JSON 值插入。",
-    "insertPlaceholder": "点击字段插入占位符"
+    "insertPlaceholder": "点击字段插入占位符",
+    "cdrStatuses": {
+      "ANSWERED": "已接通",
+      "NO_ANSWER": "未接",
+      "BUSY": "占线",
+      "FAILED": "失败"
+    }
   },
   "keys": {
     "title": "API Key",

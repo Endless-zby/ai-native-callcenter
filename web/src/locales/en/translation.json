@@ -1013,7 +1013,13 @@
     "payloadHint": "Fixed delivery header and CDR fields available to placeholders. Click a field in the editor to insert {path}.",
     "bodyTemplate": "Custom body template",
     "bodyTemplateHint": "Leave empty for the fixed WebhookCdrDelivery JSON. Placeholders are {deliveryId}, {revision}, {attempt} and {cdr.<field>}. A placeholder inside quotes is escaped; outside quotes it is inserted as a JSON value.",
-    "insertPlaceholder": "Click a field to insert its placeholder"
+    "insertPlaceholder": "Click a field to insert its placeholder",
+    "cdrStatuses": {
+      "ANSWERED": "Answered",
+      "NO_ANSWER": "No answer",
+      "BUSY": "Busy",
+      "FAILED": "Failed"
+    }
   },
   "keys": {
     "title": "API Keys",
