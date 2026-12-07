@@ -25,6 +25,7 @@ function subscription(n: number, over: Partial<WebhookSubscription> = {}): Webho
     filter: {},
     isEnabled: true,
     hasAuthToken: true,
+    bodyTemplate: '',
     createdAt: at,
     updatedAt: at,
     ...over,

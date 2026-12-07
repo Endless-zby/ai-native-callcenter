@@ -1000,7 +1000,10 @@
     "triggerFinished": "CDR 已写入。之后如果有更完整的修正 CDR，会以更高的 revision 再次投递。每通电话、每个匹配的订阅和每个 revision 投递一次。",
     "noNodeTriggers": "当前版本没有 flow 阶段、工具调用或转接节点触发。",
     "payloadTitle": "Payload 字段",
-    "payloadHint": "固定 WebhookCdrDelivery JSON。这些是接收端可读取的字段，不是可编辑占位符。"
+    "payloadHint": "固定投递头和 CDR 字段。在编辑器中点击字段即可插入 {path} 占位符。",
+    "bodyTemplate": "自定义 Body 模板",
+    "bodyTemplateHint": "留空使用固定 WebhookCdrDelivery JSON。占位符支持 {deliveryId}、{revision}、{attempt} 和 {cdr.<字段>}。占位符在引号内会自动转义，在引号外会作为 JSON 值插入。",
+    "insertPlaceholder": "点击字段插入占位符"
   },
   "keys": {
     "title": "API Key",

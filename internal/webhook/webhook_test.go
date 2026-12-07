@@ -90,13 +90,13 @@ func (f *fakeStore) ClaimDue(context.Context, int) ([]store.WebhookDelivery, err
 	return out, nil
 }
 
-func (f *fakeStore) Endpoint(_ context.Context, subscriptionID uuid.UUID) (string, string, error) {
+func (f *fakeStore) Endpoint(_ context.Context, subscriptionID uuid.UUID) (string, string, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if url, ok := f.urls[subscriptionID]; ok {
-		return url, f.token, nil
+		return url, f.token, "", nil
 	}
-	return f.url, f.token, nil
+	return f.url, f.token, "", nil
 }
 
 func (f *fakeStore) MarkDelivered(_ context.Context, id uuid.UUID, _ int, code int) error {

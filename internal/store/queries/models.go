@@ -554,6 +554,7 @@ type WebhookSubscription struct {
 	IsEnabled      bool               `json:"isEnabled"`
 	CreatedAt      pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt      pgtype.Timestamptz `json:"updatedAt"`
+	BodyTemplate   string             `json:"bodyTemplate"`
 }
 
 type WrapUp struct {

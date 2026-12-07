@@ -112,6 +112,7 @@ type WebhookSubscription struct {
 	Filter         WebhookFilter `json:"filter"`
 	AuthToken      string        `json:"-"`
 	IsEnabled      bool          `json:"isEnabled"`
+	BodyTemplate   string        `json:"bodyTemplate"`
 	CreatedAt      time.Time     `json:"createdAt"`
 	UpdatedAt      time.Time     `json:"updatedAt"`
 }
@@ -151,11 +152,12 @@ func (s *Store) Webhooks() *WebhookStore {
 // could not tell them apart, and a PUT that forgot the field would silently
 // disarm the subscription's credential.
 type WebhookSubscriptionWrite struct {
-	Name      string
-	URL       string
-	Filter    WebhookFilter
-	AuthToken *string
-	IsEnabled bool
+	Name         string
+	URL          string
+	Filter       WebhookFilter
+	AuthToken    *string
+	IsEnabled    bool
+	BodyTemplate string
 }
 
 func (w *WebhookStore) Create(ctx context.Context, in WebhookSubscriptionWrite) (WebhookSubscription, error) {
@@ -174,6 +176,7 @@ func (w *WebhookStore) Create(ctx context.Context, in WebhookSubscriptionWrite) 
 		Filter:         filter,
 		AuthToken:      token,
 		IsEnabled:      in.IsEnabled,
+		BodyTemplate:   in.BodyTemplate,
 	})
 	if err != nil {
 		return WebhookSubscription{}, err
@@ -193,6 +196,7 @@ func (w *WebhookStore) Update(ctx context.Context, id uuid.UUID, in WebhookSubsc
 		Filter:         filter,
 		IsEnabled:      in.IsEnabled,
 		AuthToken:      in.AuthToken,
+		BodyTemplate:   in.BodyTemplate,
 	})
 	if err != nil {
 		return WebhookSubscription{}, err
@@ -249,12 +253,12 @@ func (w *WebhookStore) Deliveries(ctx context.Context, id uuid.UUID, limit int) 
 // at delivery time rather than frozen with the payload, because an operator
 // correcting a mistyped URL must not have to wait out the retries of every
 // delivery already queued against the old one.
-func (w *WebhookStore) Endpoint(ctx context.Context, id uuid.UUID) (url, token string, err error) {
+func (w *WebhookStore) Endpoint(ctx context.Context, id uuid.UUID) (url, token, bodyTemplate string, err error) {
 	row, err := w.q.WebhookSubscriptionURLAndToken(ctx, id)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return row.URL, row.AuthToken, nil
+	return row.URL, row.AuthToken, row.BodyTemplate, nil
 }
 
 // ClaimDue takes up to n deliveries that are due, marking them attempted so no
@@ -412,6 +416,7 @@ func webhookSubscriptionFrom(row queries.WebhookSubscription) (WebhookSubscripti
 		Filter:         filter,
 		AuthToken:      row.AuthToken,
 		IsEnabled:      row.IsEnabled,
+		BodyTemplate:   row.BodyTemplate,
 		CreatedAt:      row.CreatedAt.Time,
 		UpdatedAt:      row.UpdatedAt.Time,
 	}, nil

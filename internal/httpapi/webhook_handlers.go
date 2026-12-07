@@ -19,6 +19,7 @@ import (
 
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
+	"github.com/rasonyang/ai-native-callcenter/internal/webhook"
 )
 
 // maxWebhookURLLength is the contract's maxLength for
@@ -32,6 +33,10 @@ const maxWebhookNameLength = 120
 // maxWebhookAuthTokenLength is the contract's maxLength for
 // WebhookSubscriptionWrite.authToken, counted in characters, not bytes.
 const maxWebhookAuthTokenLength = 1024
+
+// maxWebhookBodyTemplateLength is the contract's maxLength for
+// WebhookSubscriptionWrite.bodyTemplate, counted in characters.
+const maxWebhookBodyTemplateLength = 65536
 
 // WebhookService is where finished calls are told to somebody else.
 type WebhookService interface {
@@ -204,10 +209,28 @@ func decodeSubscription(w http.ResponseWriter, r *http.Request) (store.WebhookSu
 		return store.WebhookSubscriptionWrite{}, false
 	}
 
+	bodyTemplate := ""
+	if body.BodyTemplate != nil {
+		bodyTemplate = *body.BodyTemplate
+		if utf8.RuneCountInString(bodyTemplate) > maxWebhookBodyTemplateLength {
+			writeError(w, http.StatusUnprocessableEntity, CodeValidationFailed,
+				fmt.Sprintf("bodyTemplate is at most %d characters", maxWebhookBodyTemplateLength),
+				map[string]any{"field": "bodyTemplate"})
+			return store.WebhookSubscriptionWrite{}, false
+		}
+		if err := webhook.ValidateTemplate(bodyTemplate); err != nil {
+			writeError(w, http.StatusUnprocessableEntity, CodeValidationFailed,
+				"bodyTemplate is not valid JSON after placeholder expansion",
+				map[string]any{"field": "bodyTemplate"})
+			return store.WebhookSubscriptionWrite{}, false
+		}
+	}
+
 	out := store.WebhookSubscriptionWrite{
-		Name:      body.Name,
-		URL:       body.URL,
-		AuthToken: body.AuthToken,
+		Name:         body.Name,
+		URL:          body.URL,
+		AuthToken:    body.AuthToken,
+		BodyTemplate: bodyTemplate,
 		// Absent means enabled: somebody who has just written down where their
 		// calls should go meant for them to go there.
 		IsEnabled: body.IsEnabled == nil || *body.IsEnabled,
@@ -288,6 +311,7 @@ func apiWebhookSubscription(sub store.WebhookSubscription) api.WebhookSubscripti
 		Filter:         apiFilter(sub.Filter),
 		IsEnabled:      sub.IsEnabled,
 		HasAuthToken:   sub.AuthToken != "",
+		BodyTemplate:   sub.BodyTemplate,
 		CreatedAt:      sub.CreatedAt,
 		UpdatedAt:      sub.UpdatedAt,
 	}

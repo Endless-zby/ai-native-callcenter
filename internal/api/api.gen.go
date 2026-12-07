@@ -4144,7 +4144,9 @@ type WebhookFilter struct {
 
 // WebhookSubscription A place finished calls are delivered to. authToken is never returned: the customer supplied it and already has it, so there is nothing to hand back (design 09 §8).
 type WebhookSubscription struct {
-	CreatedAt time.Time `json:"createdAt"`
+	// BodyTemplate Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written.
+	BodyTemplate string    `json:"bodyTemplate"`
+	CreatedAt    time.Time `json:"createdAt"`
 
 	// Filter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 §5).
 	Filter WebhookFilter `json:"filter"`
@@ -4173,6 +4175,9 @@ type WebhookSubscriptionList struct {
 type WebhookSubscriptionWrite struct {
 	// AuthToken The customer's own credential, presented as `Authorization: Bearer <token>` on every delivery. It is theirs, not one of this deployment's own API keys, which point the other way and must never be used here (design 09 §8).
 	AuthToken *string `json:"authToken,omitempty"`
+
+	// BodyTemplate Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written.
+	BodyTemplate *string `json:"bodyTemplate,omitempty"`
 
 	// Filter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 §5).
 	Filter    *WebhookFilter `json:"filter,omitempty"`

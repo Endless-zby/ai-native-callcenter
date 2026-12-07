@@ -1006,7 +1006,10 @@
     "triggerFinished": "The stored CDR is ready. A later corrected CDR is delivered again with a higher revision. One delivery per call, matching subscription and revision.",
     "noNodeTriggers": "No flow-phase, tool or transfer triggers exist in this release.",
     "payloadTitle": "Payload fields",
-    "payloadHint": "Fixed WebhookCdrDelivery JSON. These are paths the receiver can read, not editable placeholders."
+    "payloadHint": "Fixed delivery header and CDR fields available to placeholders. Click a field in the editor to insert {path}.",
+    "bodyTemplate": "Custom body template",
+    "bodyTemplateHint": "Leave empty for the fixed WebhookCdrDelivery JSON. Placeholders are {deliveryId}, {revision}, {attempt} and {cdr.<field>}. A placeholder inside quotes is escaped; outside quotes it is inserted as a JSON value.",
+    "insertPlaceholder": "Click a field to insert its placeholder"
   },
   "keys": {
     "title": "API Keys",

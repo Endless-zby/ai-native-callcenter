@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -212,7 +212,7 @@ function TriggerAndPayload() {
         <p className="mt-1 text-xs text-muted-foreground">{t('webhooks.payloadHint')}</p>
         <div className="mt-3 max-h-56 overflow-y-auto rounded-md border border-border p-3">
           <ul className="grid grid-cols-1 gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground sm:grid-cols-2">
-            {PAYLOAD_FIELDS.map((field) => <li key={field}>{field}</li>)}
+            {PAYLOAD_FIELDS.map((field) => <li key={field.path}><code>{`{${field.path}}`}</code> <span className="font-sans">— {field.label}</span></li>)}
           </ul>
         </div>
       </section>
@@ -221,15 +221,69 @@ function TriggerAndPayload() {
 }
 
 const PAYLOAD_FIELDS = [
-  'deliveryId', 'subscriptionId', 'revision', 'attempt',
-  'cdr.callId', 'cdr.startedAt', 'cdr.answeredAt', 'cdr.endedAt',
-  'cdr.callType', 'cdr.language', 'cdr.fromNumber', 'cdr.toNumber', 'cdr.did',
-  'cdr.flowId', 'cdr.queueId', 'cdr.agentIds', 'cdr.primaryAgentId',
-  'cdr.ringSec', 'cdr.botSec', 'cdr.queueWaitSec', 'cdr.talkSec', 'cdr.billSec', 'cdr.totalSec',
-  'cdr.status', 'cdr.hangupCause', 'cdr.missedReason', 'cdr.disposition',
-  'cdr.isContained', 'cdr.hasRecording', 'cdr.unbackedClaims', 'cdr.userData', 'cdr.tech',
-  'cdr.legs', 'cdr.wrapUp', 'cdr.campaignId',
-]
+  { path: 'deliveryId', label: '本次投递 ID，重试不变' },
+  { path: 'subscriptionId', label: 'Webhook 订阅 ID' },
+  { path: 'revision', label: 'CDR 版本号，修正记录递增' },
+  { path: 'attempt', label: '第几次投递尝试' },
+  { path: 'cdr.callId', label: '通话唯一 ID' },
+  { path: 'cdr.startedAt', label: '通话开始时间' },
+  { path: 'cdr.answeredAt', label: '接通时间' },
+  { path: 'cdr.endedAt', label: '结束时间' },
+  { path: 'cdr.callType', label: '通话类型' },
+  { path: 'cdr.language', label: '通话语言' },
+  { path: 'cdr.fromNumber', label: '主叫号码' },
+  { path: 'cdr.toNumber', label: '被叫号码' },
+  { path: 'cdr.did', label: '呼入 DID' },
+  { path: 'cdr.flowId', label: '使用的 Flow ID' },
+  { path: 'cdr.queueId', label: '首个队列 ID' },
+  { path: 'cdr.agentIds', label: '参与坐席 ID 列表' },
+  { path: 'cdr.primaryAgentId', label: '主要坐席 ID' },
+  { path: 'cdr.ringSec', label: '振铃秒数' },
+  { path: 'cdr.botSec', label: '机器人服务秒数' },
+  { path: 'cdr.queueWaitSec', label: '排队等待秒数' },
+  { path: 'cdr.talkSec', label: '人工通话秒数' },
+  { path: 'cdr.billSec', label: '计费秒数' },
+  { path: 'cdr.totalSec', label: '通话总秒数' },
+  { path: 'cdr.status', label: 'CDR 状态' },
+  { path: 'cdr.hangupCause', label: '挂断原因' },
+  { path: 'cdr.missedReason', label: '未接原因' },
+  { path: 'cdr.disposition', label: '坐席处置结果' },
+  { path: 'cdr.isContained', label: '是否机器人独立完成' },
+  { path: 'cdr.hasRecording', label: '是否有录音' },
+  { path: 'cdr.unbackedClaims', label: '无工具依据的声明' },
+  { path: 'cdr.userData', label: '通话中收集的业务数据' },
+  { path: 'cdr.tech', label: '底层技术信息' },
+  { path: 'cdr.legs', label: '通话经过的所有 leg' },
+  { path: 'cdr.wrapUp', label: '坐席通话小结' },
+  { path: 'cdr.campaignId', label: '外呼任务 ID' },
+] as const
+
+
+
+function validateBodyTemplate(template: string): string | null {
+  if (!template.trim()) return null
+  let out = ''
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < template.length; i += 1) {
+    const char = template[i]
+    if (escaped) { out += char; escaped = false; continue }
+    if (inString && char === '\\') { out += char; escaped = true; continue }
+    if (char === '"') { inString = !inString; out += char; continue }
+    if (char !== '{') { out += char; continue }
+    const end = template.indexOf('}', i + 1)
+    const name = end === -1 ? '' : template.slice(i + 1, end).trim()
+    if (!name || !/^[A-Za-z0-9_.-]+$/.test(name)) { out += char; continue }
+    const root = name.split('.')[0]
+    if (!['cdr', 'deliveryId', 'subscriptionId', 'revision', 'attempt'].includes(root)) {
+      return `未知占位符 {${name}}`
+    }
+    out += inString ? 'x' : 'null'
+    i = end
+  }
+  try { JSON.parse(out) } catch { return 'JSON 格式不正确（占位符替换后仍需是合法 JSON）' }
+  return null
+}
 
 interface SubscriptionDraft {
   name: string
@@ -243,6 +297,7 @@ interface SubscriptionDraft {
   queueIds: string
   campaignIds: string
   containment: 'all' | 'true' | 'false'
+  bodyTemplate: string
 }
 
 function draftFrom(subscription?: WebhookSubscription): SubscriptionDraft {
@@ -259,6 +314,7 @@ function draftFrom(subscription?: WebhookSubscription): SubscriptionDraft {
     queueIds: (filter.queueId ?? []).join(', '),
     campaignIds: (filter.campaignId ?? []).join(', '),
     containment: filter.isContained?.includes(true) ? 'true' : filter.isContained?.includes(false) ? 'false' : 'all',
+    bodyTemplate: subscription?.bodyTemplate ?? '',
   }
 }
 
@@ -277,7 +333,7 @@ function draftToWrite(draft: SubscriptionDraft): WebhookSubscriptionWrite {
   const campaignIds = splitValues(draft.campaignIds)
   if (campaignIds.length > 0) filter.campaignId = campaignIds
   if (draft.containment !== 'all') filter.isContained = [draft.containment === 'true']
-  const body: WebhookSubscriptionWrite = { name: draft.name.trim(), url: draft.url.trim(), filter, isEnabled: draft.isEnabled }
+  const body: WebhookSubscriptionWrite = { name: draft.name.trim(), url: draft.url.trim(), filter, isEnabled: draft.isEnabled, bodyTemplate: draft.bodyTemplate }
   if (draft.clearToken) body.authToken = ''
   else if (draft.token.trim()) body.authToken = draft.token.trim()
   return body
@@ -298,8 +354,23 @@ function SubscriptionEditor({
 }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState<SubscriptionDraft>(() => draftFrom(initial))
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const templateError = validateBodyTemplate(draft.bodyTemplate)
   const set = <K extends keyof SubscriptionDraft>(key: K, value: SubscriptionDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }))
+  const insertPlaceholder = (path: string) => {
+    const element = bodyRef.current
+    const placeholder = `{${path}}`
+    if (!element) { set('bodyTemplate', `${draft.bodyTemplate}${placeholder}`); return }
+    const start = element.selectionStart ?? draft.bodyTemplate.length
+    const end = element.selectionEnd ?? start
+    const next = `${draft.bodyTemplate.slice(0, start)}${placeholder}${draft.bodyTemplate.slice(end)}`
+    set('bodyTemplate', next)
+    requestAnimationFrame(() => {
+      element.focus()
+      element.setSelectionRange(start + placeholder.length, start + placeholder.length)
+    })
+  }
   const toggle = (key: 'callTypes' | 'statuses', value: string) =>
     setDraft((current) => {
       const list = current[key] as string[]
@@ -312,7 +383,7 @@ function SubscriptionEditor({
       <h2 className="mb-3 text-sm font-medium">{initial ? t('webhooks.editTitle') : t('webhooks.createTitle')}</h2>
       <form
         className="grid gap-3 md:grid-cols-2"
-        onSubmit={(event) => { event.preventDefault(); onSubmit(draft) }}
+        onSubmit={(event) => { event.preventDefault(); if (!templateError) onSubmit(draft) }}
       >
         <label className="text-xs font-medium">
           {t('webhooks.name')}
@@ -338,6 +409,35 @@ function SubscriptionEditor({
             </span>
           )}
         </label>
+        <div className="md:col-span-2">
+          <label className="text-xs font-medium">
+            {t('webhooks.bodyTemplate')}
+            <textarea
+              ref={bodyRef}
+              className="mt-1 min-h-36 w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
+              value={draft.bodyTemplate}
+              maxLength={65536}
+              spellCheck={false}
+              placeholder='留空使用固定 WebhookCdrDelivery。示例：{"callId":"{cdr.callId}","duration":{cdr.totalSec}}'
+              onChange={(event) => set('bodyTemplate', event.target.value)}
+            />
+          </label>
+          <p className="mt-1 text-xs text-muted-foreground">{t('webhooks.bodyTemplateHint')}</p>
+          {templateError && <p className="mt-1 text-xs text-destructive">{templateError}</p>}
+          <p className="mt-2 text-xs font-medium">{t('webhooks.insertPlaceholder')}</p>
+          <div className="mt-1 max-h-32 overflow-y-auto rounded-md border border-border p-2">
+            <div className="flex flex-wrap gap-1">
+              {PAYLOAD_FIELDS.map((field) => (
+                <button key={field.path} type="button"
+                  className="rounded border border-border px-1.5 py-0.5 text-left font-mono text-[11px] hover:bg-muted"
+                  title={field.label}
+                  onClick={() => insertPlaceholder(field.path)}>
+                  {`{${field.path}}`}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
         <fieldset className="md:col-span-2">
           <legend className="text-xs font-medium">{t('webhooks.callType')}</legend>
           <div className="mt-1 flex flex-wrap gap-3 text-xs">

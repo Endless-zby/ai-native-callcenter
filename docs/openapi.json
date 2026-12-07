@@ -12785,6 +12785,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "bodyTemplate": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written."
           }
         },
         "required": [
@@ -12795,7 +12800,8 @@
           "isEnabled",
           "hasAuthToken",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "bodyTemplate"
         ]
       },
       "WebhookFilter": {
@@ -12871,6 +12877,11 @@
           },
           "isEnabled": {
             "type": "boolean"
+          },
+          "bodyTemplate": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written."
           }
         },
         "required": [

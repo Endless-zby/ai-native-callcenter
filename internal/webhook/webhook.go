@@ -63,7 +63,7 @@ const PerSubscriptionConcurrency = 4
 // Store is the slice of the outbox this package uses.
 type Store interface {
 	ClaimDue(ctx context.Context, n int) ([]store.WebhookDelivery, error)
-	Endpoint(ctx context.Context, subscriptionID uuid.UUID) (url, token string, err error)
+	Endpoint(ctx context.Context, subscriptionID uuid.UUID) (url, token, bodyTemplate string, err error)
 	// The three settle methods take the attempt number the claim returned and
 	// return store.ErrWebhookAttemptSuperseded when that attempt is no longer
 	// the delivery's current one.
@@ -200,21 +200,33 @@ func (w *Worker) drain(ctx context.Context) {
 
 // deliver makes one attempt and records what came back.
 func (w *Worker) deliver(ctx context.Context, d store.WebhookDelivery) {
-	url, token, err := w.store.Endpoint(ctx, d.SubscriptionID)
+	url, token, bodyTemplate, err := w.store.Endpoint(ctx, d.SubscriptionID)
 	if err != nil {
 		w.settle(ctx, d, 0, fmt.Sprintf("cannot read the subscription: %v", err))
 		return
 	}
 
-	payload, err := json.Marshal(body{
-		DeliveryID: d.DeliveryID, SubscriptionID: d.SubscriptionID,
-		Revision: d.Revision, Attempt: d.AttemptCount, CDR: d.Payload,
-	})
-	if err != nil {
-		// Nothing a retry can mend, but the attempt cap ends it rather than a
-		// special case here: one way out, not two.
-		w.settle(ctx, d, 0, fmt.Sprintf("cannot encode the delivery: %v", err))
-		return
+	var payload []byte
+	if bodyTemplate != "" {
+		payload, err = RenderTemplate(bodyTemplate, TemplateContext{
+			DeliveryID: d.DeliveryID, SubscriptionID: d.SubscriptionID,
+			Revision: d.Revision, Attempt: d.AttemptCount, CDR: d.Payload,
+		})
+		if err != nil {
+			w.settle(ctx, d, 0, fmt.Sprintf("cannot render the custom body: %v", err))
+			return
+		}
+	} else {
+		payload, err = json.Marshal(body{
+			DeliveryID: d.DeliveryID, SubscriptionID: d.SubscriptionID,
+			Revision: d.Revision, Attempt: d.AttemptCount, CDR: d.Payload,
+		})
+		if err != nil {
+			// Nothing a retry can mend, but the attempt cap ends it rather than a
+			// special case here: one way out, not two.
+			w.settle(ctx, d, 0, fmt.Sprintf("cannot encode the delivery: %v", err))
+			return
+		}
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
