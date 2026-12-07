@@ -11,14 +11,15 @@ SELECT EXISTS (SELECT 1 FROM scheduled_tasks WHERE id = $1);
 
 -- name: InsertScheduledTask :one
 INSERT INTO scheduled_tasks (id, name, did_id, queue_id, threshold_sec, is_enabled, "window",
-                             channel, recipients, status)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                             channel, recipients, status, flow_id, queue_ids)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: UpdateScheduledTask :one
 UPDATE scheduled_tasks
 SET name = $2, did_id = $3, queue_id = $4, threshold_sec = $5, is_enabled = $6,
     "window" = $7, channel = $8, recipients = $9, status = $10, revision = revision + 1,
+    flow_id = $11, queue_ids = $12,
     available_agent_count = NULL, unavailable_since_at = NULL, last_checked_at = NULL, has_alerted = false
 WHERE id = $1
 RETURNING *;
@@ -34,7 +35,7 @@ DELETE FROM scheduled_tasks WHERE id = $1;
 -- name: ObserveScheduledTask :execrows
 UPDATE scheduled_tasks
 SET status = $3, available_agent_count = $4, unavailable_since_at = $5,
-    last_checked_at = $6, has_alerted = $7
+    last_checked_at = $6, has_alerted = $7, queue_id = $8, queue_ids = $9
 WHERE id = $1 AND revision = $2
   AND last_checked_at IS NOT DISTINCT FROM sqlc.narg(previous_checked_at)::timestamptz;
 
@@ -81,6 +82,13 @@ WHERE delivery.id = (
           task.id = ANY(sqlc.arg(alert_task_ids)::uuid[]) AND task.status = 'UNAVAILABLE'
           AND pending.unavailable_since_at = task.unavailable_since_at
           AND task.last_checked_at >= sqlc.arg(claimed_at) - interval '90 seconds'
+          AND cardinality(task.queue_ids) > 0
+          AND task.queue_ids = ARRAY(
+              SELECT DISTINCT queue.id
+              FROM dids AS did JOIN queues AS queue ON queue.id = did.fallback_queue_id
+              WHERE did.flow_id = task.flow_id AND did.is_enabled AND did.allow_inbound AND queue.is_enabled
+              ORDER BY queue.id
+          )
       ))
     ORDER BY pending.next_attempt_at, pending.id
     LIMIT 1

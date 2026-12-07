@@ -743,9 +743,11 @@ call's language does not select it. `AICC_PROVIDER` takes `openai`, `grok`, `qwe
 
 See [the provider notes](../docs/provider-extension.md).
 
-**Scheduled tasks.** In Manage → Scheduled tasks, choose an inbound bot
-number and the queue to which it transfers. Set how long the queue can go
-without an available agent before notifying the listed recipients. Tasks
+**Scheduled tasks.** In Manage → Scheduled tasks, choose a bot. The task
+checks the distinct enabled fallback queues of all its enabled inbound
+numbers and restarts the count when the queue set changes. Set how long
+the bot can go without an available agent across those queues before
+notifying the listed recipients. Tasks
 start disabled and can be tested before enabling them.
 The task checks the queue every minute and uses live agent availability
 events to catch brief recoveries between checks. A ready agent counts

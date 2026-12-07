@@ -3,6 +3,7 @@
 package scheduledtask
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -66,7 +67,9 @@ type Task struct {
 	Revision            int64
 	Name                string
 	DIDID               uuid.UUID
+	FlowID              uuid.UUID
 	QueueID             uuid.UUID
+	QueueIDs            []uuid.UUID
 	ThresholdSec        int
 	IsEnabled           bool
 	Window              *Window
@@ -155,12 +158,12 @@ func (history *ReadyHistory) Record(agentID uuid.UUID, at time.Time) {
 	}
 }
 
-func (history *ReadyHistory) latest(staffing []catalog.QueueAgent) time.Time {
+func (history *ReadyHistory) latest(agentIDs []uuid.UUID) time.Time {
 	history.mu.Lock()
 	defer history.mu.Unlock()
 	var latest time.Time
-	for _, member := range staffing {
-		if at := history.lastReadyAt[member.AgentID]; at.After(latest) {
+	for _, agentID := range agentIDs {
+		if at := history.lastReadyAt[agentID]; at.After(latest) {
 			latest = at
 		}
 	}
@@ -214,12 +217,12 @@ func (s *Service) Test(ctx context.Context, id uuid.UUID) ([]Delivery, error) {
 	if s.channels[task.Channel] == nil {
 		return nil, &ValidationError{Field: "channel", Rule: "CHANNEL_NOT_CONFIGURED"}
 	}
-	target, err := s.findTarget(ctx, task)
+	_, queues, err := s.findTarget(ctx, task)
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
-	deliveries := newDeliveries(task, target, now, true)
+	deliveries := newDeliveries(task, queues, now, true)
 	if err := s.store.EnqueueTest(ctx, id, task.Revision, deliveries, now); err != nil {
 		return nil, err
 	}
@@ -268,41 +271,82 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 	if task.IsEnabled {
 		task.Status = StatusUnknown
 	}
-	_, err := s.findTarget(ctx, *task)
-	return err
+	flowID, queues, err := s.findTarget(ctx, *task)
+	if err != nil {
+		return err
+	}
+	queueIDs := observedQueueIDs(queues)
+	if task.QueueID != uuid.Nil && !slices.Contains(queueIDs, task.QueueID) {
+		return &ValidationError{Field: "queueId", Rule: "FALLBACK_QUEUE_MISMATCH"}
+	}
+	task.FlowID, task.QueueID, task.QueueIDs = flowID, queueIDs[0], queueIDs
+	return nil
 }
 
-type target struct {
-	did   catalog.DID
-	queue catalog.Queue
-}
-
-func (s *Service) findTarget(ctx context.Context, task Task) (target, error) {
+func (s *Service) findTarget(ctx context.Context, task Task) (uuid.UUID, []catalog.Queue, error) {
 	dids, err := s.catalog.DIDs(ctx)
 	if err != nil {
-		return target{}, fmt.Errorf("read scheduled task DIDs: %w", err)
+		return uuid.Nil, nil, fmt.Errorf("read scheduled task DIDs: %w", err)
 	}
 	queues, err := s.catalog.Queues(ctx)
 	if err != nil {
-		return target{}, fmt.Errorf("read scheduled task queues: %w", err)
+		return uuid.Nil, nil, fmt.Errorf("read scheduled task queues: %w", err)
 	}
-	return selectTarget(task, dids, queues)
+	flowID := task.FlowID
+	if flowID == uuid.Nil && task.DIDID != uuid.Nil {
+		index := slices.IndexFunc(dids, func(did catalog.DID) bool {
+			return did.ID == task.DIDID && did.IsEnabled && did.AllowInbound && did.FlowID != nil
+		})
+		if index < 0 {
+			return uuid.Nil, nil, &ValidationError{Field: "didId", Rule: "INBOUND_BOT_DID_REQUIRED"}
+		}
+		flowID = *dids[index].FlowID
+	}
+	fallbackQueues := botQueues(dids, queues)[flowID]
+	if len(fallbackQueues) == 0 {
+		return uuid.Nil, nil, &ValidationError{Field: "flowId", Rule: "ENABLED_FALLBACK_QUEUES_REQUIRED"}
+	}
+	return flowID, fallbackQueues, nil
 }
 
-func selectTarget(task Task, dids []catalog.DID, queues []catalog.Queue) (target, error) {
-	didIndex := slices.IndexFunc(dids, func(did catalog.DID) bool {
-		return did.ID == task.DIDID && did.IsEnabled && did.AllowInbound && did.FlowID != nil
-	})
-	if didIndex < 0 {
-		return target{}, &ValidationError{Field: "didId", Rule: "INBOUND_BOT_DID_REQUIRED"}
+func botQueues(dids []catalog.DID, queues []catalog.Queue) map[uuid.UUID][]catalog.Queue {
+	enabled := make(map[uuid.UUID]catalog.Queue, len(queues))
+	for _, queue := range queues {
+		if queue.IsEnabled {
+			enabled[queue.ID] = queue
+		}
 	}
-	queueIndex := slices.IndexFunc(queues, func(queue catalog.Queue) bool {
-		return queue.ID == task.QueueID && queue.IsEnabled
-	})
-	if queueIndex < 0 {
-		return target{}, &ValidationError{Field: "queueId", Rule: "ENABLED_QUEUE_REQUIRED"}
+	type route struct {
+		flowID  uuid.UUID
+		queueID uuid.UUID
 	}
-	return target{did: dids[didIndex], queue: queues[queueIndex]}, nil
+	seen := make(map[route]bool)
+	targets := make(map[uuid.UUID][]catalog.Queue)
+	for _, did := range dids {
+		if !did.IsEnabled || !did.AllowInbound || did.FlowID == nil || did.FallbackQueueID == nil {
+			continue
+		}
+		queue, exists := enabled[*did.FallbackQueueID]
+		key := route{flowID: *did.FlowID, queueID: *did.FallbackQueueID}
+		if exists && !seen[key] {
+			seen[key] = true
+			targets[key.flowID] = append(targets[key.flowID], queue)
+		}
+	}
+	for _, fallbackQueues := range targets {
+		slices.SortFunc(fallbackQueues, func(left, right catalog.Queue) int {
+			return bytes.Compare(left.ID[:], right.ID[:])
+		})
+	}
+	return targets
+}
+
+func observedQueueIDs(queues []catalog.Queue) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(queues))
+	for _, queue := range queues {
+		ids = append(ids, queue.ID)
+	}
+	return ids
 }
 
 func (window *Window) validate() error {
@@ -345,12 +389,17 @@ func (window *Window) period(at time.Time) (string, bool) {
 	return "", false
 }
 
-func newDeliveries(task Task, target target, at time.Time, isTest bool) []Delivery {
+func newDeliveries(task Task, queues []catalog.Queue, at time.Time, isTest bool) []Delivery {
+	queueNames := make([]string, 0, len(queues))
+	for _, queue := range queues {
+		queueNames = append(queueNames, queue.Name)
+	}
+	queueLabel := strings.Join(queueNames, ", ")
 	deliveries := make([]Delivery, 0, len(task.Recipients))
 	for _, recipient := range task.Recipients {
 		delivery := Delivery{
 			ID: uuid.Must(uuid.NewV7()), TaskID: task.ID, Channel: task.Channel, Recipient: recipient,
-			TaskName: task.Name, DIDNumber: target.did.Number, QueueName: target.queue.Name,
+			TaskName: task.Name, QueueName: queueLabel,
 			ThresholdSec: task.ThresholdSec, IsTest: isTest, Status: DeliveryStatusPending,
 			CreatedAt: at, UpdatedAt: at, NextAttemptAt: at,
 		}

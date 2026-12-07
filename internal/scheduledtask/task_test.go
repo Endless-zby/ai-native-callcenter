@@ -38,8 +38,16 @@ func (read availabilityFunc) AvailableAgentIDs(ctx context.Context, ids []uuid.U
 
 func TestFloorChecksOnlyMonitoredQueueMembers(t *testing.T) {
 	front, reservations, empty, other := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	bot, emptyBot, otherBot := uuid.New(), uuid.New(), uuid.New()
 	shared, frontOnly, unrelated := uuid.New(), uuid.New(), uuid.New()
 	catalog := floorCatalog{
+		dids: []catalog.DID{
+			{ID: uuid.New(), IsEnabled: true, AllowInbound: true, FlowID: &bot, FallbackQueueID: &front},
+			{ID: uuid.New(), IsEnabled: true, AllowInbound: true, FlowID: &bot, FallbackQueueID: &reservations},
+			{ID: uuid.New(), IsEnabled: true, AllowInbound: true, FlowID: &bot, FallbackQueueID: &front},
+			{ID: uuid.New(), IsEnabled: true, AllowInbound: true, FlowID: &emptyBot, FallbackQueueID: &empty},
+			{ID: uuid.New(), IsEnabled: true, AllowInbound: true, FlowID: &otherBot, FallbackQueueID: &other},
+		},
 		queues: []catalog.Queue{
 			{ID: front, IsEnabled: true}, {ID: reservations, IsEnabled: true},
 			{ID: empty, IsEnabled: true}, {ID: other, IsEnabled: true},
@@ -61,19 +69,16 @@ func TestFloorChecksOnlyMonitoredQueueMembers(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	floor := service.readFloor(ctx, now, 1, []Task{
-		{QueueID: front, IsEnabled: true}, {QueueID: reservations, IsEnabled: true},
-		{QueueID: empty, IsEnabled: true}, {QueueID: other},
+		{FlowID: bot, IsEnabled: true}, {FlowID: emptyBot, IsEnabled: true}, {FlowID: otherBot},
 	}, slog.Default())
-	for queueID, want := range map[uuid.UUID]int{front: 1, reservations: 1, empty: 0} {
-		if observation := floor.observations[queueID]; observation == nil || observation.readyCount != want {
-			t.Errorf("queue %v observation = %+v, want %d available", queueID, observation, want)
-		}
+	if observed := floor[bot]; observed == nil || len(observed.queueIDs) != 2 || observed.readyCount != 1 {
+		t.Errorf("bot observation = %+v, want two distinct queues and one available agent", observed)
 	}
-	if floor.observations[other] != nil {
-		t.Error("disabled task caused another queue to be checked")
+	if floor[otherBot] != nil {
+		t.Error("disabled task caused another bot's queue to be checked")
 	}
-	floor = service.readFloor(ctx, now, 1, []Task{{QueueID: empty, IsEnabled: true}}, slog.Default())
-	if observation := floor.observations[empty]; observation == nil || observation.readyCount != 0 {
+	floor = service.readFloor(ctx, now, 1, []Task{{FlowID: emptyBot, IsEnabled: true}}, slog.Default())
+	if observation := floor[emptyBot]; observation == nil || observation.readyCount != 0 {
 		t.Errorf("empty queue observation = %+v, want zero available", observation)
 	}
 	if readCount != 1 {
@@ -87,18 +92,22 @@ type observationStore struct {
 	observations map[uuid.UUID]Task
 	alerts       map[uuid.UUID][]Delivery
 	failedTaskID uuid.UUID
+	cancelledID  uuid.UUID
 }
 
 func (store *observationStore) List(context.Context) ([]Task, error) {
 	return store.tasks, nil
 }
 
-func (store *observationStore) Observe(_ context.Context, task Task, _ *time.Time, _ bool, deliveries []Delivery) error {
+func (store *observationStore) Observe(_ context.Context, task Task, _ *time.Time, cancelPriorAlerts bool, deliveries []Delivery) error {
 	if task.ID == store.failedTaskID {
 		return errors.New("observation write failed")
 	}
 	store.observations[task.ID] = task
 	store.alerts[task.ID] = deliveries
+	if cancelPriorAlerts {
+		store.cancelledID = task.ID
+	}
 	return nil
 }
 
@@ -107,22 +116,22 @@ func TestAnObservationFailureDoesNotAffectTheOtherBot(t *testing.T) {
 	since, lastChecked := now.Add(-30*time.Minute), now.Add(-time.Minute)
 	didA, didB, flowA, flowB, queue := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	taskA := Task{
-		ID: uuid.New(), DIDID: didA, QueueID: queue, IsEnabled: true, Status: StatusUnavailable,
+		ID: uuid.New(), FlowID: flowA, QueueID: queue, QueueIDs: []uuid.UUID{queue}, IsEnabled: true, Status: StatusUnavailable,
 		ThresholdSec: 1800, LastCheckedAt: &lastChecked, UnavailableSinceAt: &since,
 		Channel: ChannelSMS, Recipients: []string{"13800000001"},
 	}
 	taskB := taskA
-	taskB.ID, taskB.DIDID, taskB.Recipients = uuid.New(), didB, []string{"13800000002"}
+	taskB.ID, taskB.FlowID, taskB.Recipients = uuid.New(), flowB, []string{"13800000002"}
 	store := &observationStore{
 		tasks: []Task{taskA, taskB}, observations: make(map[uuid.UUID]Task),
 		alerts: make(map[uuid.UUID][]Delivery), failedTaskID: taskA.ID,
 	}
 	floor := floorCatalog{
 		dids: []catalog.DID{
-			{ID: didA, Number: "95001", IsEnabled: true, AllowInbound: true, FlowID: &flowA},
-			{ID: didB, Number: "95002", IsEnabled: true, AllowInbound: true, FlowID: &flowB},
+			{ID: didA, Number: "95001", IsEnabled: true, AllowInbound: true, FlowID: &flowA, FallbackQueueID: &queue},
+			{ID: didB, Number: "95002", IsEnabled: true, AllowInbound: true, FlowID: &flowB, FallbackQueueID: &queue},
 		},
-		queues: []catalog.Queue{{ID: queue, IsEnabled: true}},
+		queues: []catalog.Queue{{ID: queue, Name: "Front desk", IsEnabled: true}},
 	}
 	service := New(store, floor, nil, nil, new(ReadyHistory))
 	checked := service.check(context.Background(), now, func() uint64 { return 1 }, 1, slog.Default())
@@ -133,8 +142,65 @@ func TestAnObservationFailureDoesNotAffectTheOtherBot(t *testing.T) {
 		t.Fatalf("other bot lost its timer: %+v", observed)
 	}
 	alert := store.alerts[taskB.ID]
-	if len(alert) != 1 || alert[0].DIDNumber != "95002" || alert[0].Recipient != taskB.Recipients[0] {
+	if len(alert) != 1 || alert[0].QueueName != "Front desk" || alert[0].Recipient != taskB.Recipients[0] {
 		t.Fatalf("other bot did not enqueue its own alert: %+v", alert)
+	}
+}
+
+func TestBotSelectionAndLegacyNumberBothResolveTheQueueSet(t *testing.T) {
+	fallback, second, other, didID, flowID := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	dids := []catalog.DID{
+		{ID: didID, IsEnabled: true, AllowInbound: true, FlowID: &flowID, FallbackQueueID: &fallback},
+		{ID: uuid.New(), IsEnabled: true, AllowInbound: true, FlowID: &flowID, FallbackQueueID: &second},
+	}
+	floor := floorCatalog{dids: dids, queues: []catalog.Queue{
+		{ID: fallback, IsEnabled: true}, {ID: second, IsEnabled: true}, {ID: other, IsEnabled: true},
+	}}
+	service := New(nil, floor, nil, nil, nil)
+	draft := Task{Name: "Front desk", FlowID: flowID, ThresholdSec: 1800, Channel: ChannelWebhook, Recipients: []string{"desk"}}
+	if err := service.validate(context.Background(), &draft); err != nil || len(draft.QueueIDs) != 2 {
+		t.Fatalf("derived queue set = %v, %v; want both queues", draft.QueueIDs, err)
+	}
+	legacy := draft
+	legacy.FlowID, legacy.DIDID, legacy.QueueID = uuid.Nil, didID, fallback
+	if err := service.validate(context.Background(), &legacy); err != nil || legacy.FlowID != flowID || !slices.Equal(legacy.QueueIDs, draft.QueueIDs) {
+		t.Fatalf("legacy number was mapped incorrectly: %+v, %v", legacy, err)
+	}
+	legacy.QueueID = other
+	var invalid *ValidationError
+	if err := service.validate(context.Background(), &legacy); !errors.As(err, &invalid) || invalid.Rule != "FALLBACK_QUEUE_MISMATCH" {
+		t.Fatalf("accepted independent queue: %v", err)
+	}
+	dids[0].FallbackQueueID = nil
+	dids[1].FallbackQueueID = nil
+	if err := service.validate(context.Background(), &draft); !errors.As(err, &invalid) || invalid.Rule != "ENABLED_FALLBACK_QUEUES_REQUIRED" {
+		t.Fatalf("accepted bot without a fallback queue: %v", err)
+	}
+}
+
+func TestChangingFallbackQueueStartsANewAlertPeriod(t *testing.T) {
+	now := time.Date(2026, 1, 1, 10, 30, 0, 0, time.UTC)
+	since, lastChecked := now.Add(-30*time.Minute), now.Add(-time.Minute)
+	oldQueue, newQueue, didID, flowID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	task := Task{
+		ID: uuid.New(), FlowID: flowID, QueueID: oldQueue, QueueIDs: []uuid.UUID{oldQueue}, IsEnabled: true, Status: StatusUnavailable,
+		HasAlerted: true, ThresholdSec: 1800, LastCheckedAt: &lastChecked, UnavailableSinceAt: &since,
+	}
+	store := &observationStore{
+		tasks: []Task{task}, observations: make(map[uuid.UUID]Task), alerts: make(map[uuid.UUID][]Delivery),
+	}
+	floor := floorCatalog{
+		dids:   []catalog.DID{{ID: didID, IsEnabled: true, AllowInbound: true, FlowID: &flowID, FallbackQueueID: &newQueue}},
+		queues: []catalog.Queue{{ID: oldQueue, IsEnabled: true}, {ID: newQueue, IsEnabled: true}},
+	}
+	service := New(store, floor, nil, nil, new(ReadyHistory))
+	checked := service.check(context.Background(), now, func() uint64 { return 1 }, 1, slog.Default())
+	observed := store.observations[task.ID]
+	if observed.QueueID != newQueue || observed.UnavailableSinceAt == nil || !observed.UnavailableSinceAt.Equal(now) {
+		t.Fatalf("observation carried old queue or timer: %+v", observed)
+	}
+	if observed.HasAlerted || len(checked.alertTaskIDs) != 0 || store.cancelledID != task.ID {
+		t.Fatalf("old queue alert survived the switch: %+v, %+v", observed, checked)
 	}
 }
 
@@ -212,7 +278,7 @@ func TestBriefQueueRecoveryBreaksTheUnavailablePeriod(t *testing.T) {
 		UnavailableSinceAt: &start, LastCheckedAt: &previousCheck,
 	}
 	member, other := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	staffing := []catalog.QueueAgent{{AgentID: member}}
+	staffing := []uuid.UUID{member}
 	var history ReadyHistory
 	history.Record(other, previousCheck.Add(time.Second))
 	observed := observe(task, nextCheck, "", true, true, &count, history.latest(staffing))

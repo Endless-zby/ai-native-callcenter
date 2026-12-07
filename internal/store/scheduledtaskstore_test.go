@@ -78,13 +78,29 @@ func TestScheduledTaskAlertIsRecordedOnceAndStopsRetryingAfterRecovery(t *testin
 	}
 	t.Cleanup(st.Close)
 	tasks := st.ScheduledTasks()
+	didID, flowID, queueID, nextQueueID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	if _, err := db.ExecContext(ctx, `INSERT INTO queues (id, name, ext_number)
+		VALUES ($1, 'Front desk', '6001'), ($2, 'Night desk', '6002')`, queueID, nextQueueID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO flows (id, slug, name, draft_spec)
+		VALUES ($1, 'front-desk', 'Front desk', '{}')`, flowID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO dids (id, number, language, flow_id, fallback_queue_id)
+		VALUES ($1, '95001', 'en', $2, $3)`, didID, flowID, queueID); err != nil {
+		t.Fatal(err)
+	}
 	task, err := tasks.Create(ctx, scheduledtask.Task{
-		ID: uuid.New(), Name: "Front desk", DIDID: uuid.New(), QueueID: uuid.New(),
+		ID: uuid.New(), Name: "Front desk", FlowID: flowID, QueueID: queueID, QueueIDs: []uuid.UUID{queueID},
 		ThresholdSec: 60, IsEnabled: true, Status: scheduledtask.StatusUnknown,
 		Channel: scheduledtask.ChannelSMS, Recipients: []string{"13800000000"},
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
+	}
+	if task.FlowID != flowID || task.DIDID != uuid.Nil || !slices.Equal(task.QueueIDs, []uuid.UUID{queueID}) {
+		t.Fatalf("created task = %+v, want bot and queue without a DID binding", task)
 	}
 	observedAt := time.Now().UTC().Truncate(time.Microsecond)
 	since := observedAt.Add(-time.Minute)
@@ -111,6 +127,17 @@ func TestScheduledTaskAlertIsRecordedOnceAndStopsRetryingAfterRecovery(t *testin
 	}
 	if _, err := tasks.Claim(ctx, observedAt.Add(91*time.Second), eligible); !errors.Is(err, scheduledtask.ErrNoDelivery) {
 		t.Fatalf("claim with stale observation = %v, want no delivery", err)
+	}
+	secondDID := uuid.New()
+	if _, err := db.ExecContext(ctx, `INSERT INTO dids (id, number, language, flow_id, fallback_queue_id)
+		VALUES ($1, '95002', 'en', $2, $3)`, secondDID, flowID, nextQueueID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tasks.Claim(ctx, observedAt, eligible); !errors.Is(err, scheduledtask.ErrNoDelivery) {
+		t.Fatalf("claimed an alert for the bot's previous queue set: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE dids SET fallback_queue_id = $2 WHERE id = $1", secondDID, queueID); err != nil {
+		t.Fatal(err)
 	}
 	claim, err := tasks.Claim(ctx, observedAt, eligible)
 	if err != nil || claim.ID != alert.ID || claim.Attempts != 1 {

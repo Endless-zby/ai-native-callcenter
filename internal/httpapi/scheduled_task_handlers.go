@@ -118,9 +118,24 @@ func decodeScheduledTask(w http.ResponseWriter, r *http.Request) (scheduledtask.
 		return scheduledtask.Task{}, false
 	}
 	task := scheduledtask.Task{
-		Name: body.Name, DIDID: body.DIDID, QueueID: body.QueueID,
+		Name:    body.Name,
 		Channel: scheduledtask.Channel(body.Channel), Recipients: body.Recipients,
 		IsEnabled: body.IsEnabled != nil && *body.IsEnabled, ThresholdSec: scheduledtask.DefaultThresholdSec,
+	}
+	if body.FlowID != nil {
+		task.FlowID = *body.FlowID
+	} else if body.DIDID != nil {
+		task.DIDID = *body.DIDID
+	} else {
+		writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "flowId", Rule: "BOT_REQUIRED"})
+		return scheduledtask.Task{}, false
+	}
+	if body.QueueID != nil {
+		if *body.QueueID == uuid.Nil {
+			writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "queueId", Rule: "FALLBACK_QUEUE_MISMATCH"})
+			return scheduledtask.Task{}, false
+		}
+		task.QueueID = *body.QueueID
 	}
 	if body.ThresholdSec != nil {
 		task.ThresholdSec = *body.ThresholdSec
@@ -136,10 +151,19 @@ func decodeScheduledTask(w http.ResponseWriter, r *http.Request) (scheduledtask.
 func apiScheduledTask(task scheduledtask.Task) api.ScheduledTask {
 	out := api.ScheduledTask{
 		TaskID: task.ID, Type: api.ScheduledTaskTypeBOTQUEUEUNAVAILABLE, Name: task.Name,
-		DIDID: task.DIDID, QueueID: task.QueueID, ThresholdSec: task.ThresholdSec, IsEnabled: task.IsEnabled,
+		QueueID: task.QueueID, QueueIDs: task.QueueIDs, ThresholdSec: task.ThresholdSec, IsEnabled: task.IsEnabled,
 		Channel: api.ScheduledTaskChannel(task.Channel), Recipients: task.Recipients,
 		Status: api.ScheduledTaskStatus(task.Status), AvailableAgentCount: task.AvailableAgentCount,
 		LastCheckedAt: task.LastCheckedAt, UnavailableSinceAt: task.UnavailableSinceAt,
+	}
+	if out.QueueIDs == nil {
+		out.QueueIDs = []uuid.UUID{}
+	}
+	if task.FlowID != uuid.Nil {
+		out.FlowID = &task.FlowID
+	}
+	if task.DIDID != uuid.Nil {
+		out.DIDID = &task.DIDID
 	}
 	if task.Window != nil {
 		out.Window = &api.ScheduledTaskWindow{

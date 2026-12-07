@@ -10,17 +10,27 @@ import { expectLayout, layoutTest, restoreLanguage } from '@/test/layout'
 const at = '2026-10-20T09:12:00Z'
 const id = (suffix: string) => `0199f3a2-7c41-7d22-9b1e-${suffix.padStart(12, '0')}`
 const taskId = id('1')
-const didId = id('2')
 const queueId = id('3')
 const otherQueueId = id('4')
+const flowId = id('6')
+const otherFlowId = id('8')
+const invalidFlowId = id('9')
+const overnightQueueId = id('12')
+const flowName = 'Hotel assistant'
+const otherFlowName = 'Support assistant'
+const invalidFlowName = 'Unrouted assistant'
+const firstQueueName = asciiRun(80, 2)
+const otherQueueName = 'Hotel front desk'
+const overnightQueueName = 'Overnight support'
 const lastError = asciiRun(600, 4)
 
 const task: ScheduledTask = {
   taskId,
   name: maxLengthOf('ScheduledTaskWrite', 'name'),
   type: 'BOT_QUEUE_UNAVAILABLE',
-  didId,
+  flowId: invalidFlowId,
   queueId,
+  queueIds: [queueId, otherQueueId],
   channel: 'WEBHOOK',
   recipients: ['front-desk'],
   thresholdSec: 1800,
@@ -51,16 +61,52 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
     handle: ({ path, method }) => {
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [task], availableChannels: ['SMS', 'WEBHOOK'] }
+        if (path === '/flows') {
+          return { items: [
+            { flowId, name: flowName },
+            { flowId: otherFlowId, name: otherFlowName },
+            { flowId: invalidFlowId, name: invalidFlowName },
+          ] }
+        }
         if (path === '/dids') {
-          return { items: [{
-            id: didId, number: '95001', isEnabled: true, allowInbound: true,
-            flowId: id('6'), fallbackQueueId: queueId,
-          }] }
+          return { items: [
+            {
+              id: id('2'), number: '95001', isEnabled: true, allowInbound: true,
+              flowId, fallbackQueueId: queueId,
+            },
+            {
+              id: id('13'), number: '95002', isEnabled: true, allowInbound: true,
+              flowId, fallbackQueueId: otherQueueId,
+            },
+            {
+              id: id('14'), number: '95003', isEnabled: true, allowInbound: true,
+              flowId, fallbackQueueId: otherQueueId,
+            },
+            { id: id('15'), number: '95004', isEnabled: true, allowInbound: true, flowId },
+            {
+              id: id('16'), number: '95005', isEnabled: true, allowInbound: true,
+              flowId: invalidFlowId, fallbackQueueId: id('11'),
+            },
+            {
+              id: id('17'), number: '95006', isEnabled: true, allowInbound: false,
+              flowId: invalidFlowId, fallbackQueueId: queueId,
+            },
+            {
+              id: id('18'), number: '95007', isEnabled: false, allowInbound: true,
+              flowId: invalidFlowId, fallbackQueueId: queueId,
+            },
+            {
+              id: id('19'), number: '95008', isEnabled: true, allowInbound: true,
+              flowId: otherFlowId, fallbackQueueId: overnightQueueId,
+            },
+          ] }
         }
         if (path === '/queues') {
           return { items: [
-            { id: queueId, displayName: asciiRun(80, 2), isEnabled: true },
-            { id: otherQueueId, displayName: 'Hotel front desk', isEnabled: true },
+            { id: queueId, displayName: firstQueueName, isEnabled: true },
+            { id: otherQueueId, displayName: otherQueueName, isEnabled: true },
+            { id: id('11'), displayName: 'Disabled queue', isEnabled: false },
+            { id: overnightQueueId, displayName: overnightQueueName, isEnabled: true },
           ] }
         }
         if (path === `/scheduled-tasks/${taskId}/deliveries`) return { items: deliveries }
@@ -83,6 +129,7 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
 
   await user.click(await screen.findByRole('button', { name: t('scheduledTasks.history') }))
   await screen.findByText(lastError)
+  await screen.findByText(`${firstQueueName}, ${otherQueueName}`)
   await expectLayout(ctx)
 
   await user.click(screen.getByRole('button', { name: t('scheduledTasks.test') }))
@@ -91,14 +138,33 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
     method: 'POST', path: `/scheduled-tasks/${taskId}/test-notification`, body: undefined,
   })
 
+  await user.click(screen.getByRole('button', { name: t('common.edit') }))
+  const editing = within(await screen.findByRole('dialog'))
+  const invalidFlow = editing.getByRole<HTMLOptionElement>('option', {
+    name: t('scheduledTasks.unavailableFlow', { name: invalidFlowName }),
+  })
+  expect(invalidFlow.selected).toBe(true)
+  expect(invalidFlow.disabled).toBe(true)
+  expect(editing.getByText(t('scheduledTasks.noFallbackQueues'))).toBeVisible()
+  await user.click(editing.getByRole('button', { name: t('common.cancel') }))
+
   await user.click(screen.getByRole('button', { name: t('scheduledTasks.add') }))
   const dialog = await screen.findByRole('dialog')
   const form = within(dialog)
   await user.type(form.getByLabelText(t('scheduledTasks.name')), 'Hotel coverage')
-  await user.selectOptions(form.getByLabelText(t('scheduledTasks.did')), didId)
-  const queueSelect = form.getByLabelText<HTMLSelectElement>(t('scheduledTasks.queue'))
-  expect(queueSelect.value).toBe(queueId)
-  await user.selectOptions(queueSelect, otherQueueId)
+  const bot = form.getByRole('combobox', { name: t('scheduledTasks.flow') })
+  expect(within(bot).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    t('scheduledTasks.chooseFlow'), flowName, otherFlowName,
+  ])
+  const queueLabel = t('scheduledTasks.fallbackQueues')
+  const fallbackQueues = within(form.getByRole('list', { name: queueLabel }))
+  expect(form.queryByRole('combobox', { name: queueLabel })).toBeNull()
+  await user.selectOptions(bot, otherFlowId)
+  expect(fallbackQueues.getAllByRole('listitem').map((item) => item.textContent)).toEqual([overnightQueueName])
+  await user.selectOptions(bot, flowId)
+  expect(fallbackQueues.getAllByRole('listitem')).toHaveLength(2)
+  expect(fallbackQueues.getByText(firstQueueName)).toBeVisible()
+  expect(fallbackQueues.getByText(otherQueueName)).toBeVisible()
   await user.type(form.getByLabelText(t('scheduledTasks.recipients')), '13800138000')
   await user.click(form.getByLabelText(t('scheduledTasks.limitHours')))
   await expectLayout(ctx)
@@ -111,7 +177,7 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
   expect(backend.commands).toContainEqual({
     method: 'POST', path: '/scheduled-tasks',
     body: {
-      name: 'Hotel coverage', type: 'BOT_QUEUE_UNAVAILABLE', didId, queueId: otherQueueId,
+      name: 'Hotel coverage', type: 'BOT_QUEUE_UNAVAILABLE', flowId,
       thresholdSec: 1800, recipients: ['13800138000'], channel: 'SMS', isEnabled: false,
       window: { startTime: '09:00', endTime: '18:00', timezone: 'Asia/Shanghai' },
     },

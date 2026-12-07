@@ -432,7 +432,7 @@ type ScheduledTask struct {
 	ID                  uuid.UUID          `json:"id"`
 	Revision            int64              `json:"revision"`
 	Name                string             `json:"name"`
-	DidID               uuid.UUID          `json:"didId"`
+	DidID               *uuid.UUID         `json:"didId"`
 	QueueID             uuid.UUID          `json:"queueId"`
 	ThresholdSec        int32              `json:"thresholdSec"`
 	IsEnabled           bool               `json:"isEnabled"`
@@ -445,6 +445,8 @@ type ScheduledTask struct {
 	LastCheckedAt       pgtype.Timestamptz `json:"lastCheckedAt"`
 	HasAlerted          bool               `json:"hasAlerted"`
 	LastTestAt          pgtype.Timestamptz `json:"lastTestAt"`
+	FlowID              *uuid.UUID         `json:"flowId"`
+	QueueIds            []uuid.UUID        `json:"queueIds"`
 }
 
 type ScheduledTaskDelivery struct {

@@ -114,6 +114,8 @@ func (s *ScheduledTaskStore) Observe(ctx context.Context, task scheduledtask.Tas
 		affected, err := transaction.ObserveScheduledTask(ctx, queries.ObserveScheduledTaskParams{
 			ID:                  task.ID,
 			Revision:            task.Revision,
+			QueueID:             task.QueueID,
+			QueueIds:            scheduledTaskQueueIDs(task.QueueIDs),
 			Status:              string(task.Status),
 			AvailableAgentCount: available,
 			UnavailableSinceAt:  scheduledTaskStamp(task.UnavailableSinceAt),
@@ -252,8 +254,10 @@ func scheduledTaskParams(task scheduledtask.Task) (queries.InsertScheduledTaskPa
 	return queries.InsertScheduledTaskParams{
 		ID:           task.ID,
 		Name:         task.Name,
-		DidID:        task.DIDID,
+		DidID:        scheduledTaskUUID(task.DIDID),
+		FlowID:       scheduledTaskUUID(task.FlowID),
 		QueueID:      task.QueueID,
+		QueueIds:     scheduledTaskQueueIDs(task.QueueIDs),
 		ThresholdSec: int32(task.ThresholdSec),
 		IsEnabled:    task.IsEnabled,
 		Window:       window,
@@ -267,7 +271,8 @@ func sameScheduledTaskConfig(previous, next scheduledtask.Task) bool {
 	sameWindow := previous.Window == nil && next.Window == nil ||
 		previous.Window != nil && next.Window != nil && *previous.Window == *next.Window
 	return sameWindow && previous.IsEnabled == next.IsEnabled && previous.DIDID == next.DIDID &&
-		previous.QueueID == next.QueueID && previous.ThresholdSec == next.ThresholdSec &&
+		previous.FlowID == next.FlowID && previous.QueueID == next.QueueID &&
+		slices.Equal(previous.QueueIDs, next.QueueIDs) && previous.ThresholdSec == next.ThresholdSec &&
 		previous.Channel == next.Channel && slices.Equal(previous.Recipients, next.Recipients)
 }
 
@@ -281,12 +286,12 @@ func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
 		count := int(*row.AvailableAgentCount)
 		available = &count
 	}
-	return scheduledtask.Task{
+	task := scheduledtask.Task{
 		ID:                  row.ID,
 		Revision:            row.Revision,
 		Name:                row.Name,
-		DIDID:               row.DidID,
 		QueueID:             row.QueueID,
+		QueueIDs:            row.QueueIds,
 		ThresholdSec:        int(row.ThresholdSec),
 		IsEnabled:           row.IsEnabled,
 		Window:              window,
@@ -297,7 +302,14 @@ func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
 		UnavailableSinceAt:  timeOrNil(row.UnavailableSinceAt),
 		LastCheckedAt:       timeOrNil(row.LastCheckedAt),
 		HasAlerted:          row.HasAlerted,
-	}, nil
+	}
+	if row.DidID != nil {
+		task.DIDID = *row.DidID
+	}
+	if row.FlowID != nil {
+		task.FlowID = *row.FlowID
+	}
+	return task, nil
 }
 
 func scheduledTaskDeliveryFrom(row queries.ScheduledTaskDelivery) scheduledtask.Delivery {
@@ -327,4 +339,18 @@ func scheduledTaskStamp(at *time.Time) pgtype.Timestamptz {
 		return pgtype.Timestamptz{}
 	}
 	return stamp(*at)
+}
+
+func scheduledTaskUUID(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
+}
+
+func scheduledTaskQueueIDs(ids []uuid.UUID) []uuid.UUID {
+	if ids == nil {
+		return []uuid.UUID{}
+	}
+	return ids
 }

@@ -8,8 +8,9 @@ import { Field, Input, RecordDialog, Select, useRecordForm } from '@/components/
 import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { useDIDs, useQueues, type DID, type Queue } from '@/lib/catalog'
+import { useDIDs, useQueues, type Queue } from '@/lib/catalog'
 import { describeError, fieldErrorText } from '@/lib/errors'
+import { useFlows, type Flow } from '@/lib/flows'
 import { requireRole } from '@/lib/guards'
 import {
   useScheduledTaskDeliveries,
@@ -35,18 +36,20 @@ const defaultWindow: ScheduledTaskWindow = {
   endTime: '18:00',
 }
 
-type TaskDraft = Omit<ScheduledTaskWrite, 'type' | 'thresholdSec' | 'recipients'> & {
+type TaskDraft = Omit<ScheduledTaskWrite, 'type' | 'flowId' | 'didId' | 'queueId' | 'thresholdSec' | 'recipients'> & {
   taskId?: string
+  flowId: string
   thresholdMinutes: string
   recipients: string
 }
+
+type FlowTarget = { flow: Flow; queues: Queue[] }
 
 function taskDraft(task?: ScheduledTask, channel: ScheduledTaskChannel = 'SMS'): TaskDraft {
   return {
     taskId: task?.taskId,
     name: task?.name ?? '',
-    didId: task?.didId ?? '',
-    queueId: task?.queueId ?? '',
+    flowId: task?.flowId ?? '',
     thresholdMinutes: String((task?.thresholdSec ?? 1800) / 60),
     isEnabled: task?.isEnabled ?? false,
     window: task?.window,
@@ -58,6 +61,7 @@ function taskDraft(task?: ScheduledTask, channel: ScheduledTaskChannel = 'SMS'):
 function ScheduledTasksPage() {
   const { t, i18n } = useTranslation()
   const tasks = useScheduledTasks()
+  const flows = useFlows()
   const dids = useDIDs()
   const queues = useQueues()
   const { save, remove } = useScheduledTaskMutations()
@@ -67,8 +71,26 @@ function ScheduledTasksPage() {
   const rows = tasks.data?.items ?? []
   const selected = rows.find((task) => task.taskId === selectedId)
   const availableChannels = tasks.data?.availableChannels ?? []
-  const catalogError = dids.error ?? queues.error
-  const canCreate = Boolean(tasks.data && dids.data && queues.data)
+  const catalogError = flows.error ?? dids.error ?? queues.error
+  const canCreate = Boolean(tasks.data && flows.data && dids.data && queues.data)
+  const queuesById = new Map(queues.data?.items.map((queue) => [queue.id, queue]))
+  const queuesByFlow = new Map<string, Map<string, Queue>>()
+  for (const did of dids.data?.items ?? []) {
+    if (!did.isEnabled || !did.allowInbound || !did.flowId || !did.fallbackQueueId) continue
+    const queue = queuesById.get(did.fallbackQueueId)
+    if (!queue?.isEnabled) continue
+    const flowQueues = queuesByFlow.get(did.flowId) ?? new Map<string, Queue>()
+    flowQueues.set(queue.id, queue)
+    queuesByFlow.set(did.flowId, flowQueues)
+  }
+  const eligibleTargets: FlowTarget[] = (flows.data?.items ?? []).flatMap((flow) => {
+    const flowQueues = queuesByFlow.get(flow.flowId)
+    if (!flowQueues) return []
+    const targetQueues = [...flowQueues.values()].toSorted(
+      (first, second) => first.displayName.localeCompare(second.displayName, i18n.language),
+    )
+    return [{ flow, queues: targetQueues }]
+  })
   const formatAt = (at: string) => formatDateTime(at, i18n.language)
 
   function edit(draft: TaskDraft | null) {
@@ -80,8 +102,12 @@ function ScheduledTasksPage() {
     const { taskId, thresholdMinutes, recipients, ...fields } = draft
     const thresholdSec = Math.round(Number(thresholdMinutes) * 60)
     const destinations = recipients.split(/[,，\n]+/).map((value) => value.trim()).filter(Boolean)
-    if (!fields.name.trim() || !fields.didId || !fields.queueId || destinations.length === 0) {
+    if (!fields.name.trim() || !fields.flowId || destinations.length === 0) {
       setFormError(t('scheduledTasks.requiredFields'))
+      return
+    }
+    if (!eligibleTargets.some(({ flow }) => flow.flowId === fields.flowId)) {
+      setFormError(t('scheduledTasks.eligibleFlowRequired'))
       return
     }
     if (fields.isEnabled && !availableChannels.includes(fields.channel)) {
@@ -113,7 +139,7 @@ function ScheduledTasksPage() {
       <DataTable>
         <THead>
           <Th>{t('scheduledTasks.name')}</Th>
-          <Th>{t('scheduledTasks.queue')}</Th>
+          <Th>{t('scheduledTasks.fallbackQueues')}</Th>
           <Th>{t('scheduledTasks.schedule')}</Th>
           <Th>{t('scheduledTasks.state')}</Th>
           <Th>{t('scheduledTasks.channel')}</Th>
@@ -126,8 +152,10 @@ function ScheduledTasksPage() {
             <TableMessage colSpan={6}>{t('scheduledTasks.none')}</TableMessage>
           )}
           {rows.map((task) => {
-            const did = dids.data?.items.find((number) => number.id === task.didId)
-            const queue = queues.data?.items.find((entry) => entry.id === task.queueId)
+            const flow = flows.data?.items.find((entry) => entry.flowId === task.flowId)
+            const queueNames = task.queueIds.map((queueId) =>
+              queuesById.get(queueId)?.displayName ?? t('scheduledTasks.missingQueue'),
+            )
             const window = task.window
             const state = task.isEnabled ? task.status : 'DISABLED'
             return (
@@ -135,10 +163,10 @@ function ScheduledTasksPage() {
                 <Td className="py-1 font-medium">
                   <CellText maxWidth="max-w-48" minWidth="min-w-upto-24">{task.name}</CellText>
                   <CellText maxWidth="max-w-36" className="tabular text-xs font-normal text-muted-foreground">
-                    {did?.number ?? '—'}
+                    {flow?.name ?? '—'}
                   </CellText>
                 </Td>
-                <Td><CellText maxWidth="max-w-44" minWidth="min-w-upto-20">{queue?.displayName ?? '—'}</CellText></Td>
+                <Td><CellText maxWidth="max-w-44" minWidth="min-w-upto-20">{queueNames.join(', ') || '—'}</CellText></Td>
                 <Td className="py-1 tabular">
                   {task.thresholdSec % 60 === 0
                     ? t('scheduledTasks.durationMin', { count: task.thresholdSec / 60 })
@@ -204,8 +232,8 @@ function ScheduledTasksPage() {
       {editing && (
         <TaskDialog
           draft={editing}
-          dids={dids.data?.items ?? []}
-          queues={queues.data?.items ?? []}
+          eligibleTargets={eligibleTargets}
+          currentFlow={flows.data?.items.find((flow) => flow.flowId === editing.flowId)}
           availableChannels={availableChannels}
           error={save.error}
           formError={formError}
@@ -220,11 +248,11 @@ function ScheduledTasksPage() {
 }
 
 function TaskDialog({
-  draft, dids, queues, availableChannels, error, formError, isSaving, onChange, onClose, onSubmit,
+  draft, eligibleTargets, currentFlow, availableChannels, error, formError, isSaving, onChange, onClose, onSubmit,
 }: {
   draft: TaskDraft
-  dids: DID[]
-  queues: Queue[]
+  eligibleTargets: FlowTarget[]
+  currentFlow?: Flow
   availableChannels: ScheduledTaskChannel[]
   error: unknown
   formError?: string
@@ -235,8 +263,7 @@ function TaskDialog({
 }) {
   const { t } = useTranslation()
   const field = (name: string) => fieldErrorText(error, name, t)
-  const eligibleDIDs = dids.filter((did) => did.id === draft.didId || (did.isEnabled && did.allowInbound && did.flowId))
-  const eligibleQueues = queues.filter((queue) => queue.id === draft.queueId || queue.isEnabled)
+  const target = eligibleTargets.find(({ flow }) => flow.flowId === draft.flowId)
   const window = draft.window
   const changeWindow = (fields: Partial<ScheduledTaskWindow>) =>
     onChange({ ...draft, window: { ...defaultWindow, ...draft.window, ...fields } })
@@ -254,35 +281,43 @@ function TaskDialog({
         <Input required maxLength={80} value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t('scheduledTasks.did')} error={field('didId')}>
+        <Field
+          label={t('scheduledTasks.flow')}
+          error={field('flowId')}
+          hint={eligibleTargets.length === 0 || (draft.flowId && !target) ? t('scheduledTasks.eligibleFlowRequired') : undefined}
+        >
           <Select
-            value={draft.didId}
-            onChange={(didId) => {
-              const fallback = eligibleDIDs.find((did) => did.id === didId)?.fallbackQueueId
-              onChange({ ...draft, didId, queueId: eligibleQueues.find((queue) => queue.id === fallback)?.id ?? '' })
-            }}
+            value={draft.flowId}
+            onChange={(flowId) => onChange({ ...draft, flowId })}
             options={[
-              { value: '', label: t('scheduledTasks.chooseDid') },
-              ...(draft.didId && !eligibleDIDs.some((did) => did.id === draft.didId)
-                ? [{ value: draft.didId, label: t('scheduledTasks.missingDid') }]
+              { value: '', label: t('scheduledTasks.chooseFlow') },
+              ...(draft.flowId && !target
+                ? [{
+                    value: draft.flowId,
+                    label: currentFlow
+                      ? t('scheduledTasks.unavailableFlow', { name: currentFlow.name })
+                      : t('scheduledTasks.missingFlow'),
+                    disabled: true,
+                  }]
                 : []),
-              ...eligibleDIDs.map((did) => ({ value: did.id, label: did.number })),
+              ...eligibleTargets.map(({ flow }) => ({ value: flow.flowId, label: flow.name })),
             ]}
           />
         </Field>
-        <Field label={t('scheduledTasks.queue')} error={field('queueId')}>
-          <Select
-            value={draft.queueId}
-            onChange={(queueId) => onChange({ ...draft, queueId })}
-            options={[
-              { value: '', label: t('scheduledTasks.chooseQueue') },
-              ...(draft.queueId && !eligibleQueues.some((queue) => queue.id === draft.queueId)
-                ? [{ value: draft.queueId, label: t('scheduledTasks.missingQueue') }]
-                : []),
-              ...eligibleQueues.map((queue) => ({ value: queue.id, label: queue.displayName })),
-            ]}
-          />
-        </Field>
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-medium">{t('scheduledTasks.fallbackQueues')}</p>
+          <ul
+            aria-label={t('scheduledTasks.fallbackQueues')}
+            className="max-h-14 overflow-y-auto rounded-md border bg-card px-2 py-1 text-sm"
+          >
+            {target
+              ? target.queues.map((queue) => (
+                <li className="truncate" key={queue.id} title={queue.displayName}>{queue.displayName}</li>
+              ))
+              : <li className="text-muted-foreground">{t('scheduledTasks.noFallbackQueues')}</li>}
+          </ul>
+          <p className="text-xs text-muted-foreground">{t('scheduledTasks.fallbackQueuesHint')}</p>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('scheduledTasks.threshold')} error={field('thresholdSec')}>
@@ -292,7 +327,11 @@ function TaskDialog({
             onChange={(event) => onChange({ ...draft, thresholdMinutes: event.target.value })}
           />
         </Field>
-        <Field label={t('scheduledTasks.channel')} error={field('channel')}>
+        <Field
+          label={t('scheduledTasks.channel')}
+          error={field('channel')}
+          hint={!availableChannels.includes(draft.channel) ? t(`scheduledTasks.channelSetup.${draft.channel}`) : undefined}
+        >
           <Select
             value={draft.channel}
             onChange={(channel) => {
@@ -330,10 +369,13 @@ function TaskDialog({
           </div>
         </div>
       )}
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={Boolean(draft.isEnabled)} onChange={(event) => onChange({ ...draft, isEnabled: event.target.checked })} />
-        {t('scheduledTasks.enable')}
-      </label>
+      <div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={Boolean(draft.isEnabled)} onChange={(event) => onChange({ ...draft, isEnabled: event.target.checked })} />
+          {t('scheduledTasks.enable')}
+        </label>
+        <p className="mt-1 pl-5 text-xs text-muted-foreground">{t('scheduledTasks.enableHint')}</p>
+      </div>
     </RecordDialog>
   )
 }

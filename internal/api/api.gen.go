@@ -3378,8 +3378,12 @@ type ScheduledTask struct {
 	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
 	Channel ScheduledTaskChannel `json:"channel"`
 
-	// DIDID The inbound DID that runs the bot flow.
-	DIDID openapi_types.UUID `json:"didId"`
+	// DIDID The entry number used by an older client to configure this task, when present.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	DIDID *openapi_types.UUID `json:"didId,omitempty"`
+
+	// FlowID The bot flow monitored by this task. Absent if a legacy task's number could not be mapped to a bot.
+	FlowID *openapi_types.UUID `json:"flowId,omitempty"`
 
 	// IsEnabled Whether monitoring is enabled.
 	IsEnabled bool `json:"isEnabled"`
@@ -3390,8 +3394,12 @@ type ScheduledTask struct {
 	// Name Task name.
 	Name string `json:"name"`
 
-	// QueueID The queue to monitor.
+	// QueueID The first queue in the monitored set, retained for older clients.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	QueueID openapi_types.UUID `json:"queueId"`
+
+	// QueueIDs Distinct fallback queue IDs in the task's latest stored observation or configuration.
+	QueueIDs []openapi_types.UUID `json:"queueIds"`
 
 	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.
 	Recipients []string `json:"recipients"`
@@ -3487,13 +3495,17 @@ type ScheduledTaskWindow struct {
 	Timezone string `json:"timezone"`
 }
 
-// ScheduledTaskWrite Monitor the queue that receives a robot's handovers. The DID identifies the robot entry point and the queue is selected explicitly.
+// ScheduledTaskWrite Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients.
 type ScheduledTaskWrite struct {
 	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
 	Channel ScheduledTaskChannel `json:"channel"`
 
-	// DIDID The inbound DID that runs the bot flow.
-	DIDID openapi_types.UUID `json:"didId"`
+	// DIDID Legacy bot selector. The task still monitors all eligible queues of the DID's flow.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	DIDID *openapi_types.UUID `json:"didId,omitempty"`
+
+	// FlowID The bot flow to monitor across all enabled inbound numbers.
+	FlowID *openapi_types.UUID `json:"flowId,omitempty"`
 
 	// IsEnabled Whether monitoring is enabled. Omit to create a disabled task.
 	IsEnabled *bool `json:"isEnabled,omitempty"`
@@ -3501,8 +3513,9 @@ type ScheduledTaskWrite struct {
 	// Name Task name.
 	Name string `json:"name"`
 
-	// QueueID The queue to monitor.
-	QueueID openapi_types.UUID `json:"queueId"`
+	// QueueID Legacy compatibility field. If supplied it must be a queue in the bot's fallback queue set and does not narrow monitoring.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	QueueID *openapi_types.UUID `json:"queueId,omitempty"`
 
 	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.
 	Recipients []string `json:"recipients"`

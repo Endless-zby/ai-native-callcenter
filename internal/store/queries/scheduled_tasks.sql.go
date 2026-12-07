@@ -39,6 +39,13 @@ WHERE delivery.id = (
           task.id = ANY($3::uuid[]) AND task.status = 'UNAVAILABLE'
           AND pending.unavailable_since_at = task.unavailable_since_at
           AND task.last_checked_at >= $1 - interval '90 seconds'
+          AND cardinality(task.queue_ids) > 0
+          AND task.queue_ids = ARRAY(
+              SELECT DISTINCT queue.id
+              FROM dids AS did JOIN queues AS queue ON queue.id = did.fallback_queue_id
+              WHERE did.flow_id = task.flow_id AND did.is_enabled AND did.allow_inbound AND queue.is_enabled
+              ORDER BY queue.id
+          )
       ))
     ORDER BY pending.next_attempt_at, pending.id
     LIMIT 1
@@ -141,22 +148,24 @@ func (q *Queries) FinishScheduledTaskDelivery(ctx context.Context, arg FinishSch
 
 const insertScheduledTask = `-- name: InsertScheduledTask :one
 INSERT INTO scheduled_tasks (id, name, did_id, queue_id, threshold_sec, is_enabled, "window",
-                             channel, recipients, status)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at
+                             channel, recipients, status, flow_id, queue_ids)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids
 `
 
 type InsertScheduledTaskParams struct {
-	ID           uuid.UUID `json:"id"`
-	Name         string    `json:"name"`
-	DidID        uuid.UUID `json:"didId"`
-	QueueID      uuid.UUID `json:"queueId"`
-	ThresholdSec int32     `json:"thresholdSec"`
-	IsEnabled    bool      `json:"isEnabled"`
-	Window       []byte    `json:"window"`
-	Channel      string    `json:"channel"`
-	Recipients   []string  `json:"recipients"`
-	Status       string    `json:"status"`
+	ID           uuid.UUID   `json:"id"`
+	Name         string      `json:"name"`
+	DidID        *uuid.UUID  `json:"didId"`
+	QueueID      uuid.UUID   `json:"queueId"`
+	ThresholdSec int32       `json:"thresholdSec"`
+	IsEnabled    bool        `json:"isEnabled"`
+	Window       []byte      `json:"window"`
+	Channel      string      `json:"channel"`
+	Recipients   []string    `json:"recipients"`
+	Status       string      `json:"status"`
+	FlowID       *uuid.UUID  `json:"flowId"`
+	QueueIds     []uuid.UUID `json:"queueIds"`
 }
 
 func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTaskParams) (ScheduledTask, error) {
@@ -171,6 +180,8 @@ func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTa
 		arg.Channel,
 		arg.Recipients,
 		arg.Status,
+		arg.FlowID,
+		arg.QueueIds,
 	)
 	var i ScheduledTask
 	err := row.Scan(
@@ -190,6 +201,8 @@ func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTa
 		&i.LastCheckedAt,
 		&i.HasAlerted,
 		&i.LastTestAt,
+		&i.FlowID,
+		&i.QueueIds,
 	)
 	return i, err
 }
@@ -280,7 +293,7 @@ func (q *Queries) ListScheduledTaskDeliveries(ctx context.Context, scheduledTask
 
 const listScheduledTasks = `-- name: ListScheduledTasks :many
 
-SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at FROM scheduled_tasks ORDER BY name, id
+SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids FROM scheduled_tasks ORDER BY name, id
 `
 
 // SPDX-License-Identifier: Apache-2.0
@@ -310,6 +323,8 @@ func (q *Queries) ListScheduledTasks(ctx context.Context) ([]ScheduledTask, erro
 			&i.LastCheckedAt,
 			&i.HasAlerted,
 			&i.LastTestAt,
+			&i.FlowID,
+			&i.QueueIds,
 		); err != nil {
 			return nil, err
 		}
@@ -322,7 +337,7 @@ func (q *Queries) ListScheduledTasks(ctx context.Context) ([]ScheduledTask, erro
 }
 
 const lockScheduledTask = `-- name: LockScheduledTask :one
-SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at FROM scheduled_tasks WHERE id = $1 FOR UPDATE
+SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids FROM scheduled_tasks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockScheduledTask(ctx context.Context, id uuid.UUID) (ScheduledTask, error) {
@@ -345,6 +360,8 @@ func (q *Queries) LockScheduledTask(ctx context.Context, id uuid.UUID) (Schedule
 		&i.LastCheckedAt,
 		&i.HasAlerted,
 		&i.LastTestAt,
+		&i.FlowID,
+		&i.QueueIds,
 	)
 	return i, err
 }
@@ -352,9 +369,9 @@ func (q *Queries) LockScheduledTask(ctx context.Context, id uuid.UUID) (Schedule
 const observeScheduledTask = `-- name: ObserveScheduledTask :execrows
 UPDATE scheduled_tasks
 SET status = $3, available_agent_count = $4, unavailable_since_at = $5,
-    last_checked_at = $6, has_alerted = $7
+    last_checked_at = $6, has_alerted = $7, queue_id = $8, queue_ids = $9
 WHERE id = $1 AND revision = $2
-  AND last_checked_at IS NOT DISTINCT FROM $8::timestamptz
+  AND last_checked_at IS NOT DISTINCT FROM $10::timestamptz
 `
 
 type ObserveScheduledTaskParams struct {
@@ -365,6 +382,8 @@ type ObserveScheduledTaskParams struct {
 	UnavailableSinceAt  pgtype.Timestamptz `json:"unavailableSinceAt"`
 	LastCheckedAt       pgtype.Timestamptz `json:"lastCheckedAt"`
 	HasAlerted          bool               `json:"hasAlerted"`
+	QueueID             uuid.UUID          `json:"queueId"`
+	QueueIds            []uuid.UUID        `json:"queueIds"`
 	PreviousCheckedAt   pgtype.Timestamptz `json:"previousCheckedAt"`
 }
 
@@ -377,6 +396,8 @@ func (q *Queries) ObserveScheduledTask(ctx context.Context, arg ObserveScheduled
 		arg.UnavailableSinceAt,
 		arg.LastCheckedAt,
 		arg.HasAlerted,
+		arg.QueueID,
+		arg.QueueIds,
 		arg.PreviousCheckedAt,
 	)
 	if err != nil {
@@ -388,7 +409,7 @@ func (q *Queries) ObserveScheduledTask(ctx context.Context, arg ObserveScheduled
 const renameScheduledTask = `-- name: RenameScheduledTask :one
 UPDATE scheduled_tasks SET name = $2, revision = revision + 1
 WHERE id = $1
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids
 `
 
 type RenameScheduledTaskParams struct {
@@ -416,6 +437,8 @@ func (q *Queries) RenameScheduledTask(ctx context.Context, arg RenameScheduledTa
 		&i.LastCheckedAt,
 		&i.HasAlerted,
 		&i.LastTestAt,
+		&i.FlowID,
+		&i.QueueIds,
 	)
 	return i, err
 }
@@ -449,22 +472,25 @@ const updateScheduledTask = `-- name: UpdateScheduledTask :one
 UPDATE scheduled_tasks
 SET name = $2, did_id = $3, queue_id = $4, threshold_sec = $5, is_enabled = $6,
     "window" = $7, channel = $8, recipients = $9, status = $10, revision = revision + 1,
+    flow_id = $11, queue_ids = $12,
     available_agent_count = NULL, unavailable_since_at = NULL, last_checked_at = NULL, has_alerted = false
 WHERE id = $1
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids
 `
 
 type UpdateScheduledTaskParams struct {
-	ID           uuid.UUID `json:"id"`
-	Name         string    `json:"name"`
-	DidID        uuid.UUID `json:"didId"`
-	QueueID      uuid.UUID `json:"queueId"`
-	ThresholdSec int32     `json:"thresholdSec"`
-	IsEnabled    bool      `json:"isEnabled"`
-	Window       []byte    `json:"window"`
-	Channel      string    `json:"channel"`
-	Recipients   []string  `json:"recipients"`
-	Status       string    `json:"status"`
+	ID           uuid.UUID   `json:"id"`
+	Name         string      `json:"name"`
+	DidID        *uuid.UUID  `json:"didId"`
+	QueueID      uuid.UUID   `json:"queueId"`
+	ThresholdSec int32       `json:"thresholdSec"`
+	IsEnabled    bool        `json:"isEnabled"`
+	Window       []byte      `json:"window"`
+	Channel      string      `json:"channel"`
+	Recipients   []string    `json:"recipients"`
+	Status       string      `json:"status"`
+	FlowID       *uuid.UUID  `json:"flowId"`
+	QueueIds     []uuid.UUID `json:"queueIds"`
 }
 
 func (q *Queries) UpdateScheduledTask(ctx context.Context, arg UpdateScheduledTaskParams) (ScheduledTask, error) {
@@ -479,6 +505,8 @@ func (q *Queries) UpdateScheduledTask(ctx context.Context, arg UpdateScheduledTa
 		arg.Channel,
 		arg.Recipients,
 		arg.Status,
+		arg.FlowID,
+		arg.QueueIds,
 	)
 	var i ScheduledTask
 	err := row.Scan(
@@ -498,6 +526,8 @@ func (q *Queries) UpdateScheduledTask(ctx context.Context, arg UpdateScheduledTa
 		&i.LastCheckedAt,
 		&i.HasAlerted,
 		&i.LastTestAt,
+		&i.FlowID,
+		&i.QueueIds,
 	)
 	return i, err
 }

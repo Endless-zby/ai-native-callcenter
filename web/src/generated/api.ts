@@ -2307,21 +2307,28 @@ export interface components {
             /** @description Exclusive local end in HH:mm, different from startTime. */
             endTime: string;
         };
-        /** @description Monitor the queue that receives a robot's handovers. The DID identifies the robot entry point and the queue is selected explicitly. */
+        /** @description Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients. */
         ScheduledTaskWrite: {
             /** @description Task name. */
             name: string;
             type: components["schemas"]["ScheduledTaskType"];
             /**
              * Format: uuid
-             * @description The inbound DID that runs the bot flow.
+             * @deprecated
+             * @description Legacy bot selector. The task still monitors all eligible queues of the DID's flow.
              */
-            didId: string;
+            didId?: string;
             /**
              * Format: uuid
-             * @description The queue to monitor.
+             * @description The bot flow to monitor across all enabled inbound numbers.
              */
-            queueId: string;
+            flowId?: string;
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description Legacy compatibility field. If supplied it must be a queue in the bot's fallback queue set and does not narrow monitoring.
+             */
+            queueId?: string;
             /**
              * @description How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
              * @default 1800
@@ -2344,14 +2351,23 @@ export interface components {
             type: components["schemas"]["ScheduledTaskType"];
             /**
              * Format: uuid
-             * @description The inbound DID that runs the bot flow.
+             * @deprecated
+             * @description The entry number used by an older client to configure this task, when present.
              */
-            didId: string;
+            didId?: string;
             /**
              * Format: uuid
-             * @description The queue to monitor.
+             * @description The bot flow monitored by this task. Absent if a legacy task's number could not be mapped to a bot.
+             */
+            flowId?: string;
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description The first queue in the monitored set, retained for older clients.
              */
             queueId: string;
+            /** @description Distinct fallback queue IDs in the task's latest stored observation or configuration. */
+            queueIds: string[];
             /** @description Seconds without available agents required before alerting. */
             thresholdSec: number;
             /** @description Whether monitoring is enabled. */

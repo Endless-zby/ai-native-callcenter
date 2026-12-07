@@ -65,37 +65,36 @@ func (s *Service) check(ctx context.Context, now time.Time, switchEpoch func() u
 		return checkedTasks{}
 	}
 	epoch := switchEpoch()
-	floor := s.readFloor(ctx, now, epoch, tasks, log)
+	observations := s.readFloor(ctx, now, epoch, tasks, log)
 	sameEpoch := epoch != 0 && previousEpoch == epoch
 	result := checkedTasks{epoch: epoch}
 	for _, task := range tasks {
 		period, isOpen := task.Window.period(now)
-		var destinations target
-		var observation *queueObservation
-		if task.IsEnabled && isOpen {
-			var err error
-			destinations, err = selectTarget(task, floor.dids, floor.queues)
-			if err == nil && switchEpoch() == epoch {
-				observation = floor.observations[task.QueueID]
-			}
+		var observation *botObservation
+		if task.IsEnabled && isOpen && switchEpoch() == epoch {
+			observation = observations[task.FlowID]
 		}
 		var readyCount *int
 		var recoveredAt time.Time
 		if observation != nil {
 			readyCount = &observation.readyCount
-			recoveredAt = s.history.latest(observation.staffing)
+			recoveredAt = s.history.latest(observation.agentIDs)
 		}
 		hasRecovered := task.UnavailableSinceAt != nil && recoveredAt.After(*task.UnavailableSinceAt)
-		next := observe(task, now, period, isOpen, sameEpoch, readyCount, recoveredAt)
+		hasChangedQueues := observation != nil && !slices.Equal(task.QueueIDs, observation.queueIDs)
+		next := observe(task, now, period, isOpen, sameEpoch && !hasChangedQueues, readyCount, recoveredAt)
+		if observation != nil {
+			next.QueueIDs, next.QueueID = observation.queueIDs, observation.queueIDs[0]
+		}
 		var deliveries []Delivery
 		if shouldAlert(next, now) {
 			next.HasAlerted = true
-			deliveries = newDeliveries(next, destinations, now, false)
+			deliveries = newDeliveries(next, observation.queues, now, false)
 		}
 		isNewWindow := task.Window != nil && isOpen && !sameWindow(task, period)
 		endedEpisode := task.UnavailableSinceAt != nil && !sameEpisode(task, next)
 		writeCtx, cancel := context.WithTimeout(ctx, observationWriteTimeout)
-		err := s.store.Observe(writeCtx, next, task.LastCheckedAt, isNewWindow || hasRecovered || endedEpisode, deliveries)
+		err := s.store.Observe(writeCtx, next, task.LastCheckedAt, hasChangedQueues || isNewWindow || hasRecovered || endedEpisode, deliveries)
 		cancel()
 		if err != nil {
 			if !errors.Is(err, ErrConflict) && !errors.Is(err, ErrNotFound) {
@@ -110,75 +109,98 @@ func (s *Service) check(ctx context.Context, now time.Time, switchEpoch func() u
 	return result
 }
 
-type floorSnapshot struct {
-	dids         []catalog.DID
-	queues       []catalog.Queue
-	observations map[uuid.UUID]*queueObservation
-}
-
-type queueObservation struct {
+type botObservation struct {
+	queues     []catalog.Queue
+	queueIDs   []uuid.UUID
+	agentIDs   []uuid.UUID
 	readyCount int
-	staffing   []catalog.QueueAgent
 }
 
-func (s *Service) readFloor(ctx context.Context, now time.Time, epoch uint64, tasks []Task, log *slog.Logger) floorSnapshot {
+func (s *Service) readFloor(ctx context.Context, now time.Time, epoch uint64, tasks []Task, log *slog.Logger) map[uuid.UUID]*botObservation {
 	if epoch == 0 {
-		return floorSnapshot{}
+		return nil
 	}
-	monitoredQueues := make(map[uuid.UUID]bool)
+	monitoredBots := make(map[uuid.UUID]struct{})
 	for _, task := range tasks {
-		if _, isOpen := task.Window.period(now); task.IsEnabled && isOpen {
-			monitoredQueues[task.QueueID] = true
+		if _, isOpen := task.Window.period(now); task.IsEnabled && isOpen && task.FlowID != uuid.Nil {
+			monitoredBots[task.FlowID] = struct{}{}
 		}
 	}
-	if len(monitoredQueues) == 0 {
-		return floorSnapshot{}
+	if len(monitoredBots) == 0 {
+		return nil
 	}
 	dids, err := s.catalog.DIDs(ctx)
 	if err != nil {
 		log.WarnContext(ctx, "could not read scheduled task DIDs", "error", err)
-		return floorSnapshot{}
+		return nil
 	}
 	queues, err := s.catalog.Queues(ctx)
 	if err != nil {
 		log.WarnContext(ctx, "could not read scheduled task queues", "error", err)
-		return floorSnapshot{}
+		return nil
 	}
-	observations := make(map[uuid.UUID]*queueObservation, len(monitoredQueues))
-	memberIDs := make(map[uuid.UUID]struct{})
-	for _, queue := range queues {
-		if !queue.IsEnabled || !monitoredQueues[queue.ID] {
-			continue
+	targets := botQueues(dids, queues)
+	monitoredQueues := make(map[uuid.UUID]struct{})
+	for flowID := range monitoredBots {
+		for _, queue := range targets[flowID] {
+			monitoredQueues[queue.ID] = struct{}{}
 		}
-		staffing, err := s.catalog.QueueAgents(ctx, queue.ID)
+	}
+	staffingByQueue := make(map[uuid.UUID][]catalog.QueueAgent, len(monitoredQueues))
+	for queueID := range monitoredQueues {
+		staffing, err := s.catalog.QueueAgents(ctx, queueID)
 		if err != nil {
-			log.WarnContext(ctx, "could not read scheduled task staffing", "queueId", queue.ID, "error", err)
+			log.WarnContext(ctx, "could not read scheduled task staffing", "queueId", queueID, "error", err)
 			continue
 		}
-		for _, member := range staffing {
-			memberIDs[member.AgentID] = struct{}{}
+		staffingByQueue[queueID] = staffing
+	}
+	observations := make(map[uuid.UUID]*botObservation, len(monitoredBots))
+	memberIDs := make(map[uuid.UUID]struct{})
+	for flowID := range monitoredBots {
+		fallbackQueues := targets[flowID]
+		if len(fallbackQueues) == 0 {
+			continue
 		}
-		observations[queue.ID] = &queueObservation{staffing: staffing}
+		members := make(map[uuid.UUID]struct{})
+		isKnown := true
+		for _, queue := range fallbackQueues {
+			staffing, ok := staffingByQueue[queue.ID]
+			if !ok {
+				isKnown = false
+				break
+			}
+			for _, member := range staffing {
+				members[member.AgentID] = struct{}{}
+			}
+		}
+		if !isKnown {
+			continue
+		}
+		maps.Copy(memberIDs, members)
+		observations[flowID] = &botObservation{
+			queues: fallbackQueues, queueIDs: observedQueueIDs(fallbackQueues), agentIDs: slices.Collect(maps.Keys(members)),
+		}
 	}
 	if len(memberIDs) != 0 {
 		available, err := s.availability.AvailableAgentIDs(ctx, slices.Collect(maps.Keys(memberIDs)))
 		if err != nil {
 			log.WarnContext(ctx, "could not read scheduled task agent availability", "error", err)
-			return floorSnapshot{}
+			return nil
 		}
 		isAvailable := make(map[uuid.UUID]bool, len(available))
 		for _, id := range available {
 			isAvailable[id] = true
 		}
 		for _, observation := range observations {
-			for _, member := range observation.staffing {
-				if isAvailable[member.AgentID] {
+			for _, agentID := range observation.agentIDs {
+				if isAvailable[agentID] {
 					observation.readyCount++
 				}
 			}
 		}
 	}
-	return floorSnapshot{dids: dids, queues: queues, observations: observations}
+	return observations
 }
 
 func observe(task Task, now time.Time, period string, isOpen, sameEpoch bool, readyCount *int, recoveredAt time.Time) Task {

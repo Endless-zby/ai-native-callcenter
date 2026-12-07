@@ -48,8 +48,10 @@ type Failure struct {
 func (failure *Failure) Error() string { return failure.Code }
 
 func message(notice Notice) string {
-	target := fmt.Sprintf("任务「%s」，号码 %s，队列「%s」",
-		shortLabel(notice.TaskName), notice.DIDNumber, shortLabel(notice.QueueName))
+	target := fmt.Sprintf("任务「%s」，队列「%s」", shortLabel(notice.TaskName), shortLabel(notice.QueueName))
+	if notice.DIDNumber != "" {
+		target += "，号码 " + notice.DIDNumber
+	}
 	if notice.IsTest {
 		return "定时任务测试通知：" + target + "。"
 	}
