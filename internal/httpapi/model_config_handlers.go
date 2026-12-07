@@ -364,6 +364,7 @@ func modelAccountOut(account modelconfig.Account) api.ModelAccount {
 		ID: account.ID, Provider: account.Provider, Name: account.Name, KeyHint: account.KeyHint,
 		Endpoint: &endpoint, IsEnabled: account.IsEnabled, Weight: account.Weight, Priority: account.Priority,
 		TpmLimit: account.TPMLimit, SessionLimit: account.SessionLimit,
+		TpmUsed: &account.TPMUsed, SessionStarts: &account.SessionStarts,
 		DetectedTpmLimit: &detectedTpm, DetectedSessionLimit: &detectedSession,
 		LastTestAt: last, LastTestOk: account.LastTestOK, LastTestLatencyMs: &latency, LastTestError: &errText,
 		CreatedAt: &created, UpdatedAt: &updated,

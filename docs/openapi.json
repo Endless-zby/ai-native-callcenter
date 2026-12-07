@@ -14188,6 +14188,15 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "tpmUsed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sessionStarts": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

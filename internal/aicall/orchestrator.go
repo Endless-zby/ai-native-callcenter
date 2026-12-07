@@ -615,6 +615,7 @@ func (o *Orchestrator) profileFor(ctx context.Context, spec *flow.Spec, settings
 			log.Warn("no model account is available; using the startup provider profile", "error", err)
 		} else {
 			profile.APIKey = account.APIKey
+			profile.AccountID = account.ID.String()
 			if account.Endpoint != "" {
 				profile.Endpoint = account.Endpoint
 			}

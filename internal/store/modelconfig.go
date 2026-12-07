@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 )
+
+const modelConfigCacheTTL = 5 * time.Second
 
 // EnsureModelConfig seeds the single defaults row and imports the provider key
 // an existing deployment already runs with. It is idempotent: once a row or an
@@ -74,6 +77,89 @@ func (s *Store) EnsureModelConfig(ctx context.Context, defaults modelconfig.Sett
 	return err
 }
 
+// accountUsage is the in-memory rolling minute used by the account selector.
+// It is deliberately not persisted: a restart undercounts for at most one
+// window, and the next calls are admitted normally.
+type accountUsage struct {
+	tokens []usageEvent
+	starts []time.Time
+}
+
+type usageEvent struct {
+	at     time.Time
+	tokens int64
+}
+
+func pruneUsage(u *accountUsage, now time.Time) {
+	cutoff := now.Add(-time.Minute)
+	tokens := u.tokens[:0]
+	for _, event := range u.tokens {
+		if event.at.After(cutoff) {
+			tokens = append(tokens, event)
+		}
+	}
+	u.tokens = tokens
+	starts := u.starts[:0]
+	for _, at := range u.starts {
+		if at.After(cutoff) {
+			starts = append(starts, at)
+		}
+	}
+	u.starts = starts
+}
+
+func (s *Store) usageLocked(id uuid.UUID, now time.Time) accountUsage {
+	if s.modelUsage == nil {
+		s.modelUsage = map[uuid.UUID]*accountUsage{}
+	}
+	usage := s.modelUsage[id]
+	if usage == nil {
+		usage = &accountUsage{}
+		s.modelUsage[id] = usage
+	}
+	pruneUsage(usage, now)
+	return *usage
+}
+
+func usageTotals(usage accountUsage) (int64, int) {
+	var tokens int64
+	for _, event := range usage.tokens {
+		tokens += event.tokens
+	}
+	return tokens, len(usage.starts)
+}
+
+// RecordUsage attributes tokens from one response to an account. It is called
+// from the provider response path and never touches the database.
+func (s *Store) RecordUsage(accountID string, tokens int) {
+	if accountID == "" || tokens <= 0 {
+		return
+	}
+	id, err := uuid.Parse(accountID)
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	s.modelMu.Lock()
+	usage := s.usageLocked(id, now)
+	usage.tokens = append(usage.tokens, usageEvent{at: now, tokens: int64(tokens)})
+	s.modelUsage[id] = &usage
+	s.modelMu.Unlock()
+}
+
+func (s *Store) invalidateModelAccounts() {
+	s.modelMu.Lock()
+	s.modelAccounts = nil
+	s.modelAccountsAt = time.Time{}
+	s.modelMu.Unlock()
+}
+
+func (s *Store) invalidateModelSettings() {
+	s.modelMu.Lock()
+	s.modelSettingsAt = time.Time{}
+	s.modelMu.Unlock()
+}
+
 func modelKeyHint(key string) string {
 	key = strings.TrimSpace(key)
 	if len(key) <= 4 {
@@ -83,6 +169,15 @@ func modelKeyHint(key string) string {
 }
 
 func (s *Store) ListAccounts(ctx context.Context) ([]modelconfig.Account, error) {
+	accounts, err := s.loadAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.fillUsage(accounts, time.Now())
+	return accounts, nil
+}
+
+func (s *Store) loadAccounts(ctx context.Context) ([]modelconfig.Account, error) {
 	rows, err := s.Pool.Query(ctx, `
 		SELECT id, provider, name, api_key, key_hint, endpoint, is_enabled, weight, priority,
 		       tpm_limit, session_limit, detected_tpm_limit, detected_session_limit,
@@ -101,6 +196,17 @@ func (s *Store) ListAccounts(ctx context.Context) ([]modelconfig.Account, error)
 		accounts = append(accounts, account)
 	}
 	return accounts, rows.Err()
+}
+
+func (s *Store) fillUsage(accounts []modelconfig.Account, now time.Time) {
+	s.modelMu.Lock()
+	defer s.modelMu.Unlock()
+	for i := range accounts {
+		usage := s.usageLocked(accounts[i].ID, now)
+		tokens, starts := usageTotals(usage)
+		accounts[i].TPMUsed = tokens
+		accounts[i].SessionStarts = starts
+	}
 }
 
 func (s *Store) Account(ctx context.Context, id uuid.UUID) (modelconfig.Account, error) {
@@ -161,6 +267,7 @@ func (s *Store) CreateAccount(ctx context.Context, in modelconfig.AccountInput) 
 	if err != nil {
 		return modelconfig.Account{}, fmt.Errorf("create model account: %w", err)
 	}
+	s.invalidateModelAccounts()
 	return s.Account(ctx, id)
 }
 
@@ -193,6 +300,7 @@ func (s *Store) UpdateAccount(ctx context.Context, id uuid.UUID, in modelconfig.
 	if err != nil {
 		return modelconfig.Account{}, fmt.Errorf("update model account: %w", err)
 	}
+	s.invalidateModelAccounts()
 	return s.Account(ctx, id)
 }
 
@@ -204,6 +312,7 @@ func (s *Store) DeleteAccount(ctx context.Context, id uuid.UUID) error {
 	if result.RowsAffected() == 0 {
 		return errModelAccountNotFound
 	}
+	s.invalidateModelAccounts()
 	return nil
 }
 
@@ -215,10 +324,20 @@ func (s *Store) RecordTest(ctx context.Context, id uuid.UUID, result modelconfig
 	if err != nil {
 		return fmt.Errorf("record model account test: %w", err)
 	}
+	s.invalidateModelAccounts()
 	return nil
 }
 
 func (s *Store) Settings(ctx context.Context) (modelconfig.Settings, error) {
+	now := time.Now()
+	s.modelMu.Lock()
+	if !s.modelSettingsAt.IsZero() && now.Sub(s.modelSettingsAt) < modelConfigCacheTTL {
+		settings := s.modelSettings
+		s.modelMu.Unlock()
+		return settings, nil
+	}
+	s.modelMu.Unlock()
+
 	var settings modelconfig.Settings
 	err := s.Pool.QueryRow(ctx, `
 		SELECT provider, model, voice, turn_mode, turn_threshold, turn_silence_ms, enable_search, temperature, strategy
@@ -228,6 +347,10 @@ func (s *Store) Settings(ctx context.Context) (modelconfig.Settings, error) {
 	if err != nil {
 		return modelconfig.Settings{}, fmt.Errorf("read model settings: %w", err)
 	}
+	s.modelMu.Lock()
+	s.modelSettings = settings
+	s.modelSettingsAt = now
+	s.modelMu.Unlock()
 	return settings, nil
 }
 
@@ -255,28 +378,63 @@ func (s *Store) UpdateSettings(ctx context.Context, in modelconfig.SettingsInput
 	if err != nil {
 		return modelconfig.Settings{}, fmt.Errorf("update model settings: %w", err)
 	}
+	s.invalidateModelSettings()
 	return s.Settings(ctx)
 }
 
 // SelectAccount returns the next enabled account in priority order, rotating
-// across the result. Round robin is the only strategy in this release.
+// across the result and skipping accounts whose rolling minute is full. Round
+// robin is the only strategy in this release.
 func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) {
-	accounts, err := s.ListAccounts(ctx)
+	accounts, err := s.cachedAccounts(ctx)
 	if err != nil {
 		return modelconfig.Account{}, err
 	}
-	enabled := accounts[:0]
+	now := time.Now()
+	s.modelMu.Lock()
+	defer s.modelMu.Unlock()
+	eligible := make([]modelconfig.Account, 0, len(accounts))
 	for _, account := range accounts {
-		if account.IsEnabled {
-			enabled = append(enabled, account)
+		if !account.IsEnabled {
+			continue
 		}
+		usage := s.usageLocked(account.ID, now)
+		tokens, starts := usageTotals(usage)
+		if account.TPMLimit > 0 && tokens >= int64(account.TPMLimit) {
+			continue
+		}
+		if account.SessionLimit > 0 && starts >= account.SessionLimit {
+			continue
+		}
+		eligible = append(eligible, account)
 	}
-	if len(enabled) == 0 {
-		return modelconfig.Account{}, errors.New("model account: no enabled account")
+	if len(eligible) == 0 {
+		return modelconfig.Account{}, errors.New("model account: no enabled account with quota")
+	}
+	index := s.modelNext % len(eligible)
+	s.modelNext++
+	selected := eligible[index]
+	usage := s.modelUsage[selected.ID]
+	usage.starts = append(usage.starts, now)
+	return selected, nil
+}
+
+func (s *Store) cachedAccounts(ctx context.Context) ([]modelconfig.Account, error) {
+	now := time.Now()
+	s.modelMu.Lock()
+	if s.modelAccounts != nil && now.Sub(s.modelAccountsAt) < modelConfigCacheTTL {
+		accounts := append([]modelconfig.Account(nil), s.modelAccounts...)
+		s.modelMu.Unlock()
+		return accounts, nil
+	}
+	s.modelMu.Unlock()
+	accounts, err := s.loadAccounts(ctx)
+	if err != nil {
+		return nil, err
 	}
 	s.modelMu.Lock()
-	index := s.modelNext % len(enabled)
-	s.modelNext++
+	s.modelAccounts = append([]modelconfig.Account(nil), accounts...)
+	s.modelAccountsAt = now
 	s.modelMu.Unlock()
-	return enabled[index], nil
+	return accounts, nil
 }

@@ -2787,7 +2787,9 @@ type ModelAccount struct {
 	Priority             int                `json:"priority"`
 	Provider             string             `json:"provider"`
 	SessionLimit         int                `json:"sessionLimit"`
+	SessionStarts        *int               `json:"sessionStarts,omitempty"`
 	TpmLimit             int                `json:"tpmLimit"`
+	TpmUsed              *int64             `json:"tpmUsed,omitempty"`
 	UpdatedAt            *time.Time         `json:"updatedAt,omitempty"`
 	Weight               int                `json:"weight"`
 }

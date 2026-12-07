@@ -196,7 +196,8 @@ function ModelAccountsPage() {
               </Td>
               <Td className="tabular">{account.weight}</Td>
               <Td className="text-xs text-muted-foreground">
-                TPM {account.tpmLimit.toLocaleString()} · {account.sessionLimit}/min
+                TPM {(account.tpmUsed ?? 0).toLocaleString()} / {account.tpmLimit.toLocaleString()}
+                {' · '}{account.sessionStarts ?? 0} / {account.sessionLimit} {t('modelAccounts.perMin')}
                 {(account.detectedTpmLimit ?? 0) > 0 ? (
                   <span className="block">{t('modelAccounts.detected', { tpm: (account.detectedTpmLimit ?? 0).toLocaleString(), sessions: account.detectedSessionLimit ?? 0 })}</span>
                 ) : (

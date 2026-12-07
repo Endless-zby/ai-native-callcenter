@@ -1422,6 +1422,7 @@
     "deleteTitle": "Delete {{name}}?",
     "deleteHint": "New calls stop using this account immediately. Calls already in progress keep it until they end.",
     "limitHint": "Qwen’s documented TPM is 100000, input and output together. The detected value is prefilled; if no limit is detected, set the account’s own values here.",
-    "detectedMissing": "No limit detected; fill it in manually."
+    "detectedMissing": "No limit detected; fill it in manually.",
+    "perMin": "/min"
   }
 }

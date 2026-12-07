@@ -31,6 +31,8 @@ type Account struct {
 	Priority             int
 	TPMLimit             int
 	SessionLimit         int
+	TPMUsed              int64
+	SessionStarts        int
 	DetectedTPMLimit     int
 	DetectedSessionLimit int
 	LastTestAt           *time.Time

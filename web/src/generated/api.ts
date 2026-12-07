@@ -4304,6 +4304,9 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** Format: int64 */
+            tpmUsed?: number;
+            sessionStarts?: number;
         };
         ModelAccountList: {
             items: components["schemas"]["ModelAccount"][];

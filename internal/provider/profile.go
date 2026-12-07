@@ -31,6 +31,9 @@ type Profile struct {
 	// APIKey is the credential selected for one call from the model account
 	// pool. It is never logged or returned; empty falls back to APIKeyEnv.
 	APIKey string
+	// AccountID names the selected account for usage attribution and metrics.
+	// Empty when the deployment still uses the environment credential.
+	AccountID string
 
 	Style sessionStyle
 	Voice string

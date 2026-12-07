@@ -687,11 +687,25 @@ func botUAS(cfg config.Config, slots *voice.BotSlots) voice.Config {
 // meter (aicc doctor, which opens one session and paces nothing) leaves only
 // the counter.
 func voiceSessions(meter *ratemeter.Meter) aicall.SessionFactory {
-	var opts []provider.Option
-	if meter != nil {
-		opts = append(opts, provider.WithMeter(meter))
-	}
+	return voiceSessionsWithUsage(meter, nil)
+}
+
+// voiceSessionsWithUsage additionally attributes each response's tokens to
+// the model account that answered it. The attribution is in memory only and
+// runs once per response; it never touches the audio path.
+func voiceSessionsWithUsage(meter *ratemeter.Meter, record func(string, int)) aicall.SessionFactory {
 	return func(profile provider.Profile, log *slog.Logger) (provider.VoiceSession, error) {
+		var quotaMeter provider.QuotaMeter
+		if meter != nil {
+			quotaMeter = meter
+		}
+		if record != nil && profile.AccountID != "" {
+			quotaMeter = accountQuotaMeter{base: quotaMeter, accountID: profile.AccountID, record: record}
+		}
+		var opts []provider.Option
+		if quotaMeter != nil {
+			opts = append(opts, provider.WithMeter(quotaMeter))
+		}
 		obs.RecordProviderSessionStarted(profile.Name)
 		switch profile.Name {
 		case provider.NameDoubao:
@@ -699,6 +713,25 @@ func voiceSessions(meter *ratemeter.Meter) aicall.SessionFactory {
 		default:
 			return provider.New(profile, log, opts...)
 		}
+	}
+}
+
+type accountQuotaMeter struct {
+	base      provider.QuotaMeter
+	accountID string
+	record    func(string, int)
+}
+
+func (m accountQuotaMeter) TokensUsed(n int) {
+	if m.base != nil {
+		m.base.TokensUsed(n)
+	}
+	m.record(m.accountID, n)
+}
+
+func (m accountQuotaMeter) QuotaRefused() {
+	if m.base != nil {
+		m.base.QuotaRefused()
 	}
 }
 

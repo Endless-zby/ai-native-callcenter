@@ -597,6 +597,7 @@ func run() error {
 			},
 		)
 		botCfg.ModelConfig = st
+		botCfg.Sessions = voiceSessionsWithUsage(quotaMeter, st.RecordUsage)
 		orchestrator, err := aicall.NewOrchestrator(botCfg)
 		if err != nil {
 			return fmt.Errorf("build ai voice leg: %w", err)
