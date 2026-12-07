@@ -53,3 +53,30 @@ func TestFlowModelAndConversationSettingsWinOverDeployment(t *testing.T) {
 }
 
 func boolPtr(value bool) *bool { return &value }
+
+type fakeModelSource struct {
+	account  modelconfig.Account
+	settings modelconfig.Settings
+}
+
+func (f fakeModelSource) SelectAccount(context.Context) (modelconfig.Account, error) {
+	return f.account, nil
+}
+
+func (f fakeModelSource) Settings(context.Context) (modelconfig.Settings, error) {
+	return f.settings, nil
+}
+
+func TestTheSelectedAccountKeyReachesTheProviderProfile(t *testing.T) {
+	source := fakeModelSource{
+		account:  modelconfig.Account{APIKey: "selected-key", Endpoint: "wss://selected"},
+		settings: modelconfig.Settings{Model: "qwen-audio-3.1-realtime-plus", Voice: "longanqian_v3.1", TurnType: "server_vad", SilenceMs: 500, Strategy: modelconfig.StrategyRoundRobin},
+	}
+	o := &Orchestrator{cfg: OrchestratorConfig{
+		Profile: provider.QwenProfile(), ModelConfig: source,
+	}}
+	profile := o.profileFor(context.Background(), &flow.Spec{}, source.settings, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if profile.APIKey != "selected-key" || profile.Endpoint != "wss://selected" || profile.Model != "qwen-audio-3.1-realtime-plus" {
+		t.Fatalf("profile = %+v", profile)
+	}
+}

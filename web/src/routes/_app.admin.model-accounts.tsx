@@ -197,8 +197,10 @@ function ModelAccountsPage() {
               <Td className="tabular">{account.weight}</Td>
               <Td className="text-xs text-muted-foreground">
                 TPM {account.tpmLimit.toLocaleString()} · {account.sessionLimit}/min
-                {(account.detectedTpmLimit ?? 0) > 0 && account.detectedTpmLimit !== account.tpmLimit && (
-                  <span className="block">{t('modelAccounts.detected', { tpm: (account.detectedTpmLimit ?? 0).toLocaleString() })}</span>
+                {(account.detectedTpmLimit ?? 0) > 0 ? (
+                  <span className="block">{t('modelAccounts.detected', { tpm: (account.detectedTpmLimit ?? 0).toLocaleString(), sessions: account.detectedSessionLimit ?? 0 })}</span>
+                ) : (
+                  <span className="block text-destructive">{t('modelAccounts.detectedMissing')}</span>
                 )}
               </Td>
               <Td className="text-xs text-muted-foreground">
