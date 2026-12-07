@@ -93,7 +93,7 @@ function ModelAccountsPage() {
   useEventListener('MODEL_ACCOUNT_USAGE', (event) => {
     const payload = event.payload as UsagePayload | undefined
     if (!payload?.accounts) return
-    setSamples((previous) => [...previous, { at: Date.now(), accounts: payload.accounts ?? [] }].slice(-24))
+    setSamples((previous) => [...previous, { at: Date.now(), accounts: payload.accounts ?? [] }].slice(-60))
   })
 
   const chartAccounts = samples.at(-1)?.accounts ?? []
