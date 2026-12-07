@@ -94,6 +94,7 @@ function ModelAccountsPage() {
   })
 
   const chartAccounts = samples.at(-1)?.accounts ?? []
+  const liveUsage = new Map(chartAccounts.map((account) => [account.accountId, account]))
   const saving = mutations.createAccount.isPending || mutations.updateAccount.isPending
   const saveError = mutations.createAccount.isError
     ? mutations.createAccount.error
@@ -218,8 +219,11 @@ function ModelAccountsPage() {
               </Td>
               <Td className="tabular">{account.weight}</Td>
               <Td className="text-xs text-muted-foreground">
-                TPM {(account.tpmUsed ?? 0).toLocaleString()} / {account.tpmLimit.toLocaleString()}
-                {' · '}{account.sessionStarts ?? 0} / {account.sessionLimit} {t('modelAccounts.perMin')}
+                TPM {(liveUsage.get(account.id)?.tpmUsed ?? account.tpmUsed ?? 0).toLocaleString()} / {account.tpmLimit.toLocaleString()}
+                {' · '}{liveUsage.get(account.id)?.sessionStarts ?? account.sessionStarts ?? 0} / {account.sessionLimit} {t('modelAccounts.perMin')}
+                <span className="block">
+                  {t('modelAccounts.active', { count: liveUsage.get(account.id)?.activeSessions ?? account.activeSessions ?? 0 })}
+                </span>
                 {(account.detectedTpmLimit ?? 0) > 0 ? (
                   <span className="block">{t('modelAccounts.detected', { tpm: (account.detectedTpmLimit ?? 0).toLocaleString(), sessions: account.detectedSessionLimit ?? 0 })}</span>
                 ) : (
@@ -565,7 +569,7 @@ function UsageChart({
             {accounts.map((account) => (
               <Line
                 key={account.accountId}
-                type="monotone"
+                type="monotoneX"
                 dataKey={`${account.accountId}${dataKeySuffix}`}
                 name={account.accountId}
                 stroke={colorFor(account.accountId)}

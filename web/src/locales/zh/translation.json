@@ -1416,7 +1416,8 @@
     "detectedMissing": "未探测到限制，请手动填写。",
     "perMin": "/分钟",
     "usageEmpty": "正在等待模型使用量采样…",
-    "tpmChart": "近 10 分钟 TPM 使用量",
-    "rpmChart": "近 10 分钟 RPM（连接数）"
+    "tpmChart": "近 2 分钟 TPM 使用量",
+    "rpmChart": "近 2 分钟 RPM（连接数）",
+    "active": "{{count}} 个活跃连接"
   }
 }

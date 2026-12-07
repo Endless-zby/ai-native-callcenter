@@ -1425,7 +1425,8 @@
     "detectedMissing": "No limit detected; fill it in manually.",
     "perMin": "/min",
     "usageEmpty": "Waiting for model usage samples…",
-    "tpmChart": "TPM used, last 10 minutes",
-    "rpmChart": "RPM (live connections), last 10 minutes"
+    "tpmChart": "TPM used, last 2 minutes",
+    "rpmChart": "RPM (live connections), last 2 minutes",
+    "active": "{{count}} active connections"
   }
 }

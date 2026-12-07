@@ -210,6 +210,18 @@ func (s *Store) fillUsage(accounts []modelconfig.Account, now time.Time) {
 	}
 }
 
+// UsageSnapshot is the sampler's read: accounts from the short-lived account
+// cache, with the in-memory rolling usage attached. It does not query the
+// database while the cache is warm.
+func (s *Store) UsageSnapshot(ctx context.Context) ([]modelconfig.Account, error) {
+	accounts, err := s.cachedAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.fillUsage(accounts, time.Now())
+	return accounts, nil
+}
+
 // ReleaseAccount drops one live connection from the account's RPM count. It
 // is called once when the call ends, never per turn.
 func (s *Store) ReleaseAccount(accountID string) {

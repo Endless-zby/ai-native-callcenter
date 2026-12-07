@@ -13,7 +13,7 @@ import (
 
 // modelUsageAccounts is the read side of the account pool the sampler needs.
 type modelUsageAccounts interface {
-	ListAccounts(ctx context.Context) ([]modelconfig.Account, error)
+	UsageSnapshot(ctx context.Context) ([]modelconfig.Account, error)
 }
 
 // modelUsageSampler publishes the account pool's current TPM and live
@@ -23,7 +23,7 @@ func modelUsageSampler(ctx context.Context, accounts modelUsageAccounts, pub int
 	Publish(context.Context, events.Event, events.Scope) events.Event
 }, every time.Duration, log *slog.Logger) {
 	sample := func() {
-		rows, err := accounts.ListAccounts(ctx)
+		rows, err := accounts.UsageSnapshot(ctx)
 		if err != nil {
 			log.Warn("cannot sample model account usage", "error", err)
 			return
