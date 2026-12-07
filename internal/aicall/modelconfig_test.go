@@ -3,11 +3,13 @@
 package aicall
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"testing"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 )
 
@@ -18,11 +20,12 @@ func TestFlowModelAndConversationSettingsWinOverDeployment(t *testing.T) {
 		EnableSearch: true,
 	}}
 	// The default deployment model, no overrides.
-	base := o.profileFor(&flow.Spec{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	settings := modelconfig.Settings{Provider: "qwen", Model: provider.QwenProfile().Model, Voice: "longanqian_v3.1", TurnType: "server_vad", SilenceMs: 500, EnableSearch: true, Strategy: modelconfig.StrategyRoundRobin}
+	base := o.profileFor(context.Background(), &flow.Spec{}, settings, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if base.Model != provider.QwenProfile().Model {
 		t.Fatalf("base model = %s", base.Model)
 	}
-	if o.searchFor(&flow.Spec{}) != true || o.turnFor(&flow.Spec{}).Type != provider.TurnServerVAD {
+	if !o.searchFor(&flow.Spec{}, settings) || o.turnFor(&flow.Spec{}, settings).Type != provider.TurnServerVAD {
 		t.Fatal("deployment defaults were not inherited")
 	}
 
@@ -37,14 +40,14 @@ func TestFlowModelAndConversationSettingsWinOverDeployment(t *testing.T) {
 		},
 		EnableSearch: boolPtr(false),
 	}}
-	if got := o.profileFor(spec, slog.New(slog.NewTextHandler(io.Discard, nil))).Model; got != "qwen-audio-3.1-realtime-plus" {
+	if got := o.profileFor(context.Background(), spec, settings, slog.New(slog.NewTextHandler(io.Discard, nil))).Model; got != "qwen-audio-3.1-realtime-plus" {
 		t.Errorf("model = %s", got)
 	}
-	turn := o.turnFor(spec)
+	turn := o.turnFor(spec, settings)
 	if turn.Type != provider.TurnSmartV2 || !turn.IsThresholdSet || turn.Threshold != threshold {
 		t.Errorf("turn = %+v", turn)
 	}
-	if o.searchFor(spec) {
+	if o.searchFor(spec, settings) {
 		t.Error("flow did not disable search")
 	}
 }

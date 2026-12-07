@@ -559,6 +559,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&campaign.Service{},
 		&store.LedgerStore{},
 		&store.FlowStore{},
+		&store.Store{},
 		&store.AccountStore{},
 		&telephony.Adapter{},
 		fakeStreamer{},
@@ -615,6 +616,9 @@ func TestEveryBotDependencyIsPlumbed(t *testing.T) {
 		true,
 	)
 
+	// The caller supplies the database-backed source; botConfig itself is not
+	// allowed to know about the store, so the composition root sets it here.
+	cfg.ModelConfig = &store.Store{}
 	// The greeting gate is exempt only when unset, which is a real setting
 	// (today's behaviour); here it is set, so it has to arrive.
 	if missing := zeroFields(cfg, "Logger"); len(missing) > 0 {

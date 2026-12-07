@@ -26,8 +26,11 @@ type Profile struct {
 	Name     string
 	Endpoint string
 	Model    string
-	// APIKeyEnv is where the credential comes from.
+	// APIKeyEnv is where the credential comes from when APIKey is empty.
 	APIKeyEnv string
+	// APIKey is the credential selected for one call from the model account
+	// pool. It is never logged or returned; empty falls back to APIKeyEnv.
+	APIKey string
 
 	Style sessionStyle
 	Voice string

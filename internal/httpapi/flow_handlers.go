@@ -95,7 +95,7 @@ func (s *Server) GetFlow(w http.ResponseWriter, r *http.Request, flowID uuid.UUI
 			IsPublished: rev.IsPublished,
 		})
 	}
-	s.setModelDefaultsHeader(w)
+	s.setModelDefaultsHeader(w, r)
 	writeJSON(w, http.StatusOK, api.FlowDetail{
 		Flow:      flowOut(detail.Flow),
 		DraftSpec: spec,
@@ -107,7 +107,7 @@ func (s *Server) GetFlow(w http.ResponseWriter, r *http.Request, flowID uuid.UUI
 // the flow editor beside the flow it is editing. It is a response header, not
 // a field of FlowDetail: the flow contract is about one flow, while these are
 // properties of the installation, and an older client may ignore them.
-func (s *Server) setModelDefaultsHeader(w http.ResponseWriter) {
+func (s *Server) setModelDefaultsHeader(w http.ResponseWriter, r *http.Request) {
 	profile := provider.QwenProfile()
 	if !strings.EqualFold(strings.TrimSpace(s.cfg.Provider), provider.NameQwen) {
 		profile = provider.Profile{Name: s.cfg.Provider, Model: s.cfg.ProviderModel}
@@ -117,19 +117,35 @@ func (s *Server) setModelDefaultsHeader(w http.ResponseWriter) {
 		model = profile.Model
 	}
 	voice := profile.Voice
+	turnType, silence := s.cfg.TurnMode, s.cfg.TurnSilenceMs
+	threshold := any(nil)
+	if s.cfg.IsTurnThresholdSet {
+		threshold = s.cfg.TurnThreshold
+	}
+	search := s.cfg.EnableSearch
+	if s.modelConfig != nil {
+		if settings, err := s.modelConfig.Settings(r.Context()); err == nil {
+			model, voice = settings.Model, settings.Voice
+			turnType, silence, search = settings.TurnType, settings.SilenceMs, settings.EnableSearch
+			threshold = nil
+			if settings.Threshold != nil {
+				threshold = *settings.Threshold
+			}
+		}
+	}
 	payload := map[string]any{
 		"provider":        profile.Name,
 		"model":           model,
 		"voice":           voice,
-		"searchAvailable": s.cfg.EnableSearch,
-		"enableSearch":    s.cfg.EnableSearch,
+		"searchAvailable": search,
+		"enableSearch":    search,
 		"turnDetection": map[string]any{
-			"type":      s.cfg.TurnMode,
-			"silenceMs": s.cfg.TurnSilenceMs,
+			"type":      turnType,
+			"silenceMs": silence,
 		},
 	}
-	if s.cfg.IsTurnThresholdSet {
-		payload["turnDetection"].(map[string]any)["threshold"] = s.cfg.TurnThreshold
+	if threshold != nil {
+		payload["turnDetection"].(map[string]any)["threshold"] = threshold
 	}
 	encoded, err := json.Marshal(payload)
 	if err != nil {

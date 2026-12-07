@@ -400,7 +400,10 @@ const requestIDHeader = "X-Request-Id"
 // environment named by the profile, so a missing key fails here rather than
 // mid-call.
 func New(profile Profile, log *slog.Logger, opts ...Option) (*Realtime, error) {
-	apiKey := os.Getenv(profile.APIKeyEnv)
+	apiKey := profile.APIKey
+	if apiKey == "" {
+		apiKey = os.Getenv(profile.APIKeyEnv)
+	}
 	if apiKey == "" {
 		return nil, fmt.Errorf("provider %s: %s is not set", profile.Name, profile.APIKeyEnv)
 	}

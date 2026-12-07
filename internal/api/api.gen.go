@@ -739,6 +739,57 @@ func (e MissedReason) Valid() bool {
 	}
 }
 
+// Defines values for ModelSettingsStrategy.
+const (
+	ModelSettingsStrategyRoundRobin ModelSettingsStrategy = "round_robin"
+)
+
+// Valid indicates whether the value is a known member of the ModelSettingsStrategy enum.
+func (e ModelSettingsStrategy) Valid() bool {
+	switch e {
+	case ModelSettingsStrategyRoundRobin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelSettingsUpdateStrategy.
+const (
+	ModelSettingsUpdateStrategyRoundRobin ModelSettingsUpdateStrategy = "round_robin"
+)
+
+// Valid indicates whether the value is a known member of the ModelSettingsUpdateStrategy enum.
+func (e ModelSettingsUpdateStrategy) Valid() bool {
+	switch e {
+	case ModelSettingsUpdateStrategyRoundRobin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelTurnDetectionType.
+const (
+	ModelTurnDetectionTypeServerVad   ModelTurnDetectionType = "server_vad"
+	ModelTurnDetectionTypeSmartTurn   ModelTurnDetectionType = "smart_turn"
+	ModelTurnDetectionTypeSmartTurnV2 ModelTurnDetectionType = "smart_turn_v2"
+)
+
+// Valid indicates whether the value is a known member of the ModelTurnDetectionType enum.
+func (e ModelTurnDetectionType) Valid() bool {
+	switch e {
+	case ModelTurnDetectionTypeServerVad:
+		return true
+	case ModelTurnDetectionTypeSmartTurn:
+		return true
+	case ModelTurnDetectionTypeSmartTurnV2:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MonitorMode.
 const (
 	MonitorModeBARGE   MonitorMode = "BARGE"
@@ -2719,6 +2770,105 @@ type LoginRequest struct {
 // It describes one journey: an inbound caller who wanted a person. Every value is a place on that journey, so the field is deliberately absent on the calls that were never on it — an outbound call this platform placed, a call between two extensions, and an inbound call that never reached a queue or an agent (a number this deployment does not serve, or a caller who hung up on a direct extension before it was picked up). Those did not go unserved; they did not go. Why they ended is hangupCause, which says it exactly, and a NO_ANSWER row with no missedReason is that and not a gap. Counting missed calls therefore means counting this field, never counting NO_ANSWER.
 type MissedReason string
 
+// ModelAccount defines model for ModelAccount.
+type ModelAccount struct {
+	CreatedAt            *time.Time         `json:"createdAt,omitempty"`
+	DetectedSessionLimit *int               `json:"detectedSessionLimit,omitempty"`
+	DetectedTpmLimit     *int               `json:"detectedTpmLimit,omitempty"`
+	Endpoint             *string            `json:"endpoint,omitempty"`
+	ID                   openapi_types.UUID `json:"id"`
+	IsEnabled            bool               `json:"isEnabled"`
+	KeyHint              string             `json:"keyHint"`
+	LastTestAt           *time.Time         `json:"lastTestAt,omitempty"`
+	LastTestError        *string            `json:"lastTestError,omitempty"`
+	LastTestLatencyMs    *int               `json:"lastTestLatencyMs,omitempty"`
+	LastTestOk           bool               `json:"lastTestOk"`
+	Name                 string             `json:"name"`
+	Priority             int                `json:"priority"`
+	Provider             string             `json:"provider"`
+	SessionLimit         int                `json:"sessionLimit"`
+	TpmLimit             int                `json:"tpmLimit"`
+	UpdatedAt            *time.Time         `json:"updatedAt,omitempty"`
+	Weight               int                `json:"weight"`
+}
+
+// ModelAccountCreate defines model for ModelAccountCreate.
+type ModelAccountCreate struct {
+	APIKey       string  `json:"apiKey"`
+	Endpoint     *string `json:"endpoint,omitempty"`
+	IsEnabled    *bool   `json:"isEnabled,omitempty"`
+	Name         string  `json:"name"`
+	Priority     *int    `json:"priority,omitempty"`
+	Provider     *string `json:"provider,omitempty"`
+	SessionLimit *int    `json:"sessionLimit,omitempty"`
+	TpmLimit     *int    `json:"tpmLimit,omitempty"`
+	Weight       *int    `json:"weight,omitempty"`
+}
+
+// ModelAccountList defines model for ModelAccountList.
+type ModelAccountList struct {
+	Items []ModelAccount `json:"items"`
+}
+
+// ModelAccountTestResult defines model for ModelAccountTestResult.
+type ModelAccountTestResult struct {
+	LatencyMs int     `json:"latencyMs"`
+	Message   *string `json:"message,omitempty"`
+	Model     *string `json:"model,omitempty"`
+	Ok        bool    `json:"ok"`
+}
+
+// ModelAccountUpdate defines model for ModelAccountUpdate.
+type ModelAccountUpdate struct {
+	APIKey       *string `json:"apiKey,omitempty"`
+	Endpoint     *string `json:"endpoint,omitempty"`
+	IsEnabled    *bool   `json:"isEnabled,omitempty"`
+	Name         *string `json:"name,omitempty"`
+	Priority     *int    `json:"priority,omitempty"`
+	Provider     *string `json:"provider,omitempty"`
+	SessionLimit *int    `json:"sessionLimit,omitempty"`
+	TpmLimit     *int    `json:"tpmLimit,omitempty"`
+	Weight       *int    `json:"weight,omitempty"`
+}
+
+// ModelSettings defines model for ModelSettings.
+type ModelSettings struct {
+	EnableSearch  bool                  `json:"enableSearch"`
+	Model         string                `json:"model"`
+	Provider      string                `json:"provider"`
+	Strategy      ModelSettingsStrategy `json:"strategy"`
+	Temperature   *float32              `json:"temperature,omitempty"`
+	TurnDetection ModelTurnDetection    `json:"turnDetection"`
+	Voice         string                `json:"voice"`
+}
+
+// ModelSettingsStrategy defines model for ModelSettings.Strategy.
+type ModelSettingsStrategy string
+
+// ModelSettingsUpdate defines model for ModelSettingsUpdate.
+type ModelSettingsUpdate struct {
+	EnableSearch  bool                        `json:"enableSearch"`
+	Model         string                      `json:"model"`
+	Provider      string                      `json:"provider"`
+	Strategy      ModelSettingsUpdateStrategy `json:"strategy"`
+	Temperature   *float32                    `json:"temperature,omitempty"`
+	TurnDetection ModelTurnDetection          `json:"turnDetection"`
+	Voice         string                      `json:"voice"`
+}
+
+// ModelSettingsUpdateStrategy defines model for ModelSettingsUpdate.Strategy.
+type ModelSettingsUpdateStrategy string
+
+// ModelTurnDetection defines model for ModelTurnDetection.
+type ModelTurnDetection struct {
+	SilenceMs *int                   `json:"silenceMs,omitempty"`
+	Threshold *float32               `json:"threshold,omitempty"`
+	Type      ModelTurnDetectionType `json:"type"`
+}
+
+// ModelTurnDetectionType defines model for ModelTurnDetection.Type.
+type ModelTurnDetectionType string
+
 // MonitorMode LISTEN: the supervisor hears both sides and is heard by nobody. WHISPER: the agent also hears the supervisor. BARGE: both parties hear the supervisor.
 type MonitorMode string
 
@@ -4146,6 +4296,15 @@ type UpdateFlowDraftJSONRequestBody = FlowDraftWrite
 // PublishFlowJSONRequestBody defines body for PublishFlow for application/json ContentType.
 type PublishFlowJSONRequestBody = FlowPublish
 
+// CreateModelAccountJSONRequestBody defines body for CreateModelAccount for application/json ContentType.
+type CreateModelAccountJSONRequestBody = ModelAccountCreate
+
+// UpdateModelAccountJSONRequestBody defines body for UpdateModelAccount for application/json ContentType.
+type UpdateModelAccountJSONRequestBody = ModelAccountUpdate
+
+// UpdateModelSettingsJSONRequestBody defines body for UpdateModelSettings for application/json ContentType.
+type UpdateModelSettingsJSONRequestBody = ModelSettingsUpdate
+
 // CreateQueueJSONRequestBody defines body for CreateQueue for application/json ContentType.
 type CreateQueueJSONRequestBody = QueueWrite
 
@@ -4448,6 +4607,27 @@ type ServerInterface interface {
 	// GetFlowRevision One revision, with its spec
 	// (GET /flows/{flowId}/revisions/{revisionId})
 	GetFlowRevision(w http.ResponseWriter, r *http.Request, flowID openapi_types.UUID, revisionID openapi_types.UUID)
+	// ListModelAccounts List model accounts
+	// (GET /model-accounts)
+	ListModelAccounts(w http.ResponseWriter, r *http.Request)
+	// CreateModelAccount Add a model account
+	// (POST /model-accounts)
+	CreateModelAccount(w http.ResponseWriter, r *http.Request)
+	// DeleteModelAccount Delete a model account
+	// (DELETE /model-accounts/{accountId})
+	DeleteModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID)
+	// UpdateModelAccount Update a model account
+	// (PATCH /model-accounts/{accountId})
+	UpdateModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID)
+	// TestModelAccount Test a model account connection
+	// (POST /model-accounts/{accountId}/test)
+	TestModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID)
+	// GetModelSettings Read model defaults
+	// (GET /model-settings)
+	GetModelSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateModelSettings Update model defaults
+	// (PUT /model-settings)
+	UpdateModelSettings(w http.ResponseWriter, r *http.Request)
 	// GetOpenAPI This contract
 	// (GET /openapi.json)
 	GetOpenAPI(w http.ResponseWriter, r *http.Request)
@@ -5087,6 +5267,48 @@ func (_ Unimplemented) PublishFlow(w http.ResponseWriter, r *http.Request, flowI
 // GetFlowRevision One revision, with its spec
 // (GET /flows/{flowId}/revisions/{revisionId})
 func (_ Unimplemented) GetFlowRevision(w http.ResponseWriter, r *http.Request, flowID openapi_types.UUID, revisionID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListModelAccounts List model accounts
+// (GET /model-accounts)
+func (_ Unimplemented) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateModelAccount Add a model account
+// (POST /model-accounts)
+func (_ Unimplemented) CreateModelAccount(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteModelAccount Delete a model account
+// (DELETE /model-accounts/{accountId})
+func (_ Unimplemented) DeleteModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateModelAccount Update a model account
+// (PATCH /model-accounts/{accountId})
+func (_ Unimplemented) UpdateModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestModelAccount Test a model account connection
+// (POST /model-accounts/{accountId}/test)
+func (_ Unimplemented) TestModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetModelSettings Read model defaults
+// (GET /model-settings)
+func (_ Unimplemented) GetModelSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateModelSettings Update model defaults
+// (PUT /model-settings)
+func (_ Unimplemented) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7953,6 +8175,140 @@ func (siw *ServerInterfaceWrapper) GetFlowRevision(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListModelAccounts operation middleware
+func (siw *ServerInterfaceWrapper) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListModelAccounts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateModelAccount operation middleware
+func (siw *ServerInterfaceWrapper) CreateModelAccount(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateModelAccount(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteModelAccount operation middleware
+func (siw *ServerInterfaceWrapper) DeleteModelAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", chi.URLParam(r, "accountId"), &accountID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteModelAccount(w, r, accountID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateModelAccount operation middleware
+func (siw *ServerInterfaceWrapper) UpdateModelAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", chi.URLParam(r, "accountId"), &accountID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateModelAccount(w, r, accountID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestModelAccount operation middleware
+func (siw *ServerInterfaceWrapper) TestModelAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", chi.URLParam(r, "accountId"), &accountID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestModelAccount(w, r, accountID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetModelSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetModelSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetModelSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateModelSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateModelSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOpenAPI operation middleware
 func (siw *ServerInterfaceWrapper) GetOpenAPI(w http.ResponseWriter, r *http.Request) {
 
@@ -9477,6 +9833,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/flows/{flowId}/revisions/{revisionId}", wrapper.GetFlowRevision)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/model-accounts", wrapper.ListModelAccounts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/model-accounts", wrapper.CreateModelAccount)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/model-accounts/{accountId}", wrapper.DeleteModelAccount)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/model-accounts/{accountId}", wrapper.UpdateModelAccount)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/model-accounts/{accountId}/test", wrapper.TestModelAccount)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/model-settings", wrapper.GetModelSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/model-settings", wrapper.UpdateModelSettings)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/openapi.json", wrapper.GetOpenAPI)

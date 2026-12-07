@@ -94,6 +94,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"DELETE /model-accounts/{accountId}": {
+		OperationID:   "DeleteModelAccount",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"DELETE /queues/{queueId}": {
 		OperationID:   "deleteQueue",
 		SessionScopes: []string{"config:write"},
@@ -293,6 +299,16 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"config:read"},
 		KeyScopes:     []string{"config:read"},
 	},
+	"GET /model-accounts": {
+		OperationID:   "ListModelAccounts",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
+	"GET /model-settings": {
+		OperationID:   "GetModelSettings",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
 	"GET /openapi.json": {
 		OperationID:   "getOpenAPI",
 		IsAnonymous:   true,
@@ -415,6 +431,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "updateCampaign",
 		SessionScopes: []string{"campaigns:write"},
 		KeyScopes:     []string{"campaigns:write"},
+		NeedsCSRF:     true,
+	},
+	"PATCH /model-accounts/{accountId}": {
+		OperationID:   "UpdateModelAccount",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
 	"POST /agent/login": {
@@ -651,6 +673,18 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"POST /model-accounts": {
+		OperationID:   "CreateModelAccount",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"POST /model-accounts/{accountId}/test": {
+		OperationID:   "TestModelAccount",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"POST /queues": {
 		OperationID:   "createQueue",
 		SessionScopes: []string{"config:write"},
@@ -719,6 +753,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 	},
 	"PUT /flows/{flowId}": {
 		OperationID:   "updateFlowDraft",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"PUT /model-settings": {
+		OperationID:   "UpdateModelSettings",
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,

@@ -99,6 +99,7 @@ type Server struct {
 	ledger      *store.LedgerStore
 	postCall    PostCallTranscriber
 	flows       FlowService
+	modelConfig ModelConfigService
 	accounts    AccountService
 	trunks      TrunkReader
 	recordings  RecordingStreamer
@@ -140,6 +141,9 @@ type Deps struct {
 	// Flows are the conversations the bot runs; nil hides the flow endpoints
 	// and leaves `aicc flowadd` as the only way in.
 	Flows FlowService
+	// ModelConfig manages provider accounts and inherited model defaults; nil
+	// hides those endpoints.
+	ModelConfig ModelConfigService
 	// Accounts provisions people; nil leaves `aicc useradd` as the only way in.
 	Accounts AccountService
 	// Trunks reports the gateways the switch holds; nil leaves the card empty.
@@ -186,6 +190,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		ledger:      deps.Ledger,
 		postCall:    deps.PostCall,
 		flows:       deps.Flows,
+		modelConfig: deps.ModelConfig,
 		accounts:    deps.Accounts,
 		trunks:      deps.Trunks,
 		recordings:  deps.Recordings,
@@ -348,6 +353,16 @@ func (s *Server) router() chi.Router {
 					private.Put("/flows/{flowId}", op.UpdateFlowDraft)
 					private.Post("/flows/{flowId}/publish", op.PublishFlow)
 					private.Get("/flows/{flowId}/revisions/{revisionId}", op.GetFlowRevision)
+				}
+
+				if s.modelConfig != nil {
+					private.Get("/model-accounts", op.ListModelAccounts)
+					private.Post("/model-accounts", op.CreateModelAccount)
+					private.Patch("/model-accounts/{accountId}", op.UpdateModelAccount)
+					private.Delete("/model-accounts/{accountId}", op.DeleteModelAccount)
+					private.Post("/model-accounts/{accountId}/test", op.TestModelAccount)
+					private.Get("/model-settings", op.GetModelSettings)
+					private.Put("/model-settings", op.UpdateModelSettings)
 				}
 
 				if s.ledger != nil {

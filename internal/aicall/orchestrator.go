@@ -16,6 +16,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/phonenum"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
@@ -198,9 +199,12 @@ type OrchestratorConfig struct {
 	// IsEchoSuppressionEnabled is AICC_BOT_ECHO_SUPPRESS; see
 	// Config.IsEchoSuppressionEnabled. False is off.
 	IsEchoSuppressionEnabled bool
-	// Profile is the provider this deployment runs, resolved at startup. The
-	// same one answers every call, whatever language it is in.
+	// Profile is the deployment's provider shape. The credential and the
+	// model defaults may come from ModelConfig for each call.
 	Profile provider.Profile
+	// ModelConfig supplies the account pool and inherited defaults. Nil keeps
+	// the pre-account-pool behaviour: Profile and the fields below.
+	ModelConfig modelconfig.Source
 	// Turn is the deployment's turn-detection choice. Zero means the
 	// provider's default (server_vad at 500 ms).
 	Turn provider.TurnDetection
@@ -494,7 +498,8 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 		runtime.OfferRecordLead(ctx)
 	}
 
-	profile := o.profileFor(spec, log)
+	settings := o.settingsFor(ctx)
+	profile := o.profileFor(ctx, spec, settings, log)
 	if err := o.startSession(ctx, actions.isCampaign(), log); err != nil {
 		// The call ended while its start waited: no start was counted and
 		// there is nobody to rescue.
@@ -513,7 +518,13 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 		})
 	}
 
-	sessionCfg := o.sessionConfig(sessionConfigFor(spec, runtime, language, o.searchFor(spec), o.turnFor(spec)), actions.isArmed, log)
+	sessionCfg := o.sessionConfig(sessionConfigFor(spec, runtime, language, o.searchFor(spec, settings), o.turnFor(spec, settings)), actions.isArmed, log)
+	if sessionCfg.Session.Voice == "" {
+		sessionCfg.Session.Voice = settings.Voice
+	}
+	if sessionCfg.Session.Temperature == nil {
+		sessionCfg.Session.Temperature = settings.Temperature
+	}
 	if profile.Name == provider.NameQwen && spec.Global.Voice != "" && !provider.VoiceSupported(profile, profile.Model, spec.Global.Voice) {
 		log.Warn("flow voice is not offered by the selected model; using the provider default",
 			"voice", spec.Global.Voice, "model", profile.Model)
@@ -569,11 +580,57 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 	return nil
 }
 
-// profileFor is the deployment profile with the flow's model applied. Publish
-// validates the name; a stored revision with an unknown one keeps running on
-// the deployment default rather than failing every call.
-func (o *Orchestrator) profileFor(spec *flow.Spec, log *slog.Logger) provider.Profile {
+// settingsFor reads the deployment defaults for one call. A database error
+// falls back to the environment values the process started with, so a
+// configuration read failure does not make every call unusable.
+func (o *Orchestrator) settingsFor(ctx context.Context) modelconfig.Settings {
+	settings := modelconfig.Settings{
+		Provider: o.cfg.Profile.Name, Model: o.cfg.Profile.Model, Voice: o.cfg.Profile.Voice,
+		TurnType: o.cfg.Turn.Type, SilenceMs: o.cfg.Turn.SilenceMs,
+		EnableSearch: o.cfg.EnableSearch, Strategy: modelconfig.StrategyRoundRobin,
+	}
+	if o.cfg.Turn.IsThresholdSet {
+		v := o.cfg.Turn.Threshold
+		settings.Threshold = &v
+	}
+	if o.cfg.ModelConfig == nil {
+		return settings
+	}
+	stored, err := o.cfg.ModelConfig.Settings(ctx)
+	if err != nil {
+		o.log.Warn("cannot read model defaults; using startup defaults", "error", err)
+		return settings
+	}
+	return stored
+}
+
+// profileFor is the deployment profile with the selected account, the
+// deployment model and the flow's model applied. Publish validates the flow
+// name; a stored revision with an unknown one keeps running on the deployment
+// default rather than failing every call.
+func (o *Orchestrator) profileFor(ctx context.Context, spec *flow.Spec, settings modelconfig.Settings, log *slog.Logger) provider.Profile {
 	profile := o.cfg.Profile
+	if o.cfg.ModelConfig != nil {
+		if account, err := o.cfg.ModelConfig.SelectAccount(ctx); err != nil {
+			log.Warn("no model account is available; using the startup provider profile", "error", err)
+		} else {
+			profile.APIKey = account.APIKey
+			if account.Endpoint != "" {
+				profile.Endpoint = account.Endpoint
+			}
+			if account.TPMLimit > 0 {
+				profile.TokenLimit = account.TPMLimit
+			}
+			if account.SessionLimit > 0 {
+				profile.SessionLimit = account.SessionLimit
+			}
+		}
+	}
+	baseModel := profile.Model
+	if settings.Model != "" && provider.ModelSupported(profile, settings.Model) {
+		baseModel = settings.Model
+	}
+	profile.Model = baseModel
 	if spec.Global.Model == "" || spec.Global.Model == profile.Model {
 		return profile
 	}
@@ -586,10 +643,21 @@ func (o *Orchestrator) profileFor(spec *flow.Spec, log *slog.Logger) provider.Pr
 	return profile
 }
 
-// turnFor is the flow's turn detection, or the deployment's when it names
-// none. The flow's fields were validated when it was published.
-func (o *Orchestrator) turnFor(spec *flow.Spec) provider.TurnDetection {
+// turnFor is the flow's turn detection, or the deployment default from the
+// model settings when it names none.
+func (o *Orchestrator) turnFor(spec *flow.Spec, settings modelconfig.Settings) provider.TurnDetection {
 	turn := o.cfg.Turn
+	if settings.TurnType != "" {
+		turn.Type = settings.TurnType
+		if settings.Threshold != nil {
+			turn.Threshold = *settings.Threshold
+			turn.IsThresholdSet = true
+		} else {
+			turn.Threshold = 0
+			turn.IsThresholdSet = false
+		}
+		turn.SilenceMs = settings.SilenceMs
+	}
 	detection := spec.Global.TurnDetection
 	if detection == nil {
 		return turn
@@ -608,11 +676,14 @@ func (o *Orchestrator) turnFor(spec *flow.Spec) provider.TurnDetection {
 	return turn
 }
 
-// searchFor applies the flow's search choice under the deployment capability.
-// Search is never enabled by a flow when the deployment has it off.
-func (o *Orchestrator) searchFor(spec *flow.Spec) bool {
-	if !o.cfg.EnableSearch || spec.Global.EnableSearch == nil {
-		return o.cfg.EnableSearch
+// searchFor applies the flow's search choice under the deployment default.
+// A deployment with search off never lets a flow turn it on.
+func (o *Orchestrator) searchFor(spec *flow.Spec, settings modelconfig.Settings) bool {
+	if !settings.EnableSearch {
+		return false
+	}
+	if spec.Global.EnableSearch == nil {
+		return true
 	}
 	return *spec.Global.EnableSearch
 }

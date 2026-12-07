@@ -2066,6 +2066,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List model accounts */
+        get: operations["ListModelAccounts"];
+        put?: never;
+        /** Add a model account */
+        post: operations["CreateModelAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a model account */
+        delete: operations["DeleteModelAccount"];
+        options?: never;
+        head?: never;
+        /** Update a model account */
+        patch: operations["UpdateModelAccount"];
+        trace?: never;
+    };
+    "/model-accounts/{accountId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a model account connection */
+        post: operations["TestModelAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read model defaults */
+        get: operations["GetModelSettings"];
+        /** Update model defaults */
+        put: operations["UpdateModelSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     cdrDelivery: {
@@ -4203,6 +4274,92 @@ export interface components {
             targetKind: "USER" | "GATEWAY" | "QUEUE" | "PUBLIC" | "TRANSFER" | "LUA" | "SIP" | "LOOPBACK" | "NONE";
             target?: string;
             note?: string;
+        };
+        ModelTurnDetection: {
+            /** @enum {string} */
+            type: "server_vad" | "smart_turn" | "smart_turn_v2";
+            threshold?: number | null;
+            silenceMs?: number | null;
+        };
+        ModelAccount: {
+            /** Format: uuid */
+            id: string;
+            provider: string;
+            name: string;
+            keyHint: string;
+            endpoint?: string;
+            isEnabled: boolean;
+            weight: number;
+            priority: number;
+            tpmLimit: number;
+            sessionLimit: number;
+            detectedTpmLimit?: number;
+            detectedSessionLimit?: number;
+            /** Format: date-time */
+            lastTestAt?: string | null;
+            lastTestOk: boolean;
+            lastTestLatencyMs?: number;
+            lastTestError?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        ModelAccountList: {
+            items: components["schemas"]["ModelAccount"][];
+        };
+        ModelAccountCreate: {
+            provider?: string;
+            name: string;
+            apiKey: string;
+            endpoint?: string;
+            /** @default true */
+            isEnabled?: boolean;
+            /** @default 1 */
+            weight?: number;
+            /** @default 0 */
+            priority?: number;
+            /** @default 100000 */
+            tpmLimit?: number;
+            /** @default 60 */
+            sessionLimit?: number;
+        };
+        ModelAccountUpdate: {
+            provider?: string;
+            name?: string;
+            apiKey?: string;
+            endpoint?: string;
+            isEnabled?: boolean;
+            weight?: number;
+            priority?: number;
+            tpmLimit?: number;
+            sessionLimit?: number;
+        };
+        ModelAccountTestResult: {
+            ok: boolean;
+            latencyMs: number;
+            model?: string;
+            message?: string;
+        };
+        ModelSettings: {
+            provider: string;
+            model: string;
+            voice: string;
+            turnDetection: components["schemas"]["ModelTurnDetection"];
+            enableSearch: boolean;
+            temperature?: number | null;
+            /** @enum {string} */
+            strategy: "round_robin";
+        };
+        ModelSettingsUpdate: {
+            provider: string;
+            model: string;
+            voice: string;
+            turnDetection: components["schemas"]["ModelTurnDetection"];
+            enableSearch: boolean;
+            temperature?: number | null;
+            /** @enum {string} */
+            strategy: "round_robin";
         };
     };
     responses: {
@@ -7880,6 +8037,186 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    ListModelAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccountList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    CreateModelAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelAccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Account */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccount"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    DeleteModelAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    UpdateModelAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelAccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description Account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccount"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    TestModelAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccountTestResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    GetModelSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    UpdateModelSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     cdrDelivery: {

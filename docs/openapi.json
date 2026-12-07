@@ -153,12 +153,12 @@
         "security": [
           {
             "cookieSession": [
-            "logs:read"
+              "logs:read"
             ]
           },
           {
             "apiKeyBearer": [
-            "logs:read"
+              "logs:read"
             ]
           }
         ]
@@ -215,12 +215,12 @@
         "security": [
           {
             "cookieSession": [
-            "logs:read"
+              "logs:read"
             ]
           },
           {
             "apiKeyBearer": [
-            "logs:read"
+              "logs:read"
             ]
           }
         ]
@@ -289,12 +289,12 @@
         "security": [
           {
             "cookieSession": [
-            "logs:read"
+              "logs:read"
             ]
           },
           {
             "apiKeyBearer": [
-            "logs:read"
+              "logs:read"
             ]
           }
         ]
@@ -455,12 +455,12 @@
         "security": [
           {
             "cookieSession": [
-            "logs:read"
+              "logs:read"
             ]
           },
           {
             "apiKeyBearer": [
-            "logs:read"
+              "logs:read"
             ]
           }
         ]
@@ -523,12 +523,12 @@
         "security": [
           {
             "cookieSession": [
-            "logs:read"
+              "logs:read"
             ]
           },
           {
             "apiKeyBearer": [
-            "logs:read"
+              "logs:read"
             ]
           }
         ]
@@ -591,12 +591,12 @@
         "security": [
           {
             "cookieSession": [
-            "logs:read"
+              "logs:read"
             ]
           },
           {
             "apiKeyBearer": [
-            "logs:read"
+              "logs:read"
             ]
           }
         ]
@@ -7933,6 +7933,364 @@
           }
         }
       }
+    },
+    "/model-accounts": {
+      "get": {
+        "operationId": "ListModelAccounts",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "List model accounts",
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccountList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateModelAccount",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Add a model account",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelAccountCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/model-accounts/{accountId}": {
+      "patch": {
+        "operationId": "UpdateModelAccount",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Update a model account",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelAccountUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DeleteModelAccount",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Delete a model account",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/model-accounts/{accountId}/test": {
+      "post": {
+        "operationId": "TestModelAccount",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Test a model account connection",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Test result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccountTestResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/model-settings": {
+      "get": {
+        "operationId": "GetModelSettings",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Read model defaults",
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UpdateModelSettings",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Update model defaults",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -13714,6 +14072,317 @@
           },
           "note": {
             "type": "string"
+          }
+        }
+      },
+      "ModelTurnDetection": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "server_vad",
+              "smart_turn",
+              "smart_turn_v2"
+            ]
+          },
+          "threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -1,
+            "maximum": 1
+          },
+          "silenceMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 6000
+          }
+        }
+      },
+      "ModelAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "name",
+          "keyHint",
+          "isEnabled",
+          "weight",
+          "priority",
+          "tpmLimit",
+          "sessionLimit",
+          "lastTestOk"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "keyHint": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessionLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "detectedTpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "detectedSessionLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastTestAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastTestOk": {
+            "type": "boolean"
+          },
+          "lastTestLatencyMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastTestError": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ModelAccountList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAccount"
+            }
+          }
+        }
+      },
+      "ModelAccountCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "apiKey"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "apiKey": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 1
+          },
+          "priority": {
+            "type": "integer",
+            "default": 0
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 100000
+          },
+          "sessionLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 60
+          }
+        }
+      },
+      "ModelAccountUpdate": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "apiKey": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessionLimit": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ModelAccountTestResult": {
+        "type": "object",
+        "required": [
+          "ok",
+          "latencyMs"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "latencyMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ModelSettings": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "voice",
+          "turnDetection",
+          "enableSearch",
+          "strategy"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "turnDetection": {
+            "$ref": "#/components/schemas/ModelTurnDetection"
+          },
+          "enableSearch": {
+            "type": "boolean"
+          },
+          "temperature": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "round_robin"
+            ]
+          }
+        }
+      },
+      "ModelSettingsUpdate": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "voice",
+          "turnDetection",
+          "enableSearch",
+          "strategy"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "turnDetection": {
+            "$ref": "#/components/schemas/ModelTurnDetection"
+          },
+          "enableSearch": {
+            "type": "boolean"
+          },
+          "temperature": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "round_robin"
+            ]
           }
         }
       }

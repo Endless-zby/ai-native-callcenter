@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -28,6 +29,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/esl"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/outbound"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
@@ -45,6 +47,13 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/webhook"
 	"github.com/rasonyang/ai-native-callcenter/web"
 )
+
+func positiveOr(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
 
 func main() {
 	// Subcommands come before the server so an operator can bootstrap the
@@ -134,6 +143,23 @@ func run() error {
 	profile, err := voiceProfile(cfg)
 	if err != nil {
 		return fmt.Errorf("AICC_PROVIDER: %w", err)
+	}
+	importKey := os.Getenv(profile.APIKeyEnv)
+	if strings.EqualFold(profile.Name, provider.NameQwen) {
+		importKey = os.Getenv("ALIYUN_API_KEY")
+	}
+	defaults := modelconfig.Settings{
+		Provider: profile.Name, Model: profile.Model, Voice: profile.Voice,
+		TurnType: cfg.TurnMode, SilenceMs: cfg.TurnSilenceMs,
+		EnableSearch: cfg.EnableSearch, Strategy: modelconfig.StrategyRoundRobin,
+	}
+	if cfg.IsTurnThresholdSet {
+		v := cfg.TurnThreshold
+		defaults.Threshold = &v
+	}
+	if err := st.EnsureModelConfig(ctx, defaults, importKey, cfg.ProviderEndpoint,
+		positiveOr(profile.TokenLimit, 100000), positiveOr(profile.SessionLimit, 60)); err != nil {
+		return fmt.Errorf("model accounts: %w", err)
 	}
 	st.FlowPublishRules = flowPublishRules(cfg, profile)
 	st.FlowDraftChecks = flowDraftChecks(cfg)
@@ -531,13 +557,15 @@ func run() error {
 			"quota", providerQuotaSummary(cfg, profile))
 		obs.SetProviderQuota(profile.Name, perMinute(profile.SessionLimit, profile.SessionPeriod),
 			perMinute(profile.TokenLimit, profile.TokenPeriod))
-		reportMissingProviderKey(slog.Default(), profile, os.Getenv)
+		if accounts, err := st.ListAccounts(ctx); err != nil || len(accounts) == 0 {
+			reportMissingProviderKey(slog.Default(), profile, os.Getenv)
+		}
 
 		backend, err := toolBackend(cfg)
 		if err != nil {
 			return err
 		}
-		orchestrator, err := aicall.NewOrchestrator(botConfig(
+		botCfg := botConfig(
 			botUAS(cfg, botSlots),
 			catalogSvc,
 			st.Flows(),
@@ -567,7 +595,9 @@ func run() error {
 				Threshold:      cfg.TurnThreshold,
 				IsThresholdSet: cfg.IsTurnThresholdSet,
 			},
-		))
+		)
+		botCfg.ModelConfig = st
+		orchestrator, err := aicall.NewOrchestrator(botCfg)
 		if err != nil {
 			return fmt.Errorf("build ai voice leg: %w", err)
 		}
@@ -597,31 +627,35 @@ func run() error {
 
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
-		Handler: httpapi.New(cfg, apiDeps(
-			authSvc,
-			hub,
-			agentSvc,
-			agentDirectory{st},
-			coordinator,
-			transcripts,
-			catalogSvc,
-			st.Contacts(),
-			st.DNC(),
-			st.TestNumbers(),
-			campaignSvc,
-			st.Ledger(),
-			st.Flows(),
-			st.Accounts(),
-			adapter,
-			recordings,
-			st.Ledger(),
-			outboundSvc,
-			st.Webhooks(),
-			httpapi.APIKeys{APIKeyStore: st.APIKeys()},
-			sipSessions,
-			postCallAPI,
-			spa,
-		)).Handler(),
+		Handler: func() http.Handler {
+			deps := apiDeps(
+				authSvc,
+				hub,
+				agentSvc,
+				agentDirectory{st},
+				coordinator,
+				transcripts,
+				catalogSvc,
+				st.Contacts(),
+				st.DNC(),
+				st.TestNumbers(),
+				campaignSvc,
+				st.Ledger(),
+				st.Flows(),
+				st,
+				st.Accounts(),
+				adapter,
+				recordings,
+				st.Ledger(),
+				outboundSvc,
+				st.Webhooks(),
+				httpapi.APIKeys{APIKeyStore: st.APIKeys()},
+				sipSessions,
+				postCallAPI,
+				spa,
+			)
+			return httpapi.New(cfg, deps).Handler()
+		}(),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: the event stream is long-lived.
 		IdleTimeout: 120 * time.Second,
