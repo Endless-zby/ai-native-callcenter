@@ -156,7 +156,7 @@ func (s *Store) CreateAccount(ctx context.Context, in modelconfig.AccountInput) 
 	}
 	_, err = s.Pool.Exec(ctx, `
 		INSERT INTO model_accounts (id, provider, name, api_key, key_hint, endpoint, is_enabled, weight, priority, tpm_limit, session_limit, detected_tpm_limit, detected_session_limit)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$10,$11)`,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,100000,60)`,
 		id, in.Provider, in.Name, in.APIKey, modelKeyHint(in.APIKey), in.Endpoint, in.IsEnabled, in.Weight, in.Priority, in.TPMLimit, in.SessionLimit)
 	if err != nil {
 		return modelconfig.Account{}, fmt.Errorf("create model account: %w", err)

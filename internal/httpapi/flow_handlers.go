@@ -123,6 +123,7 @@ func (s *Server) setModelDefaultsHeader(w http.ResponseWriter, r *http.Request) 
 		threshold = s.cfg.TurnThreshold
 	}
 	search := s.cfg.EnableSearch
+	var temperature *float64
 	if s.modelConfig != nil {
 		if settings, err := s.modelConfig.Settings(r.Context()); err == nil {
 			model, voice = settings.Model, settings.Voice
@@ -131,6 +132,7 @@ func (s *Server) setModelDefaultsHeader(w http.ResponseWriter, r *http.Request) 
 			if settings.Threshold != nil {
 				threshold = *settings.Threshold
 			}
+			temperature = settings.Temperature
 		}
 	}
 	payload := map[string]any{
@@ -139,6 +141,7 @@ func (s *Server) setModelDefaultsHeader(w http.ResponseWriter, r *http.Request) 
 		"voice":           voice,
 		"searchAvailable": search,
 		"enableSearch":    search,
+		"temperature":     temperature,
 		"turnDetection": map[string]any{
 			"type":      turnType,
 			"silenceMs": silence,

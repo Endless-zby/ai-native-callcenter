@@ -20,7 +20,8 @@
     "close": "关闭",
     "done": "完成",
     "pageOf": "第 {{page}} / {{pages}} 页 · 共 {{total}} 条",
-    "refresh": "刷新"
+    "refresh": "刷新",
+    "saving": "正在保存…"
   },
   "auth": {
     "signInTitle": "登录",
@@ -1384,7 +1385,7 @@
     "limits": "限制",
     "tpm": "TPM",
     "sessionLimit": "每分钟会话",
-    "detected": "探测值：{{tpm}} TPM",
+    "detected": "自动探测：{{tpm}} TPM / 每分钟 {{sessions}} 次会话",
     "lastTest": "最近检测",
     "neverTested": "未检测",
     "test": "连通性检测",
@@ -1410,6 +1411,8 @@
     "priorityFailover": "优先级故障转移",
     "unimplemented": "{{name}}（未实现）",
     "deleteTitle": "删除 {{name}}？",
-    "deleteHint": "新通话会立即停止使用该账户；正在进行的通话会继续使用到结束。"
+    "deleteHint": "新通话会立即停止使用该账户；正在进行的通话会继续使用到结束。",
+    "limitHint": "千问官方 TPM 为 100000（输入与输出合计）。探测到时会预填；未探测到时请在这里手动填写账户的实际限制。",
+    "detectedMissing": "未探测到限制，请手动填写。"
   }
 }

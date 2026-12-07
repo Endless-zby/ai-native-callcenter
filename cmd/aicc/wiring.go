@@ -575,7 +575,7 @@ func flowPublishRules(cfg config.Config, profile provider.Profile) []flow.Rule {
 		rules = append(rules, flow.RequireTerminalAnnounce)
 	}
 	if profile.Name == provider.NameQwen {
-		rules = append(rules, flowModelRule(profile, cfg.EnableSearch))
+		rules = append(rules, flowModelRule(profile))
 	}
 	return rules
 }
@@ -584,7 +584,7 @@ func flowPublishRules(cfg config.Config, profile provider.Profile) []flow.Rule {
 // choice this deployment cannot run. It is publish-time because the same spec
 // may be valid on another provider, and a caller must not discover the
 // mismatch only when the session opens.
-func flowModelRule(profile provider.Profile, searchAvailable bool) flow.Rule {
+func flowModelRule(profile provider.Profile) flow.Rule {
 	return func(spec *flow.Spec) error {
 		model := spec.Global.Model
 		if !provider.ModelSupported(profile, model) {
@@ -601,11 +601,10 @@ func flowModelRule(profile provider.Profile, searchAvailable bool) flow.Rule {
 				return fmt.Errorf("model %q does not support turn detection %q", model, turn.Type)
 			}
 		}
-		if spec.Global.EnableSearch != nil && *spec.Global.EnableSearch {
-			if !searchAvailable || !provider.SupportsSearch(profile, model) {
-				return fmt.Errorf("model %q cannot enable search on this deployment", model)
-			}
-		}
+		// Search is a runtime ceiling: the model defaults own the deployment
+		// switch, and a flow asking for it while that switch is off is ignored
+		// rather than refused here. Keeping it out of this rule means changing
+		// the switch on the settings page takes effect without restarting.
 		return nil
 	}
 }

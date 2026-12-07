@@ -392,6 +392,7 @@ function ModelAccountsPage() {
             <Field label={t('modelAccounts.endpoint')}>
               <Input value={editing.endpoint} placeholder={t('modelAccounts.endpointHint')} onChange={(event) => setEditing({ ...editing, endpoint: event.target.value })} />
             </Field>
+            <p className="text-xs text-muted-foreground">{t('modelAccounts.limitHint')}</p>
             <div className="grid grid-cols-2 gap-3">
               <Field label={t('modelAccounts.weight')}>
                 <Input type="number" min={0} value={editing.weight} onChange={(event) => setEditing({ ...editing, weight: Number(event.target.value) })} />

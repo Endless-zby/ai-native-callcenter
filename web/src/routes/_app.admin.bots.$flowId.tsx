@@ -1319,7 +1319,9 @@ function ModelConfig({
             <Fact label={t('bots.model.vendor')}>{defaults.provider || '—'}</Fact>
             <Fact label={t('bots.model.model')}><span className="font-mono text-xs">{defaults.model || '—'}</span></Fact>
             <Fact label={t('bots.model.voice')}><span className="font-mono text-xs">{defaults.voice || '—'}</span></Fact>
-            <Fact label={t('bots.model.temperature')}>{t('bots.model.providerDefault')}</Fact>
+            <Fact label={t('bots.model.temperature')}>
+              {defaults.temperature == null ? t('bots.model.providerDefault') : <span className="tabular">{defaults.temperature}</span>}
+            </Fact>
             <Fact label={t('bots.model.turnDetection')}><span className="font-mono text-xs">{defaults.turnDetection.type || '—'}</span></Fact>
             {defaults.turnDetection.threshold !== undefined && (
               <Fact label={t('bots.model.threshold')}><span className="tabular">{defaults.turnDetection.threshold}</span></Fact>

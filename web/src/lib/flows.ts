@@ -492,6 +492,7 @@ export interface FlowModelDefaults {
   provider: string
   model: string
   voice: string
+  temperature: number | null
   enableSearch: boolean
   searchAvailable: boolean
   turnDetection: {

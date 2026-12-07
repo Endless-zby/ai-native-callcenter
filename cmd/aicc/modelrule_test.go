@@ -10,7 +10,7 @@ import (
 )
 
 func TestFlowModelRuleChecksTheQwenCatalog(t *testing.T) {
-	rule := flowModelRule(provider.QwenProfile(), false)
+	rule := flowModelRule(provider.QwenProfile())
 	valid := &flow.Spec{Global: flow.Global{
 		Model: "qwen-audio-3.1-realtime-plus",
 		Voice: "longanqian_v3.1",
@@ -24,7 +24,6 @@ func TestFlowModelRuleChecksTheQwenCatalog(t *testing.T) {
 	for name, global := range map[string]flow.Global{
 		"unknown model": {Model: "qwen-audio-3.1-realtime-turbo"},
 		"unknown voice": {Model: "qwen-audio-3.1-realtime-flash", Voice: "not-a-voice"},
-		"search off":    {EnableSearch: boolPtr(true)},
 	} {
 		if err := rule(&flow.Spec{Global: global}); err == nil {
 			t.Errorf("%s was accepted", name)
