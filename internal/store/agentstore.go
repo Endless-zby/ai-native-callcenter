@@ -36,6 +36,18 @@ func (a *AgentStore) LoadPresence(ctx context.Context, agentID uuid.UUID) (agent
 	return presenceFromRow(row), nil
 }
 
+func (a *AgentStore) ReadyAgentStates(ctx context.Context, agentIDs []uuid.UUID) (map[uuid.UUID]agents.Presence, error) {
+	rows, err := a.q.ListReadyAgentStates(ctx, agentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list ready agent states: %w", err)
+	}
+	states := make(map[uuid.UUID]agents.Presence, len(rows))
+	for _, row := range rows {
+		states[row.AgentID] = presenceFromRow(row)
+	}
+	return states, nil
+}
+
 // SavePresence writes an agent's presence.
 func (a *AgentStore) SavePresence(ctx context.Context, agentID uuid.UUID, p agents.Presence) error {
 	var reason *string

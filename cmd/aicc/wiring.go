@@ -29,6 +29,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/doubao"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
+	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
 	"github.com/rasonyang/ai-native-callcenter/internal/textllm"
@@ -110,10 +111,11 @@ type composition struct {
 	Taps        telephony.Tapper
 	// Lines gives back the outbound line a placed call held when the call ends.
 	// Nil is allowed: the AI path may be off.
-	Lines         lineReleaser
-	Registrations func() ([]telephony.Registration, error)
-	Events        systemPublisher
-	Log           *slog.Logger
+	Lines                     lineReleaser
+	Registrations             func() ([]telephony.Registration, error)
+	OnRegistrationsReconciled func(isKnown bool)
+	Events                    systemPublisher
+	Log                       *slog.Logger
 	// Reconcile adopts the channels the switch holds and settles the ones
 	// nobody is looking after. It runs on every connect, last: the screens are
 	// told the link is up first, and nothing above depends on it.
@@ -313,6 +315,9 @@ func (c composition) onSwitchConnected(ctx context.Context) {
 		c.Agents.ObserveDevice(ctx, reg.Extension, signal)
 	}
 	c.Log.InfoContext(ctx, "registrations reconciled", "endpoints", len(regs))
+	if c.OnRegistrationsReconciled != nil {
+		c.OnRegistrationsReconciled(isKnown)
+	}
 }
 
 // transcriptRetirer is the part of the transcript registry this file needs.
@@ -450,36 +455,38 @@ func apiDeps(
 	auditor httpapi.Auditor,
 	outboundSvc httpapi.OutboundService,
 	webhooks httpapi.WebhookService,
+	scheduledTasks *scheduledtask.Service,
 	keys httpapi.KeyService,
 	sipSessions httpapi.SIPSessionService,
 	postCall httpapi.PostCallTranscriber,
 	spa http.Handler,
 ) httpapi.Deps {
 	return httpapi.Deps{
-		Auth:        authSvc,
-		Hub:         hub,
-		Agents:      agentSvc,
-		AgentDir:    agentDir,
-		Calls:       calls,
-		Transcripts: transcripts,
-		Catalog:     catalogSvc,
-		Contacts:    contacts,
-		DNC:         dnc,
-		TestNumbers: testNumbers,
-		Campaigns:   campaigns,
-		Ledger:      ledger,
-		Flows:       flows,
-		ModelConfig: modelConfig,
-		Accounts:    accounts,
-		Trunks:      trunks,
-		Recordings:  recordings,
-		Auditor:     auditor,
-		Outbound:    outboundSvc,
-		Webhooks:    webhooks,
-		Keys:        keys,
-		SIPSessions: sipSessions,
-		PostCall:    postCall,
-		SPA:         spa,
+		Auth:           authSvc,
+		Hub:            hub,
+		Agents:         agentSvc,
+		AgentDir:       agentDir,
+		Calls:          calls,
+		Transcripts:    transcripts,
+		Catalog:        catalogSvc,
+		Contacts:       contacts,
+		DNC:            dnc,
+		TestNumbers:    testNumbers,
+		Campaigns:      campaigns,
+		Ledger:         ledger,
+		Flows:          flows,
+		ModelConfig:    modelConfig,
+		Accounts:       accounts,
+		Trunks:         trunks,
+		Recordings:     recordings,
+		Auditor:        auditor,
+		Outbound:       outboundSvc,
+		Webhooks:       webhooks,
+		ScheduledTasks: scheduledTasks,
+		Keys:           keys,
+		SIPSessions:    sipSessions,
+		PostCall:       postCall,
+		SPA:            spa,
 	}
 }
 

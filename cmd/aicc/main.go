@@ -35,6 +35,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
 	"github.com/rasonyang/ai-native-callcenter/internal/recording"
+	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/seed"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -245,7 +246,8 @@ func run() error {
 	registry := telephony.NewRegistry(hub)
 	defer registry.Shutdown()
 
-	agentSvc := agents.NewService(st.Agents(), adapter, hub)
+	taskReadyHistory := new(scheduledtask.ReadyHistory)
+	agentSvc := agents.NewService(st.Agents(), adapter, taskAvailabilityPublisher{hub, taskReadyHistory})
 	// The agent's phone credential. It needs the directory to know which
 	// extension is theirs and the switch to end a registration the previous
 	// session was holding, so it is built beside both.
@@ -496,6 +498,7 @@ func run() error {
 
 	switchUUID := newSwitchUUIDCheck(adapter.UUIDVersion, slog.Default())
 	botRTPRange := newBotRTPRangeCheck(adapter.SwitchRTPRange, cfg.BotRTPPortLow, cfg.BotRTPPortHigh, cfg.IsBotEnabled, slog.Default())
+	taskSwitch := &scheduledTaskSwitch{}
 
 	// Every connection between the parts, in one place that a test can drive
 	// with fakes. Nothing above this line joins two services together.
@@ -516,11 +519,12 @@ func run() error {
 		Registrations: func() ([]telephony.Registration, error) {
 			return adapter.Registrations(cfg.SIPProfile)
 		},
-		Events:      hub,
-		Log:         slog.Default(),
-		SwitchUUID:  switchUUID,
-		BotRTPRange: botRTPRange,
-		Spool:       spoolProbe,
+		OnRegistrationsReconciled: taskSwitch.registrationsReconciled,
+		Events:                    hub,
+		Log:                       slog.Default(),
+		SwitchUUID:                switchUUID,
+		BotRTPRange:               botRTPRange,
+		Spool:                     spoolProbe,
 		CallCaps: newSwitchCallCaps(adapter.SetMaxCallDurations,
 			cfg.BotMaxCallDuration, cfg.AgentMaxCallDuration, slog.Default()),
 		Reconcile: reconcileLive(coordinator, outboundSvc, hasBotSession,
@@ -539,6 +543,7 @@ func run() error {
 
 	// After connect(), so the reconnect pass has run before these are added.
 	link.OnConnect(mirrorOnFirstConnect(repairedAgents, agentSvc.MirrorAgent))
+	taskSwitch.connect(link)
 
 	go link.Run(ctx)
 	go dispatchSwitchEvents(ctx, link, coordinator, agentSvc, outboundSvc)
@@ -618,6 +623,8 @@ func run() error {
 		DefaultCountryCode: cfg.DefaultCountryCode,
 	}).WithDialer(campaignProgress, campaignObserver).WithCreatedHook(campaignReporter.Touch).WithPlacer(outboundSvc)
 	campaignService.Store(campaignSvc)
+	scheduledTasks := newScheduledTasks(cfg, st, catalogSvc, agentSvc, taskReadyHistory, slog.Default())
+	go scheduledTasks.Run(ctx, taskSwitch.epoch, slog.Default())
 
 	var spa http.Handler
 	if dist, err := web.Dist(); err == nil {
@@ -651,6 +658,7 @@ func run() error {
 				st.Ledger(),
 				outboundSvc,
 				st.Webhooks(),
+				scheduledTasks,
 				httpapi.APIKeys{APIKeyStore: st.APIKeys()},
 				sipSessions,
 				postCallAPI,

@@ -4,6 +4,88 @@
  */
 
 export interface paths {
+    "/scheduled-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List scheduled tasks */
+        get: operations["listScheduledTasks"];
+        put?: never;
+        /** Create a scheduled task */
+        post: operations["createScheduledTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a scheduled task */
+        put: operations["updateScheduledTask"];
+        post?: never;
+        /** Delete a scheduled task */
+        delete: operations["deleteScheduledTask"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/{taskId}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        /** List recent notification deliveries */
+        get: operations["listScheduledTaskDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/{taskId}/test-notification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enqueue a test notification
+         * @description Enqueue one test per configured recipient. This works with a disabled task and is limited to one test per task per minute.
+         */
+        post: operations["testScheduledTaskNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system-logs/viewer": {
         parameters: {
             query?: never;
@@ -2196,6 +2278,149 @@ export interface webhooks {
 }
 export interface components {
     schemas: {
+        /**
+         * @description The condition the task monitors.
+         * @enum {string}
+         */
+        ScheduledTaskType: "BOT_QUEUE_UNAVAILABLE";
+        /**
+         * @description SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+         * @enum {string}
+         */
+        ScheduledTaskChannel: "SMS" | "WEBHOOK";
+        /**
+         * @description The latest observation of a scheduled task.
+         * @enum {string}
+         */
+        ScheduledTaskStatus: "DISABLED" | "OUTSIDE_HOURS" | "UNKNOWN" | "AVAILABLE" | "UNAVAILABLE";
+        /**
+         * @description The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+         * @enum {string}
+         */
+        ScheduledTaskDeliveryStatus: "PENDING" | "SENDING" | "ACCEPTED" | "FAILED" | "UNKNOWN" | "CANCELLED";
+        /** @description An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage. */
+        ScheduledTaskWindow: {
+            /** @description IANA time zone, for example Asia/Shanghai. */
+            timezone: string;
+            /** @description Inclusive local start in HH:mm. */
+            startTime: string;
+            /** @description Exclusive local end in HH:mm, different from startTime. */
+            endTime: string;
+        };
+        /** @description Monitor the queue that receives a robot's handovers. The DID identifies the robot entry point and the queue is selected explicitly. */
+        ScheduledTaskWrite: {
+            /** @description Task name. */
+            name: string;
+            type: components["schemas"]["ScheduledTaskType"];
+            /**
+             * Format: uuid
+             * @description The inbound DID that runs the bot flow.
+             */
+            didId: string;
+            /**
+             * Format: uuid
+             * @description The queue to monitor.
+             */
+            queueId: string;
+            /**
+             * @description How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
+             * @default 1800
+             */
+            thresholdSec?: number;
+            /**
+             * @description Whether monitoring is enabled. Omit to create a disabled task.
+             * @default false
+             */
+            isEnabled?: boolean;
+            window?: components["schemas"]["ScheduledTaskWindow"];
+            channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. */
+            recipients: string[];
+        };
+        /** @description Configured task and its latest observation. */
+        ScheduledTask: {
+            /** @description Task name. */
+            name: string;
+            type: components["schemas"]["ScheduledTaskType"];
+            /**
+             * Format: uuid
+             * @description The inbound DID that runs the bot flow.
+             */
+            didId: string;
+            /**
+             * Format: uuid
+             * @description The queue to monitor.
+             */
+            queueId: string;
+            /** @description Seconds without available agents required before alerting. */
+            thresholdSec: number;
+            /** @description Whether monitoring is enabled. */
+            isEnabled: boolean;
+            window?: components["schemas"]["ScheduledTaskWindow"];
+            channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. */
+            recipients: string[];
+            /**
+             * Format: uuid
+             * @description Scheduled task identifier.
+             */
+            taskId: string;
+            status: components["schemas"]["ScheduledTaskStatus"];
+            /** @description Number of currently available agents, when known. */
+            availableAgentCount?: number;
+            /**
+             * Format: date-time
+             * @description Start of the current confirmed period without available agents.
+             */
+            unavailableSinceAt?: string;
+            /**
+             * Format: date-time
+             * @description When the task was last checked.
+             */
+            lastCheckedAt?: string;
+        };
+        /** @description Configured tasks and channels this deployment can use. */
+        ScheduledTaskList: {
+            /** @description Scheduled tasks. */
+            items: components["schemas"]["ScheduledTask"][];
+            /** @description Channels configured for sending. */
+            availableChannels: components["schemas"]["ScheduledTaskChannel"][];
+        };
+        /** @description The latest outcome for one recipient of a scheduled notification. */
+        ScheduledTaskDelivery: {
+            /**
+             * Format: uuid
+             * @description Delivery identifier.
+             */
+            deliveryId: string;
+            channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description Notification destination. */
+            recipient: string;
+            /** @description Whether the delivery was requested as a test. */
+            isTest: boolean;
+            status: components["schemas"]["ScheduledTaskDeliveryStatus"];
+            /** @description Number of send attempts. */
+            attempts: number;
+            /**
+             * Format: date-time
+             * @description When delivery was enqueued.
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When delivery was last updated.
+             */
+            updatedAt: string;
+            /** @description Gateway record identifier when available. */
+            providerMessageId?: string;
+            /** @description A stable failure code with an optional provider return code. */
+            lastError?: string;
+        };
+        /** @description Recent task deliveries, newest first. */
+        ScheduledTaskDeliveryList: {
+            /** @description Notification deliveries. */
+            items: components["schemas"]["ScheduledTaskDelivery"][];
+        };
         /** @description The body of a CDR webhook delivery (webhooks.cdrDelivery): the finished call wrapped in a delivery header. The CDR is the one the ledger holds, as GET /cdrs/{callId} serves it in CDRDetail.cdr; transcript and recordings are not part of a delivery. */
         WebhookCdrDelivery: {
             /**
@@ -4516,6 +4741,180 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listScheduledTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduled tasks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createScheduledTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledTaskWrite"];
+            };
+        };
+        responses: {
+            /** @description Task created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    updateScheduledTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledTaskWrite"];
+            };
+        };
+        responses: {
+            /** @description Task updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteScheduledTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listScheduledTaskDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The most recent 30 deliveries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskDeliveryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    testScheduledTaskNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test accepted. Read deliveries for the outcome. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskDeliveryList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description A test notification was recently requested. Code RATE_LIMITED. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getSystemLogViewer: {
         parameters: {
             query?: never;

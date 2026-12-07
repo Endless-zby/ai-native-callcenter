@@ -313,6 +313,57 @@ type LuaccQueue struct {
 	IsEnabled                bool        `json:"isEnabled"`
 }
 
+type ModelAccount struct {
+	ID                   uuid.UUID          `json:"id"`
+	Provider             string             `json:"provider"`
+	Name                 string             `json:"name"`
+	ApiKey               string             `json:"apiKey"`
+	KeyHint              string             `json:"keyHint"`
+	Endpoint             string             `json:"endpoint"`
+	IsEnabled            bool               `json:"isEnabled"`
+	Weight               int32              `json:"weight"`
+	Priority             int32              `json:"priority"`
+	TpmLimit             int32              `json:"tpmLimit"`
+	SessionLimit         int32              `json:"sessionLimit"`
+	DetectedTpmLimit     int32              `json:"detectedTpmLimit"`
+	DetectedSessionLimit int32              `json:"detectedSessionLimit"`
+	LastTestAt           pgtype.Timestamptz `json:"lastTestAt"`
+	LastTestOk           bool               `json:"lastTestOk"`
+	LastTestLatencyMs    int32              `json:"lastTestLatencyMs"`
+	LastTestError        string             `json:"lastTestError"`
+	CreatedAt            pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt            pgtype.Timestamptz `json:"updatedAt"`
+}
+
+type ModelSetting struct {
+	Singleton     bool               `json:"singleton"`
+	Provider      string             `json:"provider"`
+	Model         string             `json:"model"`
+	Voice         string             `json:"voice"`
+	TurnMode      string             `json:"turnMode"`
+	TurnThreshold *float64           `json:"turnThreshold"`
+	TurnSilenceMs int32              `json:"turnSilenceMs"`
+	EnableSearch  bool               `json:"enableSearch"`
+	Temperature   *float64           `json:"temperature"`
+	Strategy      string             `json:"strategy"`
+	UpdatedAt     pgtype.Timestamptz `json:"updatedAt"`
+}
+
+type ModelTpmEvent struct {
+	ID          uuid.UUID          `json:"id"`
+	OccurredAt  pgtype.Timestamptz `json:"occurredAt"`
+	AccountID   *uuid.UUID         `json:"accountId"`
+	AccountName string             `json:"accountName"`
+	KeyHint     string             `json:"keyHint"`
+	CallID      *uuid.UUID         `json:"callId"`
+	FlowSlug    string             `json:"flowSlug"`
+	Did         string             `json:"did"`
+	Reason      string             `json:"reason"`
+	TpmUsed     int64              `json:"tpmUsed"`
+	TpmLimit    int32              `json:"tpmLimit"`
+	Tokens      int32              `json:"tokens"`
+}
+
 type QualityReview struct {
 	ID          uuid.UUID          `json:"id"`
 	RecordingID uuid.UUID          `json:"recordingId"`
@@ -375,6 +426,46 @@ type Recording struct {
 	Format      string             `json:"format"`
 	CreatedAt   pgtype.Timestamptz `json:"createdAt"`
 	DeletedAt   pgtype.Timestamptz `json:"deletedAt"`
+}
+
+type ScheduledTask struct {
+	ID                  uuid.UUID          `json:"id"`
+	Revision            int64              `json:"revision"`
+	Name                string             `json:"name"`
+	DidID               uuid.UUID          `json:"didId"`
+	QueueID             uuid.UUID          `json:"queueId"`
+	ThresholdSec        int32              `json:"thresholdSec"`
+	IsEnabled           bool               `json:"isEnabled"`
+	Window              []byte             `json:"window"`
+	Channel             string             `json:"channel"`
+	Recipients          []string           `json:"recipients"`
+	Status              string             `json:"status"`
+	AvailableAgentCount *int32             `json:"availableAgentCount"`
+	UnavailableSinceAt  pgtype.Timestamptz `json:"unavailableSinceAt"`
+	LastCheckedAt       pgtype.Timestamptz `json:"lastCheckedAt"`
+	HasAlerted          bool               `json:"hasAlerted"`
+	LastTestAt          pgtype.Timestamptz `json:"lastTestAt"`
+}
+
+type ScheduledTaskDelivery struct {
+	ID                 uuid.UUID          `json:"id"`
+	ScheduledTaskID    uuid.UUID          `json:"scheduledTaskId"`
+	Channel            string             `json:"channel"`
+	Recipient          string             `json:"recipient"`
+	TaskName           string             `json:"taskName"`
+	DidNumber          string             `json:"didNumber"`
+	QueueName          string             `json:"queueName"`
+	ThresholdSec       int32              `json:"thresholdSec"`
+	UnavailableSinceAt pgtype.Timestamptz `json:"unavailableSinceAt"`
+	IsTest             bool               `json:"isTest"`
+	IsRetryCancelled   bool               `json:"isRetryCancelled"`
+	Status             string             `json:"status"`
+	Attempts           int32              `json:"attempts"`
+	CreatedAt          pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt          pgtype.Timestamptz `json:"updatedAt"`
+	NextAttemptAt      pgtype.Timestamptz `json:"nextAttemptAt"`
+	ProviderMessageID  string             `json:"providerMessageId"`
+	LastError          string             `json:"lastError"`
 }
 
 type SeqBlock struct {

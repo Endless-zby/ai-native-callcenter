@@ -743,6 +743,27 @@ call's language does not select it. `AICC_PROVIDER` takes `openai`, `grok`, `qwe
 
 See [the provider notes](../docs/provider-extension.md).
 
+**Scheduled tasks.** In Manage → Scheduled tasks, choose an inbound bot
+number and the queue to which it transfers. Set how long the queue can go
+without an available agent before notifying the listed recipients. Tasks
+start disabled and can be tested before enabling them.
+The task checks the queue every minute and uses live agent availability
+events to catch brief recoveries between checks. A ready agent counts
+when their phone can take calls and they are not on a call.
+
+- For the SMS channel, provide `AICC_SCHEDULED_TASK_SMS_API_KEY`,
+  `AICC_SCHEDULED_TASK_SMS_SECRET` and the account's approved sign in
+  `AICC_SCHEDULED_TASK_SMS_SIGN`. The service prepends the sign to the
+  message. `AICC_SCHEDULED_TASK_SMS_BASE_URL` defaults to
+  `https://sms.dakabg.com`. The delivery history records gateway acceptance.
+- To send to a push gateway, set `AICC_SCHEDULED_TASK_WEBHOOK_URL` and, if
+  required, `AICC_SCHEDULED_TASK_WEBHOOK_TOKEN` for Bearer authentication.
+  The endpoint receives one JSON POST per recipient with `deliveryId`,
+  `taskId`, `recipient`, `taskName`, `didNumber`, `queueName`,
+  `thresholdSec`, `isTest`, `message`, and `unavailableSinceAt` for alerts.
+  Return 2xx to accept and deduplicate retries by the `Idempotency-Key`
+  header, which equals `deliveryId`.
+
 **API.** The API is at `/api/v1` on the same port.
 [docs/openapi.json](../docs/openapi.json) is the contract. For example,
 `POST /auth/login` with `{"username":"admin","password":"aicc@123"}` is

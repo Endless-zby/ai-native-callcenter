@@ -33,6 +33,9 @@ type deviceStore struct {
 func (s *deviceStore) LoadPresence(_ context.Context, id uuid.UUID) (agents.Presence, error) {
 	return s.presence[id], nil
 }
+func (s *deviceStore) ReadyAgentStates(context.Context, []uuid.UUID) (map[uuid.UUID]agents.Presence, error) {
+	return nil, errors.New("unused")
+}
 func (s *deviceStore) SavePresence(_ context.Context, id uuid.UUID, p agents.Presence) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

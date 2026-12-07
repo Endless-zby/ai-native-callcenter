@@ -41,12 +41,18 @@
     "logs:read": "Read application and telephony diagnostics through the system log viewer, including call transcripts and tool results.",
     "quality:review": "Read and write quality reviews of recorded calls.",
     "reports:read": "Read the floor's aggregates: overview, per-queue and daily.",
+    "scheduledtasks:read": "Read scheduled tasks, recipients and notification delivery history.",
+    "scheduledtasks:write": "Manage scheduled tasks and send test notifications.",
     "switch:read": "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",
     "testnumbers:read": "Read the list of test numbers.",
     "testnumbers:write": "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
     "users:write": "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege."
   },
   "tags": [
+    {
+      "name": "scheduled-tasks",
+      "description": "Scheduled monitoring of bot handover queues and notification deliveries."
+    },
     {
       "name": "auth",
       "description": "Sessions and the signed-in identity."
@@ -121,6 +127,345 @@
     }
   ],
   "paths": {
+    "/scheduled-tasks": {
+      "get": {
+        "operationId": "listScheduledTasks",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "List scheduled tasks",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scheduled tasks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTaskList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createScheduledTask",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Create a scheduled task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduledTaskWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Task created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/scheduled-tasks/{taskId}": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Scheduled task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "updateScheduledTask",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Update a scheduled task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduledTaskWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteScheduledTask",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Delete a scheduled task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Task deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/scheduled-tasks/{taskId}/deliveries": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Scheduled task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listScheduledTaskDeliveries",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "List recent notification deliveries",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The most recent 30 deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTaskDeliveryList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/scheduled-tasks/{taskId}/test-notification": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Scheduled task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "testScheduledTaskNotification",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Enqueue a test notification",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "description": "Enqueue one test per configured recipient. This works with a disabled task and is limited to one test per task per minute.",
+        "responses": {
+          "202": {
+            "description": "Test accepted. Read deliveries for the outcome.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTaskDeliveryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "description": "A test notification was recently requested. Code RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/system-logs/viewer": {
       "get": {
         "operationId": "getSystemLogViewer",
@@ -8517,6 +8862,328 @@
       }
     },
     "schemas": {
+      "ScheduledTaskType": {
+        "type": "string",
+        "description": "The condition the task monitors.",
+        "enum": [
+          "BOT_QUEUE_UNAVAILABLE"
+        ]
+      },
+      "ScheduledTaskChannel": {
+        "type": "string",
+        "description": "SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.",
+        "enum": [
+          "SMS",
+          "WEBHOOK"
+        ]
+      },
+      "ScheduledTaskStatus": {
+        "type": "string",
+        "description": "The latest observation of a scheduled task.",
+        "enum": [
+          "DISABLED",
+          "OUTSIDE_HOURS",
+          "UNKNOWN",
+          "AVAILABLE",
+          "UNAVAILABLE"
+        ]
+      },
+      "ScheduledTaskDeliveryStatus": {
+        "type": "string",
+        "description": "The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.",
+        "enum": [
+          "PENDING",
+          "SENDING",
+          "ACCEPTED",
+          "FAILED",
+          "UNKNOWN",
+          "CANCELLED"
+        ]
+      },
+      "ScheduledTaskWindow": {
+        "type": "object",
+        "description": "An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.",
+        "additionalProperties": false,
+        "required": [
+          "timezone",
+          "startTime",
+          "endTime"
+        ],
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone, for example Asia/Shanghai.",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "startTime": {
+            "type": "string",
+            "description": "Inclusive local start in HH:mm.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "endTime": {
+            "type": "string",
+            "description": "Exclusive local end in HH:mm, different from startTime.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          }
+        }
+      },
+      "ScheduledTaskWrite": {
+        "type": "object",
+        "description": "Monitor the queue that receives a robot's handovers. The DID identifies the robot entry point and the queue is selected explicitly.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "didId",
+          "queueId",
+          "channel",
+          "recipients"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Task name.",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "type": {
+            "$ref": "#/components/schemas/ScheduledTaskType"
+          },
+          "didId": {
+            "type": "string",
+            "description": "The inbound DID that runs the bot flow.",
+            "format": "uuid"
+          },
+          "queueId": {
+            "type": "string",
+            "description": "The queue to monitor.",
+            "format": "uuid"
+          },
+          "thresholdSec": {
+            "type": "integer",
+            "description": "How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.",
+            "minimum": 60,
+            "maximum": 86400,
+            "default": 1800
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "Whether monitoring is enabled. Omit to create a disabled task.",
+            "default": false
+          },
+          "window": {
+            "$ref": "#/components/schemas/ScheduledTaskWindow"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "recipients": {
+            "type": "array",
+            "description": "SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.",
+            "items": {
+              "type": "string",
+              "description": "Phone number or gateway destination.",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "uniqueItems": true
+          }
+        }
+      },
+      "ScheduledTask": {
+        "type": "object",
+        "description": "Configured task and its latest observation.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "didId",
+          "queueId",
+          "channel",
+          "recipients",
+          "taskId",
+          "status",
+          "isEnabled",
+          "thresholdSec"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Task name.",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "type": {
+            "$ref": "#/components/schemas/ScheduledTaskType"
+          },
+          "didId": {
+            "type": "string",
+            "description": "The inbound DID that runs the bot flow.",
+            "format": "uuid"
+          },
+          "queueId": {
+            "type": "string",
+            "description": "The queue to monitor.",
+            "format": "uuid"
+          },
+          "thresholdSec": {
+            "type": "integer",
+            "description": "Seconds without available agents required before alerting.",
+            "minimum": 60,
+            "maximum": 86400
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "Whether monitoring is enabled."
+          },
+          "window": {
+            "$ref": "#/components/schemas/ScheduledTaskWindow"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "recipients": {
+            "type": "array",
+            "description": "SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.",
+            "items": {
+              "type": "string",
+              "description": "Phone number or gateway destination.",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "uniqueItems": true
+          },
+          "taskId": {
+            "type": "string",
+            "description": "Scheduled task identifier.",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ScheduledTaskStatus"
+          },
+          "availableAgentCount": {
+            "type": "integer",
+            "description": "Number of currently available agents, when known.",
+            "minimum": 0
+          },
+          "unavailableSinceAt": {
+            "type": "string",
+            "description": "Start of the current confirmed period without available agents.",
+            "format": "date-time"
+          },
+          "lastCheckedAt": {
+            "type": "string",
+            "description": "When the task was last checked.",
+            "format": "date-time"
+          }
+        }
+      },
+      "ScheduledTaskList": {
+        "type": "object",
+        "description": "Configured tasks and channels this deployment can use.",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "availableChannels"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Scheduled tasks.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTask"
+            }
+          },
+          "availableChannels": {
+            "type": "array",
+            "description": "Channels configured for sending.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTaskChannel"
+            }
+          }
+        }
+      },
+      "ScheduledTaskDelivery": {
+        "type": "object",
+        "description": "The latest outcome for one recipient of a scheduled notification.",
+        "additionalProperties": false,
+        "required": [
+          "deliveryId",
+          "channel",
+          "recipient",
+          "isTest",
+          "status",
+          "attempts",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "deliveryId": {
+            "type": "string",
+            "description": "Delivery identifier.",
+            "format": "uuid"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "recipient": {
+            "type": "string",
+            "description": "Notification destination."
+          },
+          "isTest": {
+            "type": "boolean",
+            "description": "Whether the delivery was requested as a test."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ScheduledTaskDeliveryStatus"
+          },
+          "attempts": {
+            "type": "integer",
+            "description": "Number of send attempts.",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When delivery was enqueued.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When delivery was last updated.",
+            "format": "date-time"
+          },
+          "providerMessageId": {
+            "type": "string",
+            "description": "Gateway record identifier when available."
+          },
+          "lastError": {
+            "type": "string",
+            "description": "A stable failure code with an optional provider return code."
+          }
+        }
+      },
+      "ScheduledTaskDeliveryList": {
+        "type": "object",
+        "description": "Recent task deliveries, newest first.",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Notification deliveries.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTaskDelivery"
+            }
+          }
+        }
+      },
       "WebhookCdrDelivery": {
         "type": "object",
         "description": "The body of a CDR webhook delivery (webhooks.cdrDelivery): the finished call wrapped in a delivery header. The CDR is the one the ledger holds, as GET /cdrs/{callId} serves it in CDRDetail.cdr; transcript and recordings are not part of a delivery.",

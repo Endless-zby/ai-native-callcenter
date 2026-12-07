@@ -24,6 +24,7 @@ type Store interface {
 	LogStateChange(ctx context.Context, agentID uuid.UUID, p Presence) error
 	AgentProfile(ctx context.Context, agentID uuid.UUID) (Profile, error)
 	Roster(ctx context.Context) ([]RosterEntry, error)
+	ReadyAgentStates(ctx context.Context, agentIDs []uuid.UUID) (map[uuid.UUID]Presence, error)
 	// AgentBoundTo is the agent the configuration binds an extension to; ok is
 	// false for an extension bound to nobody.
 	AgentBoundTo(ctx context.Context, extensionNumber string) (agentID uuid.UUID, ok bool, err error)
@@ -899,6 +900,30 @@ func (s *Service) mirrorConfig(ctx context.Context, agentID uuid.UUID) {
 		p.ExtensionNumber = profile.ExtensionNumber
 	}
 	s.mirrorRegistration(profile, p)
+}
+
+func (s *Service) AvailableAgentIDs(ctx context.Context, agentIDs []uuid.UUID) ([]uuid.UUID, error) {
+	if len(agentIDs) == 0 {
+		return nil, nil
+	}
+	states, err := s.store.ReadyAgentStates(ctx, agentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrStorage, err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	available := make([]uuid.UUID, 0, len(states))
+	for id, presence := range states {
+		if live := s.live[id]; live != nil {
+			presence.IsOnCall = live.IsOnCall
+		}
+		s.applyDeviceLocked(&presence)
+		if presence.Availability() == AvailReady {
+			available = append(available, id)
+		}
+	}
+	return available, nil
 }
 
 func (s *Service) Roster(ctx context.Context) ([]RosterEntry, error) {

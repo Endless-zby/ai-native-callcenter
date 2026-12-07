@@ -48,6 +48,8 @@ VOCAB = {
     "keys:manage":      "Create, disable and revoke API keys.",
     "audit:read":       "Read the audit trail.",
     "logs:read":        "Read system logs.",
+    "scheduledtasks:read": "Read scheduled tasks, recipients and notification delivery history.",
+    "scheduledtasks:write": "Manage scheduled tasks and send test notifications.",
 }
 
 # operationId -> (scopes, the rank floor that could reach it before scopes,
@@ -144,6 +146,14 @@ OPS = {
     "listWebhookSubscriptions": (["config:read"], D, True),
     "getWebhookSubscription":   (["config:read"], D, True),
     "listWebhookDeliveries":    (["config:read"], D, True),
+
+    # Scheduled task configuration and outbound notifications.
+    "listScheduledTasks":           (["scheduledtasks:read"], D, True),
+    "listScheduledTaskDeliveries":  (["scheduledtasks:read"], D, True),
+    "createScheduledTask":          (["scheduledtasks:write"], D, True),
+    "updateScheduledTask":          (["scheduledtasks:write"], D, True),
+    "deleteScheduledTask":          (["scheduledtasks:write"], D, True),
+    "testScheduledTaskNotification": (["scheduledtasks:write"], D, True),
 
     # Configuration: writing.
     "createExtension":          (["config:write"], D, True),

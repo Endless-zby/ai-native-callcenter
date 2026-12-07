@@ -42,6 +42,18 @@ func (f *fakeStore) LoadPresence(_ context.Context, id uuid.UUID) (Presence, err
 	return f.presence[id], nil
 }
 
+func (f *fakeStore) ReadyAgentStates(_ context.Context, agentIDs []uuid.UUID) (map[uuid.UUID]Presence, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	states := make(map[uuid.UUID]Presence)
+	for _, id := range agentIDs {
+		if presence := f.presence[id]; presence.CurrentState() == StateReady {
+			states[id] = presence
+		}
+	}
+	return states, nil
+}
+
 func (f *fakeStore) SavePresence(_ context.Context, id uuid.UUID, p Presence) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -21,6 +21,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
+	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
@@ -83,32 +84,33 @@ type TrunkReader interface {
 
 // Server owns the HTTP surface: REST, SSE and the embedded SPA.
 type Server struct {
-	systemLogs  *systemLogViewer
-	cfg         config.Config
-	auth        *auth.Service
-	hub         *events.Hub
-	agents      AgentService
-	agentDir    AgentDirectory
-	calls       CallService
-	transcripts TranscriptStates
-	catalog     CatalogService
-	contacts    ContactService
-	dnc         DNCService
-	testNumbers TestNumberService
-	campaigns   CampaignService
-	ledger      *store.LedgerStore
-	postCall    PostCallTranscriber
-	flows       FlowService
-	modelConfig ModelConfigService
-	accounts    AccountService
-	trunks      TrunkReader
-	recordings  RecordingStreamer
-	auditor     Auditor
-	outbound    OutboundService
-	webhooks    WebhookService
-	keys        KeyService
-	sipSessions SIPSessionService
-	spa         http.Handler
+	systemLogs     *systemLogViewer
+	cfg            config.Config
+	auth           *auth.Service
+	hub            *events.Hub
+	agents         AgentService
+	agentDir       AgentDirectory
+	calls          CallService
+	transcripts    TranscriptStates
+	catalog        CatalogService
+	contacts       ContactService
+	dnc            DNCService
+	testNumbers    TestNumberService
+	campaigns      CampaignService
+	ledger         *store.LedgerStore
+	postCall       PostCallTranscriber
+	flows          FlowService
+	modelConfig    ModelConfigService
+	accounts       AccountService
+	trunks         TrunkReader
+	recordings     RecordingStreamer
+	auditor        Auditor
+	outbound       OutboundService
+	webhooks       WebhookService
+	scheduledTasks *scheduledtask.Service
+	keys           KeyService
+	sipSessions    SIPSessionService
+	spa            http.Handler
 
 	// auditTimeout bounds one audit write; zero means auditWriteTimeout.
 	auditTimeout time.Duration
@@ -156,7 +158,8 @@ type Deps struct {
 	Outbound OutboundService
 	// Webhooks tells a customer's own system about finished calls; nil hides
 	// the subscription endpoints.
-	Webhooks WebhookService
+	Webhooks       WebhookService
+	ScheduledTasks *scheduledtask.Service
 	// Keys authenticates bearer API keys and owns the key management
 	// endpoints. Nil means the deployment issues none, every bearer is
 	// answered with the same 401, and the /api-keys operations are not
@@ -174,32 +177,33 @@ type Deps struct {
 // New builds the server.
 func New(cfg config.Config, deps Deps) *Server {
 	return &Server{
-		systemLogs:  newSystemLogViewer(cfg.SystemLogsPort),
-		cfg:         cfg,
-		auth:        deps.Auth,
-		hub:         deps.Hub,
-		agents:      deps.Agents,
-		agentDir:    deps.AgentDir,
-		calls:       deps.Calls,
-		transcripts: deps.Transcripts,
-		catalog:     deps.Catalog,
-		contacts:    deps.Contacts,
-		dnc:         deps.DNC,
-		testNumbers: deps.TestNumbers,
-		campaigns:   deps.Campaigns,
-		ledger:      deps.Ledger,
-		postCall:    deps.PostCall,
-		flows:       deps.Flows,
-		modelConfig: deps.ModelConfig,
-		accounts:    deps.Accounts,
-		trunks:      deps.Trunks,
-		recordings:  deps.Recordings,
-		auditor:     deps.Auditor,
-		outbound:    deps.Outbound,
-		webhooks:    deps.Webhooks,
-		keys:        deps.Keys,
-		sipSessions: deps.SIPSessions,
-		spa:         deps.SPA,
+		systemLogs:     newSystemLogViewer(cfg.SystemLogsPort),
+		cfg:            cfg,
+		auth:           deps.Auth,
+		hub:            deps.Hub,
+		agents:         deps.Agents,
+		agentDir:       deps.AgentDir,
+		calls:          deps.Calls,
+		transcripts:    deps.Transcripts,
+		catalog:        deps.Catalog,
+		contacts:       deps.Contacts,
+		dnc:            deps.DNC,
+		testNumbers:    deps.TestNumbers,
+		campaigns:      deps.Campaigns,
+		ledger:         deps.Ledger,
+		postCall:       deps.PostCall,
+		flows:          deps.Flows,
+		modelConfig:    deps.ModelConfig,
+		accounts:       deps.Accounts,
+		trunks:         deps.Trunks,
+		recordings:     deps.Recordings,
+		auditor:        deps.Auditor,
+		outbound:       deps.Outbound,
+		webhooks:       deps.Webhooks,
+		scheduledTasks: deps.ScheduledTasks,
+		keys:           deps.Keys,
+		sipSessions:    deps.SIPSessions,
+		spa:            deps.SPA,
 	}
 }
 
@@ -454,6 +458,12 @@ func (s *Server) router() chi.Router {
 				}
 
 				private.Get("/system/health", op.GetSystemHealth)
+				private.Get("/scheduled-tasks", op.ListScheduledTasks)
+				private.Post("/scheduled-tasks", op.CreateScheduledTask)
+				private.Put("/scheduled-tasks/{taskId}", op.UpdateScheduledTask)
+				private.Delete("/scheduled-tasks/{taskId}", op.DeleteScheduledTask)
+				private.Get("/scheduled-tasks/{taskId}/deliveries", op.ListScheduledTaskDeliveries)
+				private.Post("/scheduled-tasks/{taskId}/test-notification", op.TestScheduledTaskNotification)
 				private.Get("/system-logs/viewer", op.GetSystemLogViewer)
 				private.Get("/system-logs/{asset}", op.GetSystemLogViewerAsset)
 				private.Get("/system-logs/history", op.GetSystemLogHistory)

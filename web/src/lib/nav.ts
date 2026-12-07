@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, Bot, BookUser, Cpu, FileClock, Headphones, KeyRound, LayoutDashboard, Network,
+  Activity, BarChart3, Bot, BookUser, Clock, Cpu, FileClock, Headphones, KeyRound, LayoutDashboard, Network,
   ListChecks, Megaphone, Phone, FlaskConical, PhoneOff, PhoneCall, PhoneForwarded, ScrollText, ShieldCheck, Users, Webhook,
 } from 'lucide-react'
 
@@ -75,6 +75,7 @@ export const NAV: NavGroup[] = [
       { to: '/admin/routing', labelKey: 'nav.routing', icon: ListChecks, roles: ['ADMIN'], isReady: true },
       { to: '/admin/numbers', labelKey: 'nav.numbers', icon: ScrollText, roles: ['ADMIN'], isReady: true },
       { to: '/admin/bots', labelKey: 'nav.bots', icon: Bot, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/scheduled-tasks', labelKey: 'nav.scheduledTasks', icon: Clock, roles: ['ADMIN'], isReady: true },
       // Outbound lists the bot works through. Supervisors run them (the scope
       // map grants campaigns:read and :write from the supervisor floor up), so
       // the pair belongs to both senior roles, like the ledger.

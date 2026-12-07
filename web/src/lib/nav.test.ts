@@ -29,6 +29,7 @@ describe('the sidebar each role gets', () => {
       '/admin/routing',
       '/admin/numbers',
       '/admin/bots',
+      '/admin/scheduled-tasks',
       '/admin/campaigns',
       '/admin/callbacks',
       '/admin/dnc',

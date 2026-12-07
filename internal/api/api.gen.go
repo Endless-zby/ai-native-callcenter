@@ -1003,6 +1003,96 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for ScheduledTaskChannel.
+const (
+	ScheduledTaskChannelSMS     ScheduledTaskChannel = "SMS"
+	ScheduledTaskChannelWEBHOOK ScheduledTaskChannel = "WEBHOOK"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskChannel enum.
+func (e ScheduledTaskChannel) Valid() bool {
+	switch e {
+	case ScheduledTaskChannelSMS:
+		return true
+	case ScheduledTaskChannelWEBHOOK:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledTaskDeliveryStatus.
+const (
+	ScheduledTaskDeliveryStatusACCEPTED  ScheduledTaskDeliveryStatus = "ACCEPTED"
+	ScheduledTaskDeliveryStatusCANCELLED ScheduledTaskDeliveryStatus = "CANCELLED"
+	ScheduledTaskDeliveryStatusFAILED    ScheduledTaskDeliveryStatus = "FAILED"
+	ScheduledTaskDeliveryStatusPENDING   ScheduledTaskDeliveryStatus = "PENDING"
+	ScheduledTaskDeliveryStatusSENDING   ScheduledTaskDeliveryStatus = "SENDING"
+	ScheduledTaskDeliveryStatusUNKNOWN   ScheduledTaskDeliveryStatus = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskDeliveryStatus enum.
+func (e ScheduledTaskDeliveryStatus) Valid() bool {
+	switch e {
+	case ScheduledTaskDeliveryStatusACCEPTED:
+		return true
+	case ScheduledTaskDeliveryStatusCANCELLED:
+		return true
+	case ScheduledTaskDeliveryStatusFAILED:
+		return true
+	case ScheduledTaskDeliveryStatusPENDING:
+		return true
+	case ScheduledTaskDeliveryStatusSENDING:
+		return true
+	case ScheduledTaskDeliveryStatusUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledTaskStatus.
+const (
+	ScheduledTaskStatusAVAILABLE    ScheduledTaskStatus = "AVAILABLE"
+	ScheduledTaskStatusDISABLED     ScheduledTaskStatus = "DISABLED"
+	ScheduledTaskStatusOUTSIDEHOURS ScheduledTaskStatus = "OUTSIDE_HOURS"
+	ScheduledTaskStatusUNAVAILABLE  ScheduledTaskStatus = "UNAVAILABLE"
+	ScheduledTaskStatusUNKNOWN      ScheduledTaskStatus = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskStatus enum.
+func (e ScheduledTaskStatus) Valid() bool {
+	switch e {
+	case ScheduledTaskStatusAVAILABLE:
+		return true
+	case ScheduledTaskStatusDISABLED:
+		return true
+	case ScheduledTaskStatusOUTSIDEHOURS:
+		return true
+	case ScheduledTaskStatusUNAVAILABLE:
+		return true
+	case ScheduledTaskStatusUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledTaskType.
+const (
+	ScheduledTaskTypeBOTQUEUEUNAVAILABLE ScheduledTaskType = "BOT_QUEUE_UNAVAILABLE"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskType enum.
+func (e ScheduledTaskType) Valid() bool {
+	switch e {
+	case ScheduledTaskTypeBOTQUEUEUNAVAILABLE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Speaker.
 const (
 	SpeakerBOT        Speaker = "BOT"
@@ -3280,6 +3370,153 @@ type RosterList struct {
 	Items []RosterEntry `json:"items"`
 }
 
+// ScheduledTask Configured task and its latest observation.
+type ScheduledTask struct {
+	// AvailableAgentCount Number of currently available agents, when known.
+	AvailableAgentCount *int `json:"availableAgentCount,omitempty"`
+
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+	Channel ScheduledTaskChannel `json:"channel"`
+
+	// DIDID The inbound DID that runs the bot flow.
+	DIDID openapi_types.UUID `json:"didId"`
+
+	// IsEnabled Whether monitoring is enabled.
+	IsEnabled bool `json:"isEnabled"`
+
+	// LastCheckedAt When the task was last checked.
+	LastCheckedAt *time.Time `json:"lastCheckedAt,omitempty"`
+
+	// Name Task name.
+	Name string `json:"name"`
+
+	// QueueID The queue to monitor.
+	QueueID openapi_types.UUID `json:"queueId"`
+
+	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.
+	Recipients []string `json:"recipients"`
+
+	// Status The latest observation of a scheduled task.
+	Status ScheduledTaskStatus `json:"status"`
+
+	// TaskID Scheduled task identifier.
+	TaskID openapi_types.UUID `json:"taskId"`
+
+	// ThresholdSec Seconds without available agents required before alerting.
+	ThresholdSec int `json:"thresholdSec"`
+
+	// Type The condition the task monitors.
+	Type ScheduledTaskType `json:"type"`
+
+	// UnavailableSinceAt Start of the current confirmed period without available agents.
+	UnavailableSinceAt *time.Time `json:"unavailableSinceAt,omitempty"`
+
+	// Window An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.
+	Window *ScheduledTaskWindow `json:"window,omitempty"`
+}
+
+// ScheduledTaskChannel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+type ScheduledTaskChannel string
+
+// ScheduledTaskDelivery The latest outcome for one recipient of a scheduled notification.
+type ScheduledTaskDelivery struct {
+	// Attempts Number of send attempts.
+	Attempts int `json:"attempts"`
+
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+	Channel ScheduledTaskChannel `json:"channel"`
+
+	// CreatedAt When delivery was enqueued.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// DeliveryID Delivery identifier.
+	DeliveryID openapi_types.UUID `json:"deliveryId"`
+
+	// IsTest Whether the delivery was requested as a test.
+	IsTest bool `json:"isTest"`
+
+	// LastError A stable failure code with an optional provider return code.
+	LastError *string `json:"lastError,omitempty"`
+
+	// ProviderMessageID Gateway record identifier when available.
+	ProviderMessageID *string `json:"providerMessageId,omitempty"`
+
+	// Recipient Notification destination.
+	Recipient string `json:"recipient"`
+
+	// Status The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+	Status ScheduledTaskDeliveryStatus `json:"status"`
+
+	// UpdatedAt When delivery was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// ScheduledTaskDeliveryList Recent task deliveries, newest first.
+type ScheduledTaskDeliveryList struct {
+	// Items Notification deliveries.
+	Items []ScheduledTaskDelivery `json:"items"`
+}
+
+// ScheduledTaskDeliveryStatus The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+type ScheduledTaskDeliveryStatus string
+
+// ScheduledTaskList Configured tasks and channels this deployment can use.
+type ScheduledTaskList struct {
+	// AvailableChannels Channels configured for sending.
+	AvailableChannels []ScheduledTaskChannel `json:"availableChannels"`
+
+	// Items Scheduled tasks.
+	Items []ScheduledTask `json:"items"`
+}
+
+// ScheduledTaskStatus The latest observation of a scheduled task.
+type ScheduledTaskStatus string
+
+// ScheduledTaskType The condition the task monitors.
+type ScheduledTaskType string
+
+// ScheduledTaskWindow An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.
+type ScheduledTaskWindow struct {
+	// EndTime Exclusive local end in HH:mm, different from startTime.
+	EndTime string `json:"endTime"`
+
+	// StartTime Inclusive local start in HH:mm.
+	StartTime string `json:"startTime"`
+
+	// Timezone IANA time zone, for example Asia/Shanghai.
+	Timezone string `json:"timezone"`
+}
+
+// ScheduledTaskWrite Monitor the queue that receives a robot's handovers. The DID identifies the robot entry point and the queue is selected explicitly.
+type ScheduledTaskWrite struct {
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+	Channel ScheduledTaskChannel `json:"channel"`
+
+	// DIDID The inbound DID that runs the bot flow.
+	DIDID openapi_types.UUID `json:"didId"`
+
+	// IsEnabled Whether monitoring is enabled. Omit to create a disabled task.
+	IsEnabled *bool `json:"isEnabled,omitempty"`
+
+	// Name Task name.
+	Name string `json:"name"`
+
+	// QueueID The queue to monitor.
+	QueueID openapi_types.UUID `json:"queueId"`
+
+	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.
+	Recipients []string `json:"recipients"`
+
+	// ThresholdSec How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
+	ThresholdSec *int `json:"thresholdSec,omitempty"`
+
+	// Type The condition the task monitors.
+	Type ScheduledTaskType `json:"type"`
+
+	// Window An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.
+	Window *ScheduledTaskWindow `json:"window,omitempty"`
+}
+
 // SIPSession The credentials one agent's phone registers with. The platform mints them; nobody types them into a handset. The plaintext password is generated server-side, hashed into a1Hash and discarded, so it appears in no response, no log and no table.
 //
 // One active SIP session per agent: issuing a new one replaces the previous, and the previous registration is flushed from the switch.
@@ -4366,6 +4603,12 @@ type StaffQueueJSONRequestBody = StaffQueueRequest
 // CreateRecordingReviewJSONRequestBody defines body for CreateRecordingReview for application/json ContentType.
 type CreateRecordingReviewJSONRequestBody = CreateReviewRequest
 
+// CreateScheduledTaskJSONRequestBody defines body for CreateScheduledTask for application/json ContentType.
+type CreateScheduledTaskJSONRequestBody = ScheduledTaskWrite
+
+// UpdateScheduledTaskJSONRequestBody defines body for UpdateScheduledTask for application/json ContentType.
+type UpdateScheduledTaskJSONRequestBody = ScheduledTaskWrite
+
 // MatchSwitchNumberJSONRequestBody defines body for MatchSwitchNumber for application/json ContentType.
 type MatchSwitchNumberJSONRequestBody = SwitchMatchRequest
 
@@ -4722,6 +4965,24 @@ type ServerInterface interface {
 	// GetReportQueues Per-queue aggregates
 	// (GET /reports/queues)
 	GetReportQueues(w http.ResponseWriter, r *http.Request, params GetReportQueuesParams)
+	// ListScheduledTasks List scheduled tasks
+	// (GET /scheduled-tasks)
+	ListScheduledTasks(w http.ResponseWriter, r *http.Request)
+	// CreateScheduledTask Create a scheduled task
+	// (POST /scheduled-tasks)
+	CreateScheduledTask(w http.ResponseWriter, r *http.Request)
+	// DeleteScheduledTask Delete a scheduled task
+	// (DELETE /scheduled-tasks/{taskId})
+	DeleteScheduledTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// UpdateScheduledTask Update a scheduled task
+	// (PUT /scheduled-tasks/{taskId})
+	UpdateScheduledTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// ListScheduledTaskDeliveries List recent notification deliveries
+	// (GET /scheduled-tasks/{taskId}/deliveries)
+	ListScheduledTaskDeliveries(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// TestScheduledTaskNotification Enqueue a test notification
+	// (POST /scheduled-tasks/{taskId}/test-notification)
+	TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
 	// GetSwitch Read the switch SIP view
 	// (GET /switch)
 	GetSwitch(w http.ResponseWriter, r *http.Request)
@@ -5451,6 +5712,42 @@ func (_ Unimplemented) GetReportOverview(w http.ResponseWriter, r *http.Request,
 // GetReportQueues Per-queue aggregates
 // (GET /reports/queues)
 func (_ Unimplemented) GetReportQueues(w http.ResponseWriter, r *http.Request, params GetReportQueuesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListScheduledTasks List scheduled tasks
+// (GET /scheduled-tasks)
+func (_ Unimplemented) ListScheduledTasks(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateScheduledTask Create a scheduled task
+// (POST /scheduled-tasks)
+func (_ Unimplemented) CreateScheduledTask(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteScheduledTask Delete a scheduled task
+// (DELETE /scheduled-tasks/{taskId})
+func (_ Unimplemented) DeleteScheduledTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateScheduledTask Update a scheduled task
+// (PUT /scheduled-tasks/{taskId})
+func (_ Unimplemented) UpdateScheduledTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListScheduledTaskDeliveries List recent notification deliveries
+// (GET /scheduled-tasks/{taskId}/deliveries)
+func (_ Unimplemented) ListScheduledTaskDeliveries(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestScheduledTaskNotification Enqueue a test notification
+// (POST /scheduled-tasks/{taskId}/test-notification)
+func (_ Unimplemented) TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8830,6 +9127,138 @@ func (siw *ServerInterfaceWrapper) GetReportQueues(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListScheduledTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListScheduledTasks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScheduledTasks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateScheduledTask operation middleware
+func (siw *ServerInterfaceWrapper) CreateScheduledTask(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateScheduledTask(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteScheduledTask operation middleware
+func (siw *ServerInterfaceWrapper) DeleteScheduledTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteScheduledTask(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateScheduledTask operation middleware
+func (siw *ServerInterfaceWrapper) UpdateScheduledTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateScheduledTask(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListScheduledTaskDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListScheduledTaskDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScheduledTaskDeliveries(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestScheduledTaskNotification operation middleware
+func (siw *ServerInterfaceWrapper) TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestScheduledTaskNotification(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSwitch operation middleware
 func (siw *ServerInterfaceWrapper) GetSwitch(w http.ResponseWriter, r *http.Request) {
 
@@ -9990,6 +10419,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/reports/queues", wrapper.GetReportQueues)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/scheduled-tasks", wrapper.ListScheduledTasks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/scheduled-tasks", wrapper.CreateScheduledTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/scheduled-tasks/{taskId}", wrapper.DeleteScheduledTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/scheduled-tasks/{taskId}", wrapper.UpdateScheduledTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/scheduled-tasks/{taskId}/deliveries", wrapper.ListScheduledTaskDeliveries)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/scheduled-tasks/{taskId}/test-notification", wrapper.TestScheduledTaskNotification)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/switch", wrapper.GetSwitch)

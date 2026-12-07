@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/rasonyang/ai-native-callcenter/internal/api"
+	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
+)
+
+func (s *Server) ListScheduledTasks(w http.ResponseWriter, r *http.Request) {
+	if !s.hasScheduledTasks(w) {
+		return
+	}
+	rows, err := s.scheduledTasks.List(r.Context())
+	if err != nil {
+		writeScheduledTaskError(w, err)
+		return
+	}
+	items := make([]api.ScheduledTask, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, apiScheduledTask(row))
+	}
+	channels := s.scheduledTasks.Channels()
+	available := make([]api.ScheduledTaskChannel, 0, len(channels))
+	for _, channel := range channels {
+		available = append(available, api.ScheduledTaskChannel(channel))
+	}
+	writeJSON(w, http.StatusOK, api.ScheduledTaskList{Items: items, AvailableChannels: available})
+}
+
+func (s *Server) CreateScheduledTask(w http.ResponseWriter, r *http.Request) {
+	if !s.hasScheduledTasks(w) {
+		return
+	}
+	task, ok := decodeScheduledTask(w, r)
+	if !ok {
+		return
+	}
+	created, err := s.scheduledTasks.Create(r.Context(), task)
+	if err != nil {
+		writeScheduledTaskError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, apiScheduledTask(created))
+}
+
+func (s *Server) UpdateScheduledTask(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
+	if !s.hasScheduledTasks(w) {
+		return
+	}
+	task, ok := decodeScheduledTask(w, r)
+	if !ok {
+		return
+	}
+	task.ID = id
+	updated, err := s.scheduledTasks.Update(r.Context(), task)
+	if err != nil {
+		writeScheduledTaskError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apiScheduledTask(updated))
+}
+
+func (s *Server) DeleteScheduledTask(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
+	if !s.hasScheduledTasks(w) {
+		return
+	}
+	if err := s.scheduledTasks.Delete(r.Context(), id); err != nil {
+		writeScheduledTaskError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) ListScheduledTaskDeliveries(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
+	if !s.hasScheduledTasks(w) {
+		return
+	}
+	deliveries, err := s.scheduledTasks.Deliveries(r.Context(), id)
+	if err != nil {
+		writeScheduledTaskError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apiScheduledTaskDeliveries(deliveries))
+}
+
+func (s *Server) TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
+	if !s.hasScheduledTasks(w) {
+		return
+	}
+	deliveries, err := s.scheduledTasks.Test(r.Context(), id)
+	if err != nil {
+		writeScheduledTaskError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, apiScheduledTaskDeliveries(deliveries))
+}
+
+func (s *Server) hasScheduledTasks(w http.ResponseWriter) bool {
+	if s.scheduledTasks != nil {
+		return true
+	}
+	writeError(w, http.StatusServiceUnavailable, CodeStorageDown, "scheduled tasks are unavailable", nil)
+	return false
+}
+
+func decodeScheduledTask(w http.ResponseWriter, r *http.Request) (scheduledtask.Task, bool) {
+	var body api.ScheduledTaskWrite
+	if !decode(w, r, &body) {
+		return scheduledtask.Task{}, false
+	}
+	if body.Type != api.ScheduledTaskTypeBOTQUEUEUNAVAILABLE {
+		writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "type", Rule: "INVALID_TYPE"})
+		return scheduledtask.Task{}, false
+	}
+	task := scheduledtask.Task{
+		Name: body.Name, DIDID: body.DIDID, QueueID: body.QueueID,
+		Channel: scheduledtask.Channel(body.Channel), Recipients: body.Recipients,
+		IsEnabled: body.IsEnabled != nil && *body.IsEnabled, ThresholdSec: scheduledtask.DefaultThresholdSec,
+	}
+	if body.ThresholdSec != nil {
+		task.ThresholdSec = *body.ThresholdSec
+	}
+	if body.Window != nil {
+		task.Window = &scheduledtask.Window{
+			Timezone: body.Window.Timezone, StartTime: body.Window.StartTime, EndTime: body.Window.EndTime,
+		}
+	}
+	return task, true
+}
+
+func apiScheduledTask(task scheduledtask.Task) api.ScheduledTask {
+	out := api.ScheduledTask{
+		TaskID: task.ID, Type: api.ScheduledTaskTypeBOTQUEUEUNAVAILABLE, Name: task.Name,
+		DIDID: task.DIDID, QueueID: task.QueueID, ThresholdSec: task.ThresholdSec, IsEnabled: task.IsEnabled,
+		Channel: api.ScheduledTaskChannel(task.Channel), Recipients: task.Recipients,
+		Status: api.ScheduledTaskStatus(task.Status), AvailableAgentCount: task.AvailableAgentCount,
+		LastCheckedAt: task.LastCheckedAt, UnavailableSinceAt: task.UnavailableSinceAt,
+	}
+	if task.Window != nil {
+		out.Window = &api.ScheduledTaskWindow{
+			Timezone: task.Window.Timezone, StartTime: task.Window.StartTime, EndTime: task.Window.EndTime,
+		}
+	}
+	return out
+}
+
+func apiScheduledTaskDeliveries(deliveries []scheduledtask.Delivery) api.ScheduledTaskDeliveryList {
+	items := make([]api.ScheduledTaskDelivery, 0, len(deliveries))
+	for _, delivery := range deliveries {
+		row := api.ScheduledTaskDelivery{
+			DeliveryID: delivery.ID, Channel: api.ScheduledTaskChannel(delivery.Channel),
+			Recipient: delivery.Recipient, IsTest: delivery.IsTest, Attempts: delivery.Attempts,
+			Status: api.ScheduledTaskDeliveryStatus(delivery.Status), CreatedAt: delivery.CreatedAt, UpdatedAt: delivery.UpdatedAt,
+		}
+		if delivery.ProviderMessageID != "" {
+			row.ProviderMessageID = &delivery.ProviderMessageID
+		}
+		if delivery.LastError != "" {
+			row.LastError = &delivery.LastError
+		}
+		items = append(items, row)
+	}
+	return api.ScheduledTaskDeliveryList{Items: items}
+}
+
+func writeScheduledTaskError(w http.ResponseWriter, err error) {
+	var invalid *scheduledtask.ValidationError
+	switch {
+	case errors.As(err, &invalid):
+		writeError(w, http.StatusBadRequest, CodeValidationFailed, "invalid scheduled task", map[string]any{
+			"field": invalid.Field, "rule": invalid.Rule,
+		})
+	case errors.Is(err, scheduledtask.ErrNotFound):
+		writeError(w, http.StatusNotFound, CodeNotFound, "no such scheduled task", nil)
+	case errors.Is(err, scheduledtask.ErrRateLimited):
+		writeError(w, http.StatusTooManyRequests, CodeRateLimited, "a test was recently requested", nil)
+	case errors.Is(err, scheduledtask.ErrConflict):
+		writeError(w, http.StatusConflict, CodeConflict, "scheduled task changed", nil)
+	default:
+		writeError(w, http.StatusServiceUnavailable, CodeStorageDown, "scheduled task storage unavailable", nil)
+	}
+}

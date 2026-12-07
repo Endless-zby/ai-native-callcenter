@@ -393,6 +393,13 @@ type Config struct {
 	WebhookDeliveredRetentionDays int
 	WebhookFailedRetentionDays    int
 
+	ScheduledTaskSMSBaseURL   string
+	ScheduledTaskSMSAPIKey    string
+	ScheduledTaskSMSSecret    string
+	ScheduledTaskSMSSign      string
+	ScheduledTaskWebhookURL   string
+	ScheduledTaskWebhookToken string
+
 	Seed string // "" | "demo" | "fresh"
 	// SeedPassword is what the demo seed gives the accounts and the static
 	// extensions it creates. Rows that already exist keep their own.
@@ -635,6 +642,12 @@ func Load() (Config, error) {
 
 		WebhookDeliveredRetentionDays: envInt("AICC_WEBHOOK_RETENTION_DELIVERED_DAYS", 7),
 		WebhookFailedRetentionDays:    envInt("AICC_WEBHOOK_RETENTION_FAILED_DAYS", 30),
+		ScheduledTaskSMSBaseURL:       env("AICC_SCHEDULED_TASK_SMS_BASE_URL", "https://sms.dakabg.com"),
+		ScheduledTaskSMSAPIKey:        env("AICC_SCHEDULED_TASK_SMS_API_KEY", ""),
+		ScheduledTaskSMSSecret:        env("AICC_SCHEDULED_TASK_SMS_SECRET", ""),
+		ScheduledTaskSMSSign:          env("AICC_SCHEDULED_TASK_SMS_SIGN", ""),
+		ScheduledTaskWebhookURL:       env("AICC_SCHEDULED_TASK_WEBHOOK_URL", ""),
+		ScheduledTaskWebhookToken:     env("AICC_SCHEDULED_TASK_WEBHOOK_TOKEN", ""),
 		Seed:                          env("AICC_SEED", ""),
 		SeedPassword:                  env("AICC_SEED_PASSWORD", "aicc@123"),
 	}

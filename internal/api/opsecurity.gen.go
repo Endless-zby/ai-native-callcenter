@@ -112,6 +112,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"DELETE /scheduled-tasks/{taskId}": {
+		OperationID:   "deleteScheduledTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
 	"DELETE /test-numbers/{number}": {
 		OperationID:   "deleteTestNumber",
 		SessionScopes: []string{"testnumbers:write"},
@@ -354,6 +360,16 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "getReportQueues",
 		SessionScopes: []string{"reports:read"},
 		KeyScopes:     []string{"reports:read"},
+	},
+	"GET /scheduled-tasks": {
+		OperationID:   "listScheduledTasks",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
+	},
+	"GET /scheduled-tasks/{taskId}/deliveries": {
+		OperationID:   "listScheduledTaskDeliveries",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
 	},
 	"GET /switch": {
 		OperationID:   "getSwitch",
@@ -702,6 +718,18 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     nil,
 		NeedsCSRF:     true,
 	},
+	"POST /scheduled-tasks": {
+		OperationID:   "createScheduledTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
+	"POST /scheduled-tasks/{taskId}/test-notification": {
+		OperationID:   "testScheduledTaskNotification",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
 	"POST /switch/match": {
 		OperationID:   "matchSwitchNumber",
 		SessionScopes: []string{"switch:read"},
@@ -778,6 +806,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "staffQueue",
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"PUT /scheduled-tasks/{taskId}": {
+		OperationID:   "updateScheduledTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
 		NeedsCSRF:     true,
 	},
 	"PUT /users/{userId}": {
