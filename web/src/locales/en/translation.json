@@ -772,7 +772,8 @@
       "designer": "Designer",
       "tools": "Tools",
       "persona": "Persona & rules",
-      "history": "History"
+      "history": "History",
+      "model": "Model & conversation"
     },
     "tool": "Tool",
     "description": "Description",
@@ -803,7 +804,31 @@
       "hangup": "End the call once the caller says goodbye, needs nothing more or has the wrong number. The model names the reason, which is recorded.",
       "get_current_time": "Return the current date, time and weekday in the requested timezone (default Asia/Shanghai). Use it for today/tomorrow, the current time, the weekday or whether a deadline has passed; never guess the date."
     },
-    "required": "Required"
+    "required": "Required",
+    "modelApplyNote": "Model & conversation settings",
+    "model": {
+      "vendorModel": "Vendor and model",
+      "vendor": "Vendor",
+      "model": "Model",
+      "deploymentDefault": "Use deployment default",
+      "providerDefault": "Provider default",
+      "voiceSection": "Voice",
+      "voice": "Voice",
+      "generation": "Generation",
+      "temperature": "Temperature",
+      "turnSection": "Turn detection",
+      "turnDetection": "Detection",
+      "threshold": "VAD threshold",
+      "silenceMs": "Silence (ms)",
+      "capability": "Capability",
+      "search": "Web search",
+      "searchHint": "Search is available only when this deployment allows it; publishing an enabled choice is refused otherwise.",
+      "on": "On",
+      "off": "Off",
+      "apply": "Apply and publish",
+      "applying": "Applying…",
+      "applyHint": "Saves the draft and publishes a new revision. New calls use it; calls in progress keep the old settings."
+    }
   },
   "users": {
     "hint": "Who uses this product, and what each of them was given.",

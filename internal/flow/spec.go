@@ -486,11 +486,39 @@ type Collect struct {
 // Name is the tool's key in the flow.
 func (t Tool) Name() string { return t.name }
 
+// TurnDetection is a flow's own turn-taking choice, overriding the
+// deployment's AICC_TURN_MODE. Type is server_vad, smart_turn or
+// smart_turn_v2. Threshold is the VAD sensitivity; SilenceMs is meaningful
+// only for server_vad. Both are pointers so absent differs from zero.
+type TurnDetection struct {
+	Type      string   `json:"type,omitempty"`
+	Threshold *float64 `json:"threshold,omitempty"`
+	SilenceMs *int     `json:"silenceMs,omitempty"`
+}
+
+// Turn-detection types a flow may name.
+const (
+	TurnServerVAD = "server_vad"
+	TurnSmart     = "smart_turn"
+	TurnSmartV2   = "smart_turn_v2"
+)
+
 // Global is what applies across every phase.
 type Global struct {
 	// Persona and Rules become the model's standing instructions.
 	Persona Text     `json:"persona"`
 	Rules   TextList `json:"rules,omitempty"`
+	// Model is the provider model this flow runs. Empty uses the deployment's
+	// AICC_PROVIDER_MODEL. Only a model the deployment's provider offers is
+	// accepted at publish; a stored revision with an unknown one keeps loading.
+	Model string `json:"model,omitempty"`
+	// TurnDetection overrides the deployment's AICC_TURN_MODE for this flow.
+	// Absent uses the deployment default.
+	TurnDetection *TurnDetection `json:"turnDetection,omitempty"`
+	// EnableSearch overrides the deployment's AICC_ENABLE_SEARCH for this
+	// flow. The deployment remains the ceiling: a flow cannot enable search
+	// when AICC_ENABLE_SEARCH is false.
+	EnableSearch *bool `json:"enableSearch,omitempty"`
 	// Voice is the bot's timbre — part of its character, so it is published
 	// with the flow rather than set per deployment.
 	//

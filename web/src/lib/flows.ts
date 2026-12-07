@@ -159,6 +159,16 @@ export const DEFAULT_MAX_DURATION_SEC = 300
 export interface FlowGlobal {
   persona?: FlowText
   rules?: FlowTextList
+  /** Provider model for this flow. Empty uses the deployment default. */
+  model?: string
+  /** Turn detection override. Empty uses the deployment default. */
+  turnDetection?: {
+    type?: 'server_vad' | 'smart_turn' | 'smart_turn_v2'
+    threshold?: number
+    silenceMs?: number
+  }
+  /** Override search. The deployment remains the ceiling. */
+  enableSearch?: boolean
   /** The bot's timbre, published with the persona rather than set per host. */
   voice?: string
   /** Sampling temperature, 0 up to but not including 2; absent is the provider default. */

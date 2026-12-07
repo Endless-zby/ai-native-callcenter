@@ -768,7 +768,8 @@
       "designer": "设计器",
       "tools": "工具",
       "persona": "人设与规则",
-      "history": "发布历史"
+      "history": "发布历史",
+      "model": "模型与对话"
     },
     "tool": "工具",
     "description": "说明",
@@ -799,7 +800,31 @@
       "hangup": "来电者道别、不再需要帮助或打错电话时结束通话。模型需注明原因，原因会被记录。",
       "get_current_time": "返回当前日期、时间和星期，默认时区 Asia/Shanghai。客人问今天/明天、现在几点、星期几或某个时限是否已过时先调用；不要凭记忆回答日期。"
     },
-    "required": "必填"
+    "required": "必填",
+    "modelApplyNote": "模型与对话配置",
+    "model": {
+      "vendorModel": "渠道与模型",
+      "vendor": "渠道厂商",
+      "model": "模型",
+      "deploymentDefault": "使用部署默认",
+      "providerDefault": "使用默认值",
+      "voiceSection": "声音",
+      "voice": "音色",
+      "generation": "生成",
+      "temperature": "温度",
+      "turnSection": "轮次检测",
+      "turnDetection": "检测方式",
+      "threshold": "VAD 阈值",
+      "silenceMs": "静音时长（毫秒）",
+      "capability": "能力",
+      "search": "联网搜索",
+      "searchHint": "只有部署允许时才能开启；部署关闭时发布会拒绝开启。",
+      "on": "开启",
+      "off": "关闭",
+      "apply": "应用并发布",
+      "applying": "正在应用…",
+      "applyHint": "保存草稿并发布新版本；新通话生效，正在进行的通话保持旧配置。"
+    }
   },
   "users": {
     "hint": "谁在用这个产品，以及每个人被配了什么。",

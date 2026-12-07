@@ -572,7 +572,40 @@ func flowPublishRules(cfg config.Config, profile provider.Profile) []flow.Rule {
 	if profile.RequiresTerminalAnnounce {
 		rules = append(rules, flow.RequireTerminalAnnounce)
 	}
+	if profile.Name == provider.NameQwen {
+		rules = append(rules, flowModelRule(profile, cfg.EnableSearch))
+	}
 	return rules
+}
+
+// flowModelRule refuses a flow whose model, voice, turn detection or search
+// choice this deployment cannot run. It is publish-time because the same spec
+// may be valid on another provider, and a caller must not discover the
+// mismatch only when the session opens.
+func flowModelRule(profile provider.Profile, searchAvailable bool) flow.Rule {
+	return func(spec *flow.Spec) error {
+		model := spec.Global.Model
+		if !provider.ModelSupported(profile, model) {
+			return fmt.Errorf("global.model %q is not offered by provider %q", model, profile.Name)
+		}
+		if model == "" {
+			model = profile.Model
+		}
+		if !provider.VoiceSupported(profile, model, spec.Global.Voice) {
+			return fmt.Errorf("global.voice %q is not available for model %q", spec.Global.Voice, model)
+		}
+		if turn := spec.Global.TurnDetection; turn != nil {
+			if turn.Type != flow.TurnServerVAD && !provider.SupportsSmartTurn(profile, model) {
+				return fmt.Errorf("model %q does not support turn detection %q", model, turn.Type)
+			}
+		}
+		if spec.Global.EnableSearch != nil && *spec.Global.EnableSearch {
+			if !searchAvailable || !provider.SupportsSearch(profile, model) {
+				return fmt.Errorf("model %q cannot enable search on this deployment", model)
+			}
+		}
+		return nil
+	}
 }
 
 // flowDraftChecks are the publish rules a saved draft is warned about rather

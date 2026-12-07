@@ -494,7 +494,7 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 		runtime.OfferRecordLead(ctx)
 	}
 
-	profile := o.cfg.Profile
+	profile := o.profileFor(spec, log)
 	if err := o.startSession(ctx, actions.isCampaign(), log); err != nil {
 		// The call ended while its start waited: no start was counted and
 		// there is nobody to rescue.
@@ -513,7 +513,12 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 		})
 	}
 
-	sessionCfg := o.sessionConfig(sessionConfigFor(spec, runtime, language, o.cfg.EnableSearch, o.cfg.Turn), actions.isArmed, log)
+	sessionCfg := o.sessionConfig(sessionConfigFor(spec, runtime, language, o.searchFor(spec), o.turnFor(spec)), actions.isArmed, log)
+	if profile.Name == provider.NameQwen && spec.Global.Voice != "" && !provider.VoiceSupported(profile, profile.Model, spec.Global.Voice) {
+		log.Warn("flow voice is not offered by the selected model; using the provider default",
+			"voice", spec.Global.Voice, "model", profile.Model)
+		sessionCfg.Session.Voice = ""
+	}
 	sessionCfg.OnCutAcknowledged = actions.onCutAcknowledged
 	// Listen before opening only on a call this platform placed to a customer:
 	// on an inbound or internal call the caller expects to be greeted, and a
@@ -562,6 +567,54 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 	// will never hear it, and the caller's channel is gone with the call.
 	actions.disarm()
 	return nil
+}
+
+// profileFor is the deployment profile with the flow's model applied. Publish
+// validates the name; a stored revision with an unknown one keeps running on
+// the deployment default rather than failing every call.
+func (o *Orchestrator) profileFor(spec *flow.Spec, log *slog.Logger) provider.Profile {
+	profile := o.cfg.Profile
+	if spec.Global.Model == "" || spec.Global.Model == profile.Model {
+		return profile
+	}
+	if !provider.ModelSupported(profile, spec.Global.Model) {
+		log.Warn("flow names a model this deployment does not offer; using the deployment model",
+			"model", spec.Global.Model, "deploymentModel", profile.Model)
+		return profile
+	}
+	profile.Model = spec.Global.Model
+	return profile
+}
+
+// turnFor is the flow's turn detection, or the deployment's when it names
+// none. The flow's fields were validated when it was published.
+func (o *Orchestrator) turnFor(spec *flow.Spec) provider.TurnDetection {
+	turn := o.cfg.Turn
+	detection := spec.Global.TurnDetection
+	if detection == nil {
+		return turn
+	}
+	turn.Type = detection.Type
+	if detection.Threshold != nil {
+		turn.Threshold = *detection.Threshold
+		turn.IsThresholdSet = true
+	} else {
+		turn.Threshold = 0
+		turn.IsThresholdSet = false
+	}
+	if detection.SilenceMs != nil {
+		turn.SilenceMs = *detection.SilenceMs
+	}
+	return turn
+}
+
+// searchFor applies the flow's search choice under the deployment capability.
+// Search is never enabled by a flow when the deployment has it off.
+func (o *Orchestrator) searchFor(spec *flow.Spec) bool {
+	if !o.cfg.EnableSearch || spec.Global.EnableSearch == nil {
+		return o.cfg.EnableSearch
+	}
+	return *spec.Global.EnableSearch
 }
 
 // sessionConfigFor is everything the model needs before it hears anything: who
