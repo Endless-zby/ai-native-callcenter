@@ -987,7 +987,7 @@
     "idsHint": "多个 UUID 用逗号分隔",
     "triggersTitle": "可触发节点",
     "triggersHint": "当前版本能够发送 Webhook 的节点。",
-    "triggerFinished": "CDR 已写入。每通电话、每个匹配的订阅投递一次。",
+    "triggerFinished": "CDR 已写入。之后如果有更完整的修正 CDR，会以更高的 revision 再次投递。每通电话、每个匹配的订阅和每个 revision 投递一次。",
     "noNodeTriggers": "当前版本没有 flow 阶段、工具调用或转接节点触发。",
     "payloadTitle": "Payload 字段",
     "payloadHint": "固定 WebhookCdrDelivery JSON。这些是接收端可读取的字段，不是可编辑占位符。"

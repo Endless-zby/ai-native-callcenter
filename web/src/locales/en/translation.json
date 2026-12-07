@@ -993,7 +993,7 @@
     "idsHint": "Comma-separated UUIDs",
     "triggersTitle": "Trigger nodes",
     "triggersHint": "The nodes that can send a webhook in this release.",
-    "triggerFinished": "The stored CDR is ready. One delivery per call and matching subscription.",
+    "triggerFinished": "The stored CDR is ready. A later corrected CDR is delivered again with a higher revision. One delivery per call, matching subscription and revision.",
     "noNodeTriggers": "No flow-phase, tool or transfer triggers exist in this release.",
     "payloadTitle": "Payload fields",
     "payloadHint": "Fixed WebhookCdrDelivery JSON. These are paths the receiver can read, not editable placeholders."
