@@ -2137,6 +2137,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model-tpm-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List TPM limit events
+         * @description Newest first, ten per page. Rows never contain an API key.
+         */
+        get: operations["ListModelTpmEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     cdrDelivery: {
@@ -4379,6 +4399,31 @@ export interface components {
                 activeSessions: number;
                 sessionStarts: number;
             }[];
+        };
+        ModelTpmEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            accountName: string;
+            keyHint: string;
+            /** Format: uuid */
+            callId?: string | null;
+            flowSlug?: string;
+            did?: string;
+            reason: string;
+            /** Format: int64 */
+            tpmUsed: number;
+            tpmLimit: number;
+            tokens: number;
+        };
+        ModelTpmEventList: {
+            items: components["schemas"]["ModelTpmEvent"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
     };
     responses: {
@@ -8236,6 +8281,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    ListModelTpmEvents: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of TPM events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTpmEventList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     cdrDelivery: {

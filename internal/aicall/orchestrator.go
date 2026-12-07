@@ -507,7 +507,7 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 	}
 
 	settings := o.settingsFor(ctx)
-	profile := o.profileFor(ctx, spec, settings, log)
+	profile := o.profileFor(ctx, spec, settings, ledgerCallID, didNumber, spec.ID, log)
 	o.mu.Lock()
 	if call := o.calls[dialog.SIPCallID]; call != nil {
 		call.accountID = profile.AccountID
@@ -621,11 +621,21 @@ func (o *Orchestrator) settingsFor(ctx context.Context) modelconfig.Settings {
 // deployment model and the flow's model applied. Publish validates the flow
 // name; a stored revision with an unknown one keeps running on the deployment
 // default rather than failing every call.
-func (o *Orchestrator) profileFor(ctx context.Context, spec *flow.Spec, settings modelconfig.Settings, log *slog.Logger) provider.Profile {
+func (o *Orchestrator) profileFor(ctx context.Context, spec *flow.Spec, settings modelconfig.Settings, callID uuid.UUID, did, flowSlug string, log *slog.Logger) provider.Profile {
 	profile := o.cfg.Profile
 	if o.cfg.ModelConfig != nil {
 		if account, err := o.cfg.ModelConfig.SelectAccount(ctx); err != nil {
 			log.Warn("no model account is available; using the startup provider profile", "error", err)
+			if sink, ok := o.cfg.ModelConfig.(modelconfig.TpmEventSink); ok && errors.Is(err, store.ErrNoAccountQuota) {
+				var eventCallID *uuid.UUID
+				if callID != uuid.Nil {
+					eventCallID = &callID
+				}
+				_ = sink.RecordTpmEvent(ctx, modelconfig.TpmEvent{
+					OccurredAt: time.Now(), CallID: eventCallID, FlowSlug: flowSlug, DID: did,
+					Reason: modelconfig.TpmReasonNoQuota,
+				})
+			}
 		} else {
 			profile.APIKey = account.APIKey
 			profile.AccountID = account.ID.String()
@@ -640,6 +650,7 @@ func (o *Orchestrator) profileFor(ctx context.Context, spec *flow.Spec, settings
 			}
 		}
 	}
+	profile.CallID = callID.String()
 	baseModel := profile.Model
 	if settings.Model != "" && provider.ModelSupported(profile, settings.Model) {
 		baseModel = settings.Model

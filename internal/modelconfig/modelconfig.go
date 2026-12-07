@@ -44,6 +44,34 @@ type Account struct {
 	UpdatedAt            time.Time
 }
 
+// Reasons a TPM event was recorded.
+const (
+	TpmReasonAccountLimit = "ACCOUNT_TPM_LIMIT"
+	TpmReasonNoQuota      = "NO_ACCOUNT_QUOTA"
+)
+
+// TpmEvent is a persisted trace of the account pool crossing a TPM limit. It
+// never contains an API key.
+type TpmEvent struct {
+	ID          uuid.UUID
+	OccurredAt  time.Time
+	AccountID   *uuid.UUID
+	AccountName string
+	KeyHint     string
+	CallID      *uuid.UUID
+	FlowSlug    string
+	DID         string
+	Reason      string
+	TPMUsed     int64
+	TPMLimit    int
+	Tokens      int
+}
+
+// TpmEventSink records limit crossings and exhausted selections.
+type TpmEventSink interface {
+	RecordTpmEvent(ctx context.Context, event TpmEvent) error
+}
+
 // AccountInput is a create or update request. APIKey empty on update keeps the
 // stored key.
 type AccountInput struct {

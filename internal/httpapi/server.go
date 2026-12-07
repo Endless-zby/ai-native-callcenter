@@ -361,6 +361,7 @@ func (s *Server) router() chi.Router {
 					private.Patch("/model-accounts/{accountId}", op.UpdateModelAccount)
 					private.Delete("/model-accounts/{accountId}", op.DeleteModelAccount)
 					private.Post("/model-accounts/{accountId}/test", op.TestModelAccount)
+					private.Get("/model-tpm-events", op.ListModelTpmEvents)
 					private.Get("/model-settings", op.GetModelSettings)
 					private.Put("/model-settings", op.UpdateModelSettings)
 				}

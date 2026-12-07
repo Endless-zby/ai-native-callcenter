@@ -309,6 +309,11 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"config:read"},
 		KeyScopes:     []string{"config:read"},
 	},
+	"GET /model-tpm-events": {
+		OperationID:   "ListModelTpmEvents",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
 	"GET /openapi.json": {
 		OperationID:   "getOpenAPI",
 		IsAnonymous:   true,

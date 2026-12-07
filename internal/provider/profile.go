@@ -34,6 +34,9 @@ type Profile struct {
 	// AccountID names the selected account for usage attribution and metrics.
 	// Empty when the deployment still uses the environment credential.
 	AccountID string
+	// CallID is the ledger call identity, carried only so a TPM limit crossing
+	// can be traced back to the call that caused it. Empty for probes.
+	CallID string
 
 	Style sessionStyle
 	Voice string

@@ -130,8 +130,9 @@ func usageTotals(usage accountUsage) (int64, int) {
 }
 
 // RecordUsage attributes tokens from one response to an account. It is called
-// from the provider response path and never touches the database.
-func (s *Store) RecordUsage(accountID string, tokens int) {
+// from the provider response path; the normal path is memory-only. The one
+// database write is the rare crossing of the account's TPM limit.
+func (s *Store) RecordUsage(accountID, callID string, tokens int) {
 	if accountID == "" || tokens <= 0 {
 		return
 	}
@@ -139,12 +140,87 @@ func (s *Store) RecordUsage(accountID string, tokens int) {
 	if err != nil {
 		return
 	}
+	accounts, _ := s.cachedAccounts(context.Background())
+	var account *modelconfig.Account
+	for i := range accounts {
+		if accounts[i].ID == id {
+			account = &accounts[i]
+			break
+		}
+	}
+	limit := 0
+	name, hint := "", ""
+	if account != nil {
+		limit, name, hint = account.TPMLimit, account.Name, account.KeyHint
+	}
 	now := time.Now()
 	s.modelMu.Lock()
 	usage := s.usageLocked(id, now)
+	before, _ := usageTotals(usage)
 	usage.tokens = append(usage.tokens, usageEvent{at: now, tokens: int64(tokens)})
+	after, _ := usageTotals(usage)
 	s.modelUsage[id] = &usage
 	s.modelMu.Unlock()
+	if limit > 0 && before < int64(limit) && after >= int64(limit) {
+		event := modelconfig.TpmEvent{
+			OccurredAt: now, AccountID: &id, AccountName: name, KeyHint: hint,
+			Reason: modelconfig.TpmReasonAccountLimit, TPMUsed: after, TPMLimit: limit, Tokens: tokens,
+		}
+		if parsed, err := uuid.Parse(callID); err == nil {
+			event.CallID = &parsed
+		}
+		_ = s.RecordTpmEvent(context.Background(), event)
+	}
+}
+
+// RecordTpmEvent inserts one trace row.
+func (s *Store) RecordTpmEvent(ctx context.Context, event modelconfig.TpmEvent) error {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	_, err = s.Pool.Exec(ctx, `
+		INSERT INTO model_tpm_events (id, occurred_at, account_id, account_name, key_hint, call_id, flow_slug, did, reason, tpm_used, tpm_limit, tokens)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		id, event.OccurredAt, event.AccountID, event.AccountName, event.KeyHint, event.CallID,
+		event.FlowSlug, event.DID, event.Reason, event.TPMUsed, event.TPMLimit, event.Tokens)
+	if err != nil {
+		return fmt.Errorf("record model TPM event: %w", err)
+	}
+	return nil
+}
+
+// ListTpmEvents returns one ten-row page, newest first.
+func (s *Store) ListTpmEvents(ctx context.Context, page, pageSize int) ([]modelconfig.TpmEvent, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	}
+	var total int
+	if err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM model_tpm_events`).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count model TPM events: %w", err)
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT id, occurred_at, account_id, account_name, key_hint, call_id, flow_slug, did, reason, tpm_used, tpm_limit, tokens
+		FROM model_tpm_events ORDER BY occurred_at DESC, id DESC LIMIT $1 OFFSET $2`,
+		pageSize, (page-1)*pageSize)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list model TPM events: %w", err)
+	}
+	defer rows.Close()
+	events := make([]modelconfig.TpmEvent, 0, pageSize)
+	for rows.Next() {
+		var event modelconfig.TpmEvent
+		if err := rows.Scan(&event.ID, &event.OccurredAt, &event.AccountID, &event.AccountName,
+			&event.KeyHint, &event.CallID, &event.FlowSlug, &event.DID, &event.Reason,
+			&event.TPMUsed, &event.TPMLimit, &event.Tokens); err != nil {
+			return nil, 0, fmt.Errorf("scan model TPM event: %w", err)
+		}
+		events = append(events, event)
+	}
+	return events, total, rows.Err()
 }
 
 func (s *Store) invalidateModelAccounts() {
@@ -265,6 +341,14 @@ func scanModelAccount(row pgx.Row) (modelconfig.Account, error) {
 }
 
 var errModelAccountNotFound = errors.New("model account not found")
+
+// ErrNoEnabledAccount and ErrNoAccountQuota distinguish "nothing is configured"
+// from "every account is at its rolling-minute limit" for the orchestrator's
+// tracing.
+var (
+	ErrNoEnabledAccount = errors.New("model account: no enabled account")
+	ErrNoAccountQuota   = errors.New("model account: no enabled account with quota")
+)
 
 // IsModelAccountNotFound reports whether err is the store's missing-account
 // sentinel, letting the HTTP layer answer 404 without guessing from a string.
@@ -439,7 +523,7 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 		eligible = append(eligible, account)
 	}
 	if len(eligible) == 0 {
-		return modelconfig.Account{}, errors.New("model account: no enabled account with quota")
+		return modelconfig.Account{}, ErrNoAccountQuota
 	}
 	index := s.modelNext % len(eligible)
 	s.modelNext++

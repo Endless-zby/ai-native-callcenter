@@ -8291,6 +8291,61 @@
           }
         }
       }
+    },
+    "/model-tpm-events": {
+      "get": {
+        "operationId": "ListModelTpmEvents",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "List TPM limit events",
+        "description": "Newest first, ten per page. Rows never contain an API key.",
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of TPM events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelTpmEventList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -14454,6 +14509,100 @@
                 }
               }
             }
+          }
+        }
+      },
+      "ModelTpmEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "accountName",
+          "keyHint",
+          "reason",
+          "tpmUsed",
+          "tpmLimit",
+          "tokens"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "keyHint": {
+            "type": "string"
+          },
+          "callId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "flowSlug": {
+            "type": "string"
+          },
+          "did": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "tpmUsed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ModelTpmEventList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelTpmEvent"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       }

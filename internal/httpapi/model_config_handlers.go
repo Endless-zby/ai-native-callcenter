@@ -30,6 +30,7 @@ type ModelConfigService interface {
 	DeleteAccount(ctx context.Context, id uuid.UUID) error
 	RecordTest(ctx context.Context, id uuid.UUID, result modelconfig.TestResult) error
 	UpdateSettings(ctx context.Context, in modelconfig.SettingsInput) (modelconfig.Settings, error)
+	ListTpmEvents(ctx context.Context, page, pageSize int) ([]modelconfig.TpmEvent, int, error)
 }
 
 func (s *Server) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
@@ -198,6 +199,33 @@ func (s *Server) TestModelAccount(w http.ResponseWriter, r *http.Request, accoun
 	writeJSON(w, http.StatusOK, api.ModelAccountTestResult{
 		Ok: result.OK, LatencyMs: result.LatencyMs, Model: &result.Model, Message: &result.Message,
 	})
+}
+
+func (s *Server) ListModelTpmEvents(w http.ResponseWriter, r *http.Request, params api.ListModelTpmEventsParams) {
+	if s.modelConfig == nil {
+		writeError(w, http.StatusServiceUnavailable, CodeStorageDown, "model accounts are unavailable", nil)
+		return
+	}
+	page := 1
+	if params.Page != nil && *params.Page > 0 {
+		page = *params.Page
+	}
+	events, total, err := s.modelConfig.ListTpmEvents(r.Context(), page, 10)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, CodeInternal, "cannot read TPM events", nil)
+		return
+	}
+	items := make([]api.ModelTpmEvent, 0, len(events))
+	for _, event := range events {
+		flowSlug, did := event.FlowSlug, event.DID
+		items = append(items, api.ModelTpmEvent{
+			ID: event.ID, OccurredAt: event.OccurredAt, AccountID: event.AccountID,
+			AccountName: event.AccountName, KeyHint: event.KeyHint, CallID: event.CallID,
+			FlowSlug: &flowSlug, DID: &did, Reason: event.Reason,
+			TpmUsed: event.TPMUsed, TpmLimit: event.TPMLimit, Tokens: event.Tokens,
+		})
+	}
+	writeJSON(w, http.StatusOK, api.ModelTpmEventList{Items: items, Total: total, Page: page, PageSize: 10})
 }
 
 func (s *Server) GetModelSettings(w http.ResponseWriter, r *http.Request) {

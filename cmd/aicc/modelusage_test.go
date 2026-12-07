@@ -18,7 +18,7 @@ func TestAccountQuotaMeterAttributesTokens(t *testing.T) {
 	var recorded int
 	meter := accountQuotaMeter{
 		base: base, accountID: "account-1",
-		record: func(id string, n int) { accountID, recorded = id, n },
+		record: func(id, callID string, n int) { accountID, recorded = id, n },
 	}
 	meter.TokensUsed(123)
 	meter.QuotaRefused()

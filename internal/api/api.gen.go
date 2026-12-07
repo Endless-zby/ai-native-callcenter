@@ -2865,6 +2865,30 @@ type ModelSettingsUpdate struct {
 // ModelSettingsUpdateStrategy defines model for ModelSettingsUpdate.Strategy.
 type ModelSettingsUpdateStrategy string
 
+// ModelTpmEvent defines model for ModelTpmEvent.
+type ModelTpmEvent struct {
+	AccountID   *openapi_types.UUID `json:"accountId,omitempty"`
+	AccountName string              `json:"accountName"`
+	CallID      *openapi_types.UUID `json:"callId,omitempty"`
+	DID         *string             `json:"did,omitempty"`
+	FlowSlug    *string             `json:"flowSlug,omitempty"`
+	ID          openapi_types.UUID  `json:"id"`
+	KeyHint     string              `json:"keyHint"`
+	OccurredAt  time.Time           `json:"occurredAt"`
+	Reason      string              `json:"reason"`
+	Tokens      int                 `json:"tokens"`
+	TpmLimit    int                 `json:"tpmLimit"`
+	TpmUsed     int64               `json:"tpmUsed"`
+}
+
+// ModelTpmEventList defines model for ModelTpmEventList.
+type ModelTpmEventList struct {
+	Items    []ModelTpmEvent `json:"items"`
+	Page     int             `json:"page"`
+	PageSize int             `json:"pageSize"`
+	Total    int             `json:"total"`
+}
+
 // ModelTurnDetection defines model for ModelTurnDetection.
 type ModelTurnDetection struct {
 	SilenceMs *int                   `json:"silenceMs,omitempty"`
@@ -4120,6 +4144,11 @@ type StreamEventsParams struct {
 	LastEventIDHeader *int64 `json:"Last-Event-ID,omitempty"`
 }
 
+// ListModelTpmEventsParams defines parameters for ListModelTpmEvents.
+type ListModelTpmEventsParams struct {
+	Page *int `form:"page,omitempty" json:"page,omitempty"`
+}
+
 // GetReportDailyParams defines parameters for GetReportDaily.
 type GetReportDailyParams struct {
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
@@ -4648,6 +4677,9 @@ type ServerInterface interface {
 	// UpdateModelSettings Update model defaults
 	// (PUT /model-settings)
 	UpdateModelSettings(w http.ResponseWriter, r *http.Request)
+	// ListModelTpmEvents List TPM limit events
+	// (GET /model-tpm-events)
+	ListModelTpmEvents(w http.ResponseWriter, r *http.Request, params ListModelTpmEventsParams)
 	// GetOpenAPI This contract
 	// (GET /openapi.json)
 	GetOpenAPI(w http.ResponseWriter, r *http.Request)
@@ -5329,6 +5361,12 @@ func (_ Unimplemented) GetModelSettings(w http.ResponseWriter, r *http.Request) 
 // UpdateModelSettings Update model defaults
 // (PUT /model-settings)
 func (_ Unimplemented) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListModelTpmEvents List TPM limit events
+// (GET /model-tpm-events)
+func (_ Unimplemented) ListModelTpmEvents(w http.ResponseWriter, r *http.Request, params ListModelTpmEventsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8329,6 +8367,39 @@ func (siw *ServerInterfaceWrapper) UpdateModelSettings(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListModelTpmEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListModelTpmEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListModelTpmEventsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListModelTpmEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOpenAPI operation middleware
 func (siw *ServerInterfaceWrapper) GetOpenAPI(w http.ResponseWriter, r *http.Request) {
 
@@ -9874,6 +9945,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/model-settings", wrapper.UpdateModelSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/model-tpm-events", wrapper.ListModelTpmEvents)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/openapi.json", wrapper.GetOpenAPI)

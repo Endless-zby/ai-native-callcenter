@@ -16,6 +16,7 @@ import {
   useModelAccounts,
   useModelConfigMutations,
   useModelSettings,
+  useModelTpmEvents,
   type ModelAccount,
   type ModelAccountTestResult,
   type ModelSettings,
@@ -70,6 +71,8 @@ function ModelAccountsPage() {
   const [testResult, setTestResult] = useState<{ name: string; result: ModelAccountTestResult } | null>(null)
   const [draft, setDraft] = useState<SettingsDraft | null>(null)
   const [samples, setSamples] = useState<UsageSample[]>([])
+  const [eventPage, setEventPage] = useState(1)
+  const tpmEvents = useModelTpmEvents(eventPage)
   const seeded = useRef(false)
 
   useEffect(() => {
@@ -386,6 +389,66 @@ function ModelAccountsPage() {
           {mutations.updateSettings.isError && (
             <p className="mt-2 text-xs text-destructive">{describeError(mutations.updateSettings.error, t)}</p>
           )}
+        </div>
+      </section>
+
+      <section className="mt-6 max-w-5xl rounded-md border bg-card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-medium">{t('modelAccounts.tpmEventsTitle')}</h2>
+            <p className="mt-1 text-xs text-muted-foreground">{t('modelAccounts.tpmEventsHint')}</p>
+          </div>
+          <Button size="sm" variant="ghost" onClick={() => void tpmEvents.refetch()}>
+            {t('modelAccounts.refresh')}
+          </Button>
+        </div>
+        <DataTable>
+          <THead>
+            <Th>{t('modelAccounts.occurredAt')}</Th>
+            <Th>{t('modelAccounts.account')}</Th>
+            <Th>{t('modelAccounts.reason')}</Th>
+            <Th>{t('modelAccounts.call')}</Th>
+            <Th>{t('modelAccounts.tpm')}</Th>
+            <Th>{t('modelAccounts.tokens')}</Th>
+          </THead>
+          <TBody>
+            {tpmEvents.isPending && <TableMessage colSpan={6}>{t('common.loading')}</TableMessage>}
+            {tpmEvents.isError && <TableMessage colSpan={6}>{describeError(tpmEvents.error, t)}</TableMessage>}
+            {!tpmEvents.isPending && !tpmEvents.isError && (tpmEvents.data?.items.length ?? 0) === 0 && (
+              <TableMessage colSpan={6}>{t('modelAccounts.tpmEventsEmpty')}</TableMessage>
+            )}
+            {tpmEvents.data?.items.map((event) => (
+              <Tr key={event.id}>
+                <Td className="text-xs text-muted-foreground">{timeFormat.format(new Date(event.occurredAt))}</Td>
+                <Td>
+                  <div className="font-medium">{event.accountName || '—'}</div>
+                  <div className="font-mono text-xs text-muted-foreground">{event.keyHint || '—'}</div>
+                </Td>
+                <Td className="text-xs">
+                  {event.reason === 'NO_ACCOUNT_QUOTA'
+                    ? t('modelAccounts.reasonNoQuota')
+                    : t('modelAccounts.reasonAccountLimit')}
+                </Td>
+                <Td className="text-xs text-muted-foreground">
+                  <div className="font-mono">{event.callId || '—'}</div>
+                  <div>{event.flowSlug || '—'} · {event.did || '—'}</div>
+                </Td>
+                <Td className="tabular text-xs">{event.tpmUsed.toLocaleString()} / {event.tpmLimit.toLocaleString()}</Td>
+                <Td className="tabular text-xs">{event.tokens.toLocaleString()}</Td>
+              </Tr>
+            ))}
+          </TBody>
+        </DataTable>
+        <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>{t('modelAccounts.pageOf', { page: tpmEvents.data?.page ?? eventPage, pages: Math.max(1, Math.ceil((tpmEvents.data?.total ?? 0) / 10)) })}</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={eventPage <= 1} onClick={() => setEventPage((page) => Math.max(1, page - 1))}>
+              {t('common.previous')}
+            </Button>
+            <Button size="sm" variant="outline" disabled={eventPage >= Math.max(1, Math.ceil((tpmEvents.data?.total ?? 0) / 10))} onClick={() => setEventPage((page) => page + 1)}>
+              {t('common.next')}
+            </Button>
+          </div>
         </div>
       </section>
 

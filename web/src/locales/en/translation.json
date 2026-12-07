@@ -1427,6 +1427,18 @@
     "usageEmpty": "Waiting for model usage samples…",
     "tpmChart": "TPM used, last 2 minutes",
     "rpmChart": "RPM (live connections), last 2 minutes",
-    "active": "{{count}} active connections"
+    "active": "{{count}} active connections",
+    "tpmEventsTitle": "TPM limit events",
+    "tpmEventsHint": "Calls that exhausted an account or crossed its rolling-minute TPM limit. Ten per page, newest first.",
+    "refresh": "Refresh",
+    "occurredAt": "Time",
+    "account": "Account",
+    "reason": "Reason",
+    "call": "Call",
+    "tokens": "Tokens",
+    "reasonNoQuota": "No account had TPM room",
+    "reasonAccountLimit": "Account TPM limit crossed",
+    "pageOf": "Page {{page}} of {{pages}}",
+    "tpmEventsEmpty": "No TPM limit events yet."
   }
 }

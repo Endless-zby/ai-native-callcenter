@@ -693,14 +693,14 @@ func voiceSessions(meter *ratemeter.Meter) aicall.SessionFactory {
 // voiceSessionsWithUsage additionally attributes each response's tokens to
 // the model account that answered it. The attribution is in memory only and
 // runs once per response; it never touches the audio path.
-func voiceSessionsWithUsage(meter *ratemeter.Meter, record func(string, int)) aicall.SessionFactory {
+func voiceSessionsWithUsage(meter *ratemeter.Meter, record func(string, string, int)) aicall.SessionFactory {
 	return func(profile provider.Profile, log *slog.Logger) (provider.VoiceSession, error) {
 		var quotaMeter provider.QuotaMeter
 		if meter != nil {
 			quotaMeter = meter
 		}
 		if record != nil && profile.AccountID != "" {
-			quotaMeter = accountQuotaMeter{base: quotaMeter, accountID: profile.AccountID, record: record}
+			quotaMeter = accountQuotaMeter{base: quotaMeter, accountID: profile.AccountID, callID: profile.CallID, record: record}
 		}
 		var opts []provider.Option
 		if quotaMeter != nil {
@@ -719,14 +719,15 @@ func voiceSessionsWithUsage(meter *ratemeter.Meter, record func(string, int)) ai
 type accountQuotaMeter struct {
 	base      provider.QuotaMeter
 	accountID string
-	record    func(string, int)
+	callID    string
+	record    func(string, string, int)
 }
 
 func (m accountQuotaMeter) TokensUsed(n int) {
 	if m.base != nil {
 		m.base.TokensUsed(n)
 	}
-	m.record(m.accountID, n)
+	m.record(m.accountID, m.callID, n)
 }
 
 func (m accountQuotaMeter) QuotaRefused() {
