@@ -271,6 +271,7 @@ sends, may gain keys, and should be read defensively.
 | `CALLBACK_CREATED` | `SseCallbackEventPayload` | A callback was created. Broadcast. |
 | `CALLBACK_UPDATED` | `SseCallbackEventPayload` | A callback moved (claimed, completed, attempted, ...). Broadcast. |
 | `CAMPAIGN_UPDATED` | `SseCampaignUpdatedPayload` | An outbound campaign's progress; at most once a second per campaign. Supervision only. |
+| `MODEL_ACCOUNT_USAGE` | `SseModelAccountUsagePayload` | Per-account TPM and live connection count, sampled every few seconds. Supervision only. |
 | `SYSTEM_LINK` | unstable | Whether the switch connection is up (`isUp`). Broadcast. |
 | `SYSTEM_RESET` | `SseSystemResetPayload` | The resume point is gone; refetch state, see above. |
 

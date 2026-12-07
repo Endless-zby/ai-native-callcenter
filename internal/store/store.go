@@ -83,6 +83,7 @@ type Store struct {
 	modelSettings   modelconfig.Settings
 	modelSettingsAt time.Time
 	modelUsage      map[uuid.UUID]*accountUsage
+	modelActive     map[uuid.UUID]int
 
 	// DefaultCountryCode (AICC_DEFAULT_COUNTRY_CODE, digits, no "+") completes a
 	// national callee when the ledger writes an outbound call's canonical

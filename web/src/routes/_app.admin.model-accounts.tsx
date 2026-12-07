@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pencil, PlugZap, Plus, Trash2 } from 'lucide-react'
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { PageHeader } from '@/components/page-header'
 import { Field, Input, RecordDialog } from '@/components/record-dialog'
@@ -9,6 +10,7 @@ import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/c
 import { Button } from '@/components/ui/button'
 import { describeError, fieldErrorText } from '@/lib/errors'
 import { requireRole } from '@/lib/guards'
+import { useEventListener } from '@/lib/use-event-stream'
 import { DEFAULT_MODEL_ID, MODEL_VENDORS, voicesFor } from '@/lib/model-catalog'
 import {
   useModelAccounts,
@@ -67,6 +69,8 @@ function ModelAccountsPage() {
   const [deleting, setDeleting] = useState<ModelAccount | null>(null)
   const [testResult, setTestResult] = useState<{ name: string; result: ModelAccountTestResult } | null>(null)
   const [draft, setDraft] = useState<SettingsDraft | null>(null)
+  const [samples, setSamples] = useState<UsageSample[]>([])
+  const seeded = useRef(false)
 
   useEffect(() => {
     if (!settings.data) return
@@ -74,6 +78,22 @@ function ModelAccountsPage() {
   }, [settings.data])
 
   const rows = accounts.data?.items ?? []
+  useEffect(() => {
+    if (!accounts.data || seeded.current) return
+    seeded.current = true
+    setSamples([{
+      at: Date.now(),
+      accounts: accounts.data.items.map((account) => usageFromAccount(account)),
+    }])
+  }, [accounts.data])
+
+  useEventListener('MODEL_ACCOUNT_USAGE', (event) => {
+    const payload = event.payload as UsagePayload | undefined
+    if (!payload?.accounts) return
+    setSamples((previous) => [...previous, { at: Date.now(), accounts: payload.accounts ?? [] }].slice(-120))
+  })
+
+  const chartAccounts = samples.at(-1)?.accounts ?? []
   const saving = mutations.createAccount.isPending || mutations.updateAccount.isPending
   const saveError = mutations.createAccount.isError
     ? mutations.createAccount.error
@@ -168,6 +188,8 @@ function ModelAccountsPage() {
       {mutations.testAccount.isError && (
         <p className="mb-3 text-xs text-destructive">{describeError(mutations.testAccount.error, t)}</p>
       )}
+
+      <UsageCharts accounts={chartAccounts} samples={samples} />
 
       <DataTable>
         <THead>
@@ -432,6 +454,130 @@ function ModelAccountsPage() {
         <p className="text-sm text-muted-foreground">{t('modelAccounts.deleteHint')}</p>
       </RecordDialog>
     </>
+  )
+}
+
+interface UsageAccount {
+  accountId: string
+  name: string
+  keyHint: string
+  tpmUsed: number
+  tpmLimit: number
+  activeSessions: number
+  sessionStarts: number
+}
+
+interface UsageSample {
+  at: number
+  accounts: UsageAccount[]
+}
+
+interface UsagePayload {
+  sampledAt?: string
+  accounts?: UsageAccount[]
+}
+
+function usageFromAccount(account: ModelAccount): UsageAccount {
+  return {
+    accountId: account.id,
+    name: account.name,
+    keyHint: account.keyHint,
+    tpmUsed: account.tpmUsed ?? 0,
+    tpmLimit: account.tpmLimit,
+    activeSessions: account.activeSessions ?? 0,
+    sessionStarts: account.sessionStarts ?? 0,
+  }
+}
+
+const USAGE_COLORS = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#be123c', '#4d7c0f']
+
+function colorFor(accountId: string): string {
+  let hash = 0
+  for (const character of accountId) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
+  return USAGE_COLORS[hash % USAGE_COLORS.length]
+}
+
+function UsageCharts({ accounts, samples }: { accounts: UsageAccount[]; samples: UsageSample[] }) {
+  const { t } = useTranslation()
+  if (samples.length === 0) {
+    return <p className="mb-4 text-xs text-muted-foreground">{t('modelAccounts.usageEmpty')}</p>
+  }
+  const data = samples.map((sample) => {
+    const row: Record<string, number> = { at: sample.at }
+    for (const account of sample.accounts) {
+      row[account.accountId] = account.tpmUsed
+      row[`${account.accountId}:rpm`] = account.activeSessions
+    }
+    return row
+  })
+  const time = (value: number) => new Date(value).toLocaleTimeString()
+  return (
+    <div className="mb-4 grid gap-4 lg:grid-cols-2">
+      <UsageChart
+        title={t('modelAccounts.tpmChart')}
+        data={data}
+        accounts={accounts}
+        dataKeySuffix=""
+        time={time}
+        formatValue={(value) => value.toLocaleString()}
+      />
+      <UsageChart
+        title={t('modelAccounts.rpmChart')}
+        data={data}
+        accounts={accounts}
+        dataKeySuffix=":rpm"
+        time={time}
+        formatValue={(value) => String(value)}
+      />
+    </div>
+  )
+}
+
+function UsageChart({
+  title,
+  data,
+  accounts,
+  dataKeySuffix,
+  time,
+  formatValue,
+}: {
+  title: string
+  data: Array<Record<string, number>>
+  accounts: UsageAccount[]
+  dataKeySuffix: string
+  time: (value: number) => string
+  formatValue: (value: number) => string
+}) {
+  return (
+    <section className="rounded-md border bg-card p-4">
+      <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h2>
+      <div className="h-56 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 4, right: 12, bottom: 0, left: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+            <XAxis dataKey="at" tickFormatter={time} minTickGap={32} tick={{ fontSize: 11 }} />
+            <YAxis tick={{ fontSize: 11 }} tickFormatter={formatValue} width={72} />
+            <Tooltip
+              labelFormatter={(value) => time(Number(value))}
+              formatter={(value, name) => [formatValue(Number(value)), accounts.find((account) => account.accountId === name)?.name ?? String(name)]}
+            />
+            <Legend formatter={(value) => accounts.find((account) => account.accountId === value)?.name ?? String(value)} />
+            {accounts.map((account) => (
+              <Line
+                key={account.accountId}
+                type="monotone"
+                dataKey={`${account.accountId}${dataKeySuffix}`}
+                name={account.accountId}
+                stroke={colorFor(account.accountId)}
+                dot={false}
+                isAnimationActive={false}
+                connectNulls
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </section>
   )
 }
 

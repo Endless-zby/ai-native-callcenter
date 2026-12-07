@@ -33,6 +33,7 @@ type Account struct {
 	SessionLimit         int
 	TPMUsed              int64
 	SessionStarts        int
+	ActiveSessions       int
 	DetectedTPMLimit     int
 	DetectedSessionLimit int
 	LastTestAt           *time.Time
@@ -86,6 +87,13 @@ type TestResult struct {
 type Source interface {
 	SelectAccount(ctx context.Context) (Account, error)
 	Settings(ctx context.Context) (Settings, error)
+}
+
+// ReleaseSource is implemented by a Source that tracks calls in flight. The
+// orchestrator releases the account when a call ends; a Source without it
+// simply has no live connection chart to maintain.
+type ReleaseSource interface {
+	ReleaseAccount(accountID string)
 }
 
 // Service is the administrator-facing surface.

@@ -206,7 +206,25 @@ func (s *Store) fillUsage(accounts []modelconfig.Account, now time.Time) {
 		tokens, starts := usageTotals(usage)
 		accounts[i].TPMUsed = tokens
 		accounts[i].SessionStarts = starts
+		accounts[i].ActiveSessions = s.modelActive[accounts[i].ID]
 	}
+}
+
+// ReleaseAccount drops one live connection from the account's RPM count. It
+// is called once when the call ends, never per turn.
+func (s *Store) ReleaseAccount(accountID string) {
+	id, err := uuid.Parse(accountID)
+	if err != nil {
+		return
+	}
+	s.modelMu.Lock()
+	if s.modelActive != nil && s.modelActive[id] > 0 {
+		s.modelActive[id]--
+		if s.modelActive[id] == 0 {
+			delete(s.modelActive, id)
+		}
+	}
+	s.modelMu.Unlock()
 }
 
 func (s *Store) Account(ctx context.Context, id uuid.UUID) (modelconfig.Account, error) {
@@ -416,6 +434,12 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 	selected := eligible[index]
 	usage := s.modelUsage[selected.ID]
 	usage.starts = append(usage.starts, now)
+	if s.modelActive == nil {
+		s.modelActive = map[uuid.UUID]int{}
+	}
+	s.modelActive[selected.ID]++
+	selected.ActiveSessions = s.modelActive[selected.ID]
+	selected.TPMUsed, _ = usageTotals(*usage)
 	return selected, nil
 }
 

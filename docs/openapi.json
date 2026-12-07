@@ -11399,6 +11399,7 @@
           "CALLBACK_UPDATED",
           "CAMPAIGN_UPDATED",
           "SYSTEM_LINK",
+          "MODEL_ACCOUNT_USAGE",
           "SYSTEM_RESET"
         ]
       },
@@ -14197,6 +14198,10 @@
           "sessionStarts": {
             "type": "integer",
             "minimum": 0
+          },
+          "activeSessions": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -14392,6 +14397,63 @@
             "enum": [
               "round_robin"
             ]
+          }
+        }
+      },
+      "SseModelAccountUsagePayload": {
+        "type": "object",
+        "required": [
+          "sampledAt",
+          "accounts"
+        ],
+        "properties": {
+          "sampledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "accountId",
+                "name",
+                "keyHint",
+                "tpmUsed",
+                "tpmLimit",
+                "activeSessions",
+                "sessionStarts"
+              ],
+              "properties": {
+                "accountId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "keyHint": {
+                  "type": "string"
+                },
+                "tpmUsed": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "tpmLimit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "activeSessions": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sessionStarts": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
           }
         }
       }

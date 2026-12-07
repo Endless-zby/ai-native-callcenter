@@ -3292,7 +3292,7 @@ export interface components {
          * @description Every event name on the stream. PARTY_* are leg-scoped, CALL_* call-scoped, CAMPAIGN_* describe an outbound campaign (supervision only). SYSTEM_* stream-control. DEVICE_* report a phone on two independent axes and name one transition each: REGISTERED/UNREGISTERED say whether a SIP registration exists, REACHABLE/UNREACHABLE whether the registered phone still answers the switch's OPTIONS ping. A registered phone that stops answering is the agent-side failure that matters most — it looks exactly like a working one — so it has a name of its own rather than borrowing UNREGISTERED.
          * @enum {string}
          */
-        SseEventType: "PARTY_DIALING" | "PARTY_RINGING" | "PARTY_ESTABLISHED" | "PARTY_HELD" | "PARTY_RETRIEVED" | "PARTY_RELEASED" | "PARTY_CHANGED" | "PARTY_DTMF" | "CALL_USER_DATA" | "CALL_RECORDING_STARTED" | "CALL_RECORDING_STOPPED" | "CALL_CDR" | "CALL_TRANSCRIPT" | "CALL_TRANSCRIPTION_STATE" | "QUEUE_JOINED" | "QUEUE_LEFT" | "QUEUE_COUNT" | "QUEUE_AGENT_OFFERED" | "AGENT_LOGGED_IN" | "AGENT_LOGGED_OUT" | "AGENT_READY" | "AGENT_NOT_READY" | "AGENT_AVAILABILITY" | "AGENT_WRAP_UP_DRAFTED" | "DEVICE_REGISTERED" | "DEVICE_UNREGISTERED" | "DEVICE_REACHABLE" | "DEVICE_UNREACHABLE" | "BOT_SESSION_STARTED" | "CALLBACK_CREATED" | "CALLBACK_UPDATED" | "CAMPAIGN_UPDATED" | "SYSTEM_LINK" | "SYSTEM_RESET";
+        SseEventType: "PARTY_DIALING" | "PARTY_RINGING" | "PARTY_ESTABLISHED" | "PARTY_HELD" | "PARTY_RETRIEVED" | "PARTY_RELEASED" | "PARTY_CHANGED" | "PARTY_DTMF" | "CALL_USER_DATA" | "CALL_RECORDING_STARTED" | "CALL_RECORDING_STOPPED" | "CALL_CDR" | "CALL_TRANSCRIPT" | "CALL_TRANSCRIPTION_STATE" | "QUEUE_JOINED" | "QUEUE_LEFT" | "QUEUE_COUNT" | "QUEUE_AGENT_OFFERED" | "AGENT_LOGGED_IN" | "AGENT_LOGGED_OUT" | "AGENT_READY" | "AGENT_NOT_READY" | "AGENT_AVAILABILITY" | "AGENT_WRAP_UP_DRAFTED" | "DEVICE_REGISTERED" | "DEVICE_UNREGISTERED" | "DEVICE_REACHABLE" | "DEVICE_UNREACHABLE" | "BOT_SESSION_STARTED" | "CALLBACK_CREATED" | "CALLBACK_UPDATED" | "CAMPAIGN_UPDATED" | "SYSTEM_LINK" | "MODEL_ACCOUNT_USAGE" | "SYSTEM_RESET";
         /** @description One envelope on the event stream. Call events repeat enough context (callType, userData) for a screen-pop without further requests. In SSE framing the envelope is the data: line, the event: line carries type, and the id: line carries seq. */
         SseEvent: {
             version: number;
@@ -4307,6 +4307,7 @@ export interface components {
             /** Format: int64 */
             tpmUsed?: number;
             sessionStarts?: number;
+            activeSessions?: number;
         };
         ModelAccountList: {
             items: components["schemas"]["ModelAccount"][];
@@ -4363,6 +4364,21 @@ export interface components {
             temperature?: number | null;
             /** @enum {string} */
             strategy: "round_robin";
+        };
+        SseModelAccountUsagePayload: {
+            /** Format: date-time */
+            sampledAt: string;
+            accounts: {
+                /** Format: uuid */
+                accountId: string;
+                name: string;
+                keyHint: string;
+                /** Format: int64 */
+                tpmUsed: number;
+                tpmLimit: number;
+                activeSessions: number;
+                sessionStarts: number;
+            }[];
         };
     };
     responses: {

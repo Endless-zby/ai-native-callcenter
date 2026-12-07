@@ -252,6 +252,9 @@ type activeCall struct {
 	// callID is the ledger identity the switch stamped on the INVITE; Nil
 	// when the header is missing or unreadable.
 	callID uuid.UUID
+	// accountID is the model account serving this call, if the deployment
+	// uses the account pool. It is released when the call ends.
+	accountID string
 }
 
 // NewOrchestrator prepares the AI side. Nothing listens until Start.
@@ -374,6 +377,11 @@ func (o *Orchestrator) onCallEnded(dialog *voice.Dialog) {
 	if call != nil {
 		call.cancel()
 		obs.OutboundForget(call.callID)
+		if call.accountID != "" {
+			if release, ok := o.cfg.ModelConfig.(modelconfig.ReleaseSource); ok {
+				release.ReleaseAccount(call.accountID)
+			}
+		}
 	}
 
 	obs.CallEnded(obs.CallKindBot)
@@ -500,6 +508,11 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 
 	settings := o.settingsFor(ctx)
 	profile := o.profileFor(ctx, spec, settings, log)
+	o.mu.Lock()
+	if call := o.calls[dialog.SIPCallID]; call != nil {
+		call.accountID = profile.AccountID
+	}
+	o.mu.Unlock()
 	if err := o.startSession(ctx, actions.isCampaign(), log); err != nil {
 		// The call ended while its start waited: no start was counted and
 		// there is nobody to rescue.

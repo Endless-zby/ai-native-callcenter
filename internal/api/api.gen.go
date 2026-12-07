@@ -1046,6 +1046,7 @@ const (
 	SSEEventTypeDEVICEREGISTERED       SSEEventType = "DEVICE_REGISTERED"
 	SSEEventTypeDEVICEUNREACHABLE      SSEEventType = "DEVICE_UNREACHABLE"
 	SSEEventTypeDEVICEUNREGISTERED     SSEEventType = "DEVICE_UNREGISTERED"
+	SSEEventTypeMODELACCOUNTUSAGE      SSEEventType = "MODEL_ACCOUNT_USAGE"
 	SSEEventTypePARTYCHANGED           SSEEventType = "PARTY_CHANGED"
 	SSEEventTypePARTYDIALING           SSEEventType = "PARTY_DIALING"
 	SSEEventTypePARTYDTMF              SSEEventType = "PARTY_DTMF"
@@ -1104,6 +1105,8 @@ func (e SSEEventType) Valid() bool {
 	case SSEEventTypeDEVICEUNREACHABLE:
 		return true
 	case SSEEventTypeDEVICEUNREGISTERED:
+		return true
+	case SSEEventTypeMODELACCOUNTUSAGE:
 		return true
 	case SSEEventTypePARTYCHANGED:
 		return true
@@ -2772,6 +2775,7 @@ type MissedReason string
 
 // ModelAccount defines model for ModelAccount.
 type ModelAccount struct {
+	ActiveSessions       *int               `json:"activeSessions,omitempty"`
 	CreatedAt            *time.Time         `json:"createdAt,omitempty"`
 	DetectedSessionLimit *int               `json:"detectedSessionLimit,omitempty"`
 	DetectedTpmLimit     *int               `json:"detectedTpmLimit,omitempty"`
@@ -3368,6 +3372,20 @@ type SSEEvent struct {
 
 // SSEEventType Every event name on the stream. PARTY_* are leg-scoped, CALL_* call-scoped, CAMPAIGN_* describe an outbound campaign (supervision only). SYSTEM_* stream-control. DEVICE_* report a phone on two independent axes and name one transition each: REGISTERED/UNREGISTERED say whether a SIP registration exists, REACHABLE/UNREACHABLE whether the registered phone still answers the switch's OPTIONS ping. A registered phone that stops answering is the agent-side failure that matters most — it looks exactly like a working one — so it has a name of its own rather than borrowing UNREGISTERED.
 type SSEEventType string
+
+// SSEModelAccountUsagePayload defines model for SseModelAccountUsagePayload.
+type SSEModelAccountUsagePayload struct {
+	Accounts []struct {
+		AccountID      openapi_types.UUID `json:"accountId"`
+		ActiveSessions int                `json:"activeSessions"`
+		KeyHint        string             `json:"keyHint"`
+		Name           string             `json:"name"`
+		SessionStarts  int                `json:"sessionStarts"`
+		TpmLimit       int                `json:"tpmLimit"`
+		TpmUsed        int64              `json:"tpmUsed"`
+	} `json:"accounts"`
+	SampledAt time.Time `json:"sampledAt"`
+}
 
 // SSEQueueCountPayload Payload of QUEUE_COUNT: how many callers are waiting in the queue named on the envelope's queueId, published whenever that number moves.
 type SSEQueueCountPayload struct {
