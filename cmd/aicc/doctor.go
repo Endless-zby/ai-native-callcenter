@@ -1072,7 +1072,9 @@ func checkProvider(ctx context.Context, d doctorDeps, opts doctorOptions) []doct
 	discard := slog.New(slog.DiscardHandler)
 	hasAccount := false
 	if reader, closeStore, err := d.openStore(ctx); err == nil {
-		defer closeStore()
+		if closeStore != nil {
+			defer closeStore()
+		}
 		if accounts, ok := reader.(modelAccountReader); ok {
 			if account, err := accounts.SelectAccount(ctx); err == nil {
 				hasAccount = true
