@@ -90,7 +90,7 @@ function ModelAccountsPage() {
   useEventListener('MODEL_ACCOUNT_USAGE', (event) => {
     const payload = event.payload as UsagePayload | undefined
     if (!payload?.accounts) return
-    setSamples((previous) => [...previous, { at: Date.now(), accounts: payload.accounts ?? [] }].slice(-120))
+    setSamples((previous) => [...previous, { at: Date.now(), accounts: payload.accounts ?? [] }].slice(-24))
   })
 
   const chartAccounts = samples.at(-1)?.accounts ?? []
@@ -574,7 +574,9 @@ function UsageChart({
                 name={account.accountId}
                 stroke={colorFor(account.accountId)}
                 dot={false}
-                isAnimationActive={false}
+                isAnimationActive
+                animationDuration={1200}
+                animationEasing="ease-in-out"
                 connectNulls
               />
             ))}
