@@ -493,13 +493,8 @@ function usageFromAccount(account: ModelAccount): UsageAccount {
   }
 }
 
-const USAGE_COLORS = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#be123c', '#4d7c0f']
+const USAGE_COLORS = ['#2563eb', '#f97316', '#16a34a', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#b45309', '#475569']
 
-function colorFor(accountId: string): string {
-  let hash = 0
-  for (const character of accountId) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
-  return USAGE_COLORS[hash % USAGE_COLORS.length]
-}
 
 function UsageCharts({ accounts, samples }: { accounts: UsageAccount[]; samples: UsageSample[] }) {
   const { t } = useTranslation()
@@ -566,13 +561,14 @@ function UsageChart({
               formatter={(value, name) => [formatValue(Number(value)), accounts.find((account) => account.accountId === name)?.name ?? String(name)]}
             />
             <Legend formatter={(value) => accounts.find((account) => account.accountId === value)?.name ?? String(value)} />
-            {accounts.map((account) => (
+            {accounts.map((account, index) => (
               <Line
                 key={account.accountId}
                 type="monotoneX"
                 dataKey={`${account.accountId}${dataKeySuffix}`}
                 name={account.accountId}
-                stroke={colorFor(account.accountId)}
+                stroke={USAGE_COLORS[index % USAGE_COLORS.length]}
+                strokeWidth={2.5}
                 dot={false}
                 isAnimationActive
                 animationDuration={1200}
