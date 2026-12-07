@@ -508,10 +508,12 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 	s.modelMu.Lock()
 	defer s.modelMu.Unlock()
 	eligible := make([]modelconfig.Account, 0, len(accounts))
+	hasEnabled := false
 	for _, account := range accounts {
 		if !account.IsEnabled {
 			continue
 		}
+		hasEnabled = true
 		usage := s.usageLocked(account.ID, now)
 		tokens, starts := usageTotals(usage)
 		if account.TPMLimit > 0 && tokens >= int64(account.TPMLimit) {
@@ -521,6 +523,9 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 			continue
 		}
 		eligible = append(eligible, account)
+	}
+	if !hasEnabled {
+		return modelconfig.Account{}, ErrNoEnabledAccount
 	}
 	if len(eligible) == 0 {
 		return modelconfig.Account{}, ErrNoAccountQuota
