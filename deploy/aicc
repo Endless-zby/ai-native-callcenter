@@ -10,6 +10,7 @@ ALERT_DIR="$DEPLOY_DIR/upgrade-alert"
 WATCH_CONFIG="${AICC_WATCH_CONFIG:-/etc/aicc/fs-watch.env}"
 WATCH_STATE="${AICC_WATCH_STATE:-/var/lib/aicc/fs-watch.state}"
 WATCH_LOCK="${AICC_WATCH_LOCK:-/run/aicc-fs-watch.lock}"
+SMS_ENV="${AICC_SMS_ENV:-/etc/aicc-sms.env}"
 
 usage() {
   cat <<'TXT'
@@ -24,6 +25,10 @@ aicc — FreeSWITCH 升级切换与告警工具
   aicc -a 13800138000   添加短信通知手机号
   aicc -l               查看所有通知手机号
   aicc -d 13800138000   删除指定通知手机号
+
+  短信账号:
+  aicc -c 'username|password'
+                        配置短信服务账号
 
   监听开关:
   aicc -t enable        打开主 FS 监听
@@ -113,6 +118,28 @@ case "${1:-}" in
     load_config
     save_config true "$PHONES"
     rm -f "$WATCH_STATE"
+    ;;
+  -c)
+    lock_watch
+    credentials="${2:-}"
+    case "$credentials" in
+      *"|"*) ;;
+      *) echo "aicc: 用法: aicc -c 'username|password'" >&2; exit 2 ;;
+    esac
+    sms_user="${credentials%%|*}"
+    sms_pass="${credentials#*|}"
+    case "$sms_user$sms_pass" in
+      *"|"*) echo "aicc: 短信账号格式不正确" >&2; exit 2 ;;
+    esac
+    [ -n "$sms_user" ] && [ -n "$sms_pass" ] || { echo "aicc: 短信账号和密码不能为空" >&2; exit 2; }
+    case "$sms_user$sms_pass" in
+      *[[:space:]]*) echo "aicc: 短信账号和密码不能包含空白字符" >&2; exit 2 ;;
+    esac
+    tmp="$(mktemp "${SMS_ENV}.XXXXXX")"
+    chmod 600 "$tmp"
+    printf 'SMS_API_KEY=%s\nSMS_API_SECRET=%s\n' "$sms_user" "$sms_pass" > "$tmp"
+    mv "$tmp" "$SMS_ENV"
+    echo "短信账号已配置"
     ;;
   -a)
     lock_watch

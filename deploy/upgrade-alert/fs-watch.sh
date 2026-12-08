@@ -77,11 +77,7 @@ if [ -z "${SMS_API_KEY:-}" ] || [ -z "${SMS_API_SECRET:-}" ]; then
   exit 0
 fi
 
-host="$(hostname 2>/dev/null || echo unknown)"
-when="$(date '+%F %T %Z')"
-template="${SMS_CONTENT_TEMPLATE:-[AICC] 主FreeSWITCH不可达，升级提醒FS未启动。主机：{host}，时间：{time}}"
-content="${template//\{host\}/$host}"
-content="${content//\{time\}/$when}"
+content="test短信发送"
 
 attempted=0
 for phone in $PHONES; do

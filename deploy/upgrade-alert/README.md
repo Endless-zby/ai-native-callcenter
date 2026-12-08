@@ -82,8 +82,18 @@ Host configuration is root-only:
 
 ```text
 /etc/aicc/fs-watch.env    managed by aicc: ENABLED and PHONES
-/etc/aicc-sms.env         SMS_API_KEY, SMS_API_SECRET, SMS_CONTENT_TEMPLATE
+/etc/aicc-sms.env         SMS_API_KEY and SMS_API_SECRET
 ```
+
+Set the SMS account without putting it in this repository or an `aicc -l`
+listing:
+
+```bash
+aicc -c 'username|password'
+```
+
+The message text is fixed in `fs-watch.sh` as `test短信发送`; this is
+deliberate so the template is not configurable from the notification list.
 
 Install the timer after the SMS account has approved the content and signature:
 
@@ -91,16 +101,17 @@ Install the timer after the SMS account has approved the content and signature:
 install -d -m 755 /etc/aicc
 install -m 600 /dev/null /etc/aicc/fs-watch.env
 printf 'ENABLED=true\nPHONES=""\n' > /etc/aicc/fs-watch.env
-install -m 600 deploy/upgrade-alert/sms.env.example /etc/aicc-sms.env
+aicc -c 'username|password'
 install -m 644 deploy/upgrade-alert/fs-watch.service /etc/systemd/system/aicc-fs-watch.service
 install -m 644 deploy/upgrade-alert/fs-watch.timer /etc/systemd/system/aicc-fs-watch.timer
 systemctl daemon-reload
 systemctl enable --now aicc-fs-watch.timer
 ```
 
-Complete `/etc/aicc-sms.env` before enabling the timer, then configure phones:
+Set the SMS account before enabling the timer, then configure phones:
 
 ```bash
+aicc -c 'username|password'
 aicc -a 13800138000
 aicc -l
 aicc -t enable
