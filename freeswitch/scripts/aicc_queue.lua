@@ -133,7 +133,11 @@ if overflow == "BOT_FLOW" then
     session:setVariable("sip_h_X-AICC-Call-ID", call_id)
     session:setVariable("sip_h_X-AICC-DID", target)
     session:setVariable("sip_h_X-AICC-Language", language)
-    session:setVariable("sip_h_X-AICC-ANI", session:getVariable("caller_id_number") or "")
+    local ani = session:getVariable("aicc_ani")
+    if ani == nil or ani == "" then
+      ani = session:getVariable("caller_id_number") or ""
+    end
+    session:setVariable("sip_h_X-AICC-ANI", ani)
     -- The type travels as on the inbound path: an agent's own call that
     -- overflowed here is still theirs, and the bot must not write it up as a
     -- customer's call it contained. A customer's channel carries none.
