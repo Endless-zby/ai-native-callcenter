@@ -26,9 +26,14 @@ local did = session:getVariable("destination_number")
 -- extension the caller is actually on. A non-numeric display name is a person
 -- or business name, so the number remains the caller id.
 local ani = session:getVariable("aicc_extension")
-if ani == nil or ani == "" then
-  local number = session:getVariable("caller_id_number") or ""
-  local display = session:getVariable("caller_id_name") or ""
+local number = session:getVariable("caller_id_number") or ""
+local display = session:getVariable("caller_id_name") or ""
+-- A registered PBX account gets aicc_extension equal to its own directory
+-- number (1088). In that case the From user is also 1088, while the room
+-- number is the numeric From display name (2110). A click-to-dial leg has
+-- aicc_extension set to the agent and caller_id_number set to the destination;
+-- those two differ, so its agent identity is preserved.
+if ani == nil or ani == "" or ani == number then
   if display:match("^%d+$") then
     ani = display
   else
