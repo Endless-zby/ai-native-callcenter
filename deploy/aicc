@@ -11,7 +11,7 @@ ALERT_DIR="$DEPLOY_DIR/upgrade-alert"
 
 usage() {
   cat <<'TXT'
-aicc — 测试环境 FreeSWITCH 升级切换工具
+aicc — FreeSWITCH 升级切换工具
 
 用法:
   aicc            显示本说明
