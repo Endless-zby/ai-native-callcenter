@@ -82,6 +82,12 @@ lock_watch() {
 case "${1:-}" in
   ""|-h|--help|help)
     usage
+    load_config
+    if [ "$ENABLED" = true ]; then
+      printf '\n当前主 FS 监听: 已开启\n'
+    else
+      printf '\n当前主 FS 监听: 已关闭\n'
+    fi
     ;;
   -update)
     lock_watch
@@ -125,6 +131,11 @@ case "${1:-}" in
     else
       echo "通知手机号:"
       for phone in $PHONES; do echo "  $phone"; done
+    fi
+    if [ "$ENABLED" = true ]; then
+      echo "主 FS 监听: 已开启"
+    else
+      echo "主 FS 监听: 已关闭"
     fi
     ;;
   -d)
