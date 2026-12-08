@@ -236,6 +236,24 @@ class CallTraceTest(unittest.TestCase):
         self.assertFalse(result["summary"]["switchByeRequested"])
         self.assertEqual(result["device"]["userAgent"], "")
 
+    def test_call_statistics_include_anomalies_duration_and_explicit_hangup(self):
+        self.rows.extend([
+            {"time": "2026-12-04T10:30:15Z", "callId": CALL_ID, "level": "WARN", "msg": "model timeout"},
+            {"time": "2026-12-04T10:30:20Z", "callId": CALL_ID, "msg": "hanging up after the farewell", "reason": "CALLER_ASKED_TO_END"},
+            {"time": "2026-12-04T10:30:21Z", "callId": CALL_ID, "event": "PARTY_STATE_CHANGED", "state": "RELEASED", "channelId": CALLER_CHANNEL},
+        ])
+        self.write_app()
+        summary = self.trace()["summary"]
+        self.assertAlmostEqual(summary["durationSec"], 14.343053, places=5)
+        self.assertEqual(summary["terminationParty"], "机器人")
+        self.assertEqual(summary["anomalyCount"], 1)
+        self.assertEqual(summary["anomalies"][0]["message"], "model timeout")
+
+    def test_live_call_does_not_claim_finished_duration_or_hangup_party(self):
+        summary = self.trace()["summary"]
+        self.assertIsNone(summary["durationSec"])
+        self.assertEqual(summary["terminationParty"], "未确认")
+
     def test_capture_credentials_and_bodies_are_not_exposed(self):
         packet = self.packet("BYE sip:6666 SIP/2.0", "10.1.91.58:5080", "222.85.230.225:5060", "3 BYE")
         packet["headers"]["authorization"] = ["DO_NOT_EXPOSE"]

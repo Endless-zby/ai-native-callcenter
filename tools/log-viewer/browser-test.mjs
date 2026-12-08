@@ -379,6 +379,17 @@ try {
   assert.equal(await offline.evaluate(() => document.querySelector('#detail').scrollWidth <= document.querySelector('#detail').clientWidth), true, 'model detail overflow');
   await offline.locator('#close').click();
   assert.deepEqual(errors, []);
+  await page.route('**/call-trace?**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    summary: { durationSec: 35.2, terminationParty: '机器人', terminationEvidence: 'CALLER_ASKED_TO_END', anomalyCount: 1,
+      anomalies: [{ time: '2026-12-04T10:30:20Z', message: 'model timeout', error: 'deadline exceeded' }] }, warnings: [],
+  }) }));
+  await page.locator('#live').click();
+  await page.locator('#callId').fill('01a25483-da7a-73e3-8425-9a8bad954532');
+  await page.waitForFunction(() => document.querySelector('#call-summary').textContent.includes('35.2 秒'));
+  assert.match(await page.locator('#call-summary').textContent(), /挂断方：机器人/);
+  assert.match(await page.locator('#call-summary').textContent(), /model timeout/);
+  await page.locator('#callId').fill('');
+  assert.equal(await page.locator('#call-summary').isHidden(), true);
   // Both files remain read-only to the viewer; its SSE cursor is independent.
   assert.equal(await readFile(archived, 'utf8'), archiveText);
   assert.equal(await readFile(rotated, 'utf8'), [

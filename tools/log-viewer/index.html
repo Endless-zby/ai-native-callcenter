@@ -28,6 +28,8 @@
     .intro strong { font-size: 16px; font-weight: 600; }
     #source { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .log-path { margin: -8px 0 16px; overflow-wrap: anywhere; user-select: text; }
+    #call-summary { display: block; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
+    #call-summary[hidden] { display: none; }
     .muted, .hint { color: var(--muted); }
     .hint { font-size: 12px; }
     .card { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow: hidden; }
@@ -151,6 +153,7 @@
     <div id="notice" class="notice" role="status" hidden></div>
     <div id="export-status" class="hint" role="status" aria-live="polite"></div>
     <section class="card results" aria-label="日志列表">
+      <div id="call-summary" class="results-meta" role="status" hidden></div>
       <div class="results-meta"><span id="meta" role="status">等待日志…</span><span class="hint">最新记录在前 · 点击事件查看完整 JSON · 点击 ID 快速筛选</span></div>
       <div class="table-scroll">
         <table>
@@ -250,6 +253,48 @@
       let source, timer, snapshot = null, group = 'all', total = 0;
       let historyRequest, historyTimer, historyCursor = null, mode = 'live';
       let historyResolvedCallId = null;
+      let summaryRequest, summaryTimer, summaryRefresh;
+      let summaryIdentifier = '';
+      function updateCallSummary() {
+        clearTimeout(summaryTimer);
+        clearTimeout(summaryRefresh);
+        summaryRequest?.abort();
+        const identifier = select('callId').value.trim() || select('sipCallId').value.trim();
+        const box = select('call-summary');
+        box.replaceChildren();
+        summaryIdentifier = identifier;
+        if (!identifier || location.protocol === 'file:' || (select('callId').value.trim() && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier))) {
+          box.hidden = true; return;
+        }
+        box.hidden = false;
+        box.textContent = '正在统计完整保留日志…';
+        summaryTimer = setTimeout(async () => {
+          const request = new AbortController(); summaryRequest = request;
+          try {
+            const response = await fetch('./call-trace?' + new URLSearchParams({ callId: identifier }), { signal: request.signal, cache: 'no-store' });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error?.message || data.error || '通话统计读取失败');
+            if (request.signal.aborted || summaryIdentifier !== identifier) return;
+            const summary = data.summary;
+            box.replaceChildren();
+            const facts = document.createElement('div');
+            const duration = summary.durationSec == null ? '未结束或起止日志缺失' : `${summary.durationSec.toFixed(1)} 秒`;
+            facts.textContent = `通话耗时（来电接入至来电通道释放）：${duration} · 挂断方：${summary.terminationParty || '未确认'}${summary.terminationEvidence ? '（' + summary.terminationEvidence + '）' : ''} · 异常 ${summary.anomalyCount || 0} 条`;
+            box.append(facts);
+            for (const anomaly of summary.anomalies || []) {
+              const row = document.createElement('div');
+              row.textContent = `${localTime(anomaly.time)} ${anomaly.message}${anomaly.error ? ' · ' + anomaly.error : ''}`;
+              box.append(row);
+            }
+            if (data.warnings?.length) {
+              const row = document.createElement('div'); row.textContent = '日志完整性提示：' + data.warnings.join('；'); box.append(row);
+            }
+            if (mode === 'live' && summaryIdentifier === identifier) summaryRefresh = setTimeout(updateCallSummary, 10000);
+          } catch (error) {
+            if (!request.signal.aborted) box.textContent = error.message;
+          }
+        }, 400);
+      }
       const stringify = value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
       function messageContent(record) {
         if (record.msg === 'flow entered phase' || record.event === 'flow entered phase') {
@@ -409,6 +454,7 @@
       }
       function setGroup(next) { group = next; document.querySelectorAll('[data-group]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.group === group))); }
       function filtersChanged() {
+        updateCallSummary();
         const advancedFiltersActive = selectedEvents.size > 0 || group !== 'all' ||
           advancedFilterIds.some(id => select(id).value.trim());
         select('advanced-filter-status').hidden = !advancedFiltersActive;
@@ -445,6 +491,7 @@
         source.onerror = () => connection(source.readyState === EventSource.CLOSED
           ? '连接已关闭 · 请检查登录状态后重试' : '连接中断 · 正在自动重连');
         source.onmessage = event => { try { add(JSON.parse(event.data), event.lastEventId); } catch { notice('收到无法解析的记录，请检查原始日志文件。'); } };
+        updateCallSummary();
       }
       function stopHistory() {
         clearTimeout(historyTimer);
