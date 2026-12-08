@@ -22,16 +22,17 @@ import (
 
 // Notice is one delivery to one recipient.
 type Notice struct {
-	DeliveryID         uuid.UUID  `json:"deliveryId"`
-	TaskID             uuid.UUID  `json:"taskId"`
-	Recipient          string     `json:"recipient"`
-	TaskName           string     `json:"taskName"`
-	DIDNumber          string     `json:"didNumber"`
-	QueueName          string     `json:"queueName"`
-	ThresholdSec       int        `json:"thresholdSec"`
-	UnavailableSinceAt *time.Time `json:"unavailableSinceAt,omitempty"`
-	IsTest             bool       `json:"isTest"`
-	SMSContent         string     `json:"-"`
+	DeliveryID         uuid.UUID       `json:"deliveryId"`
+	TaskID             uuid.UUID       `json:"taskId"`
+	Recipient          string          `json:"recipient"`
+	TaskName           string          `json:"taskName"`
+	DIDNumber          string          `json:"didNumber"`
+	QueueName          string          `json:"queueName"`
+	ThresholdSec       int             `json:"thresholdSec"`
+	UnavailableSinceAt *time.Time      `json:"unavailableSinceAt,omitempty"`
+	IsTest             bool            `json:"isTest"`
+	SMSContent         string          `json:"-"`
+	DSHNotification    DSHNotification `json:"-"`
 }
 
 type Sender interface {

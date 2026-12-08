@@ -1011,13 +1011,16 @@ func (e Role) Valid() bool {
 
 // Defines values for ScheduledTaskChannel.
 const (
-	ScheduledTaskChannelSMS     ScheduledTaskChannel = "SMS"
-	ScheduledTaskChannelWEBHOOK ScheduledTaskChannel = "WEBHOOK"
+	ScheduledTaskChannelDSHWORKBENCH ScheduledTaskChannel = "DSH_WORKBENCH"
+	ScheduledTaskChannelSMS          ScheduledTaskChannel = "SMS"
+	ScheduledTaskChannelWEBHOOK      ScheduledTaskChannel = "WEBHOOK"
 )
 
 // Valid indicates whether the value is a known member of the ScheduledTaskChannel enum.
 func (e ScheduledTaskChannel) Valid() bool {
 	switch e {
+	case ScheduledTaskChannelDSHWORKBENCH:
+		return true
 	case ScheduledTaskChannelSMS:
 		return true
 	case ScheduledTaskChannelWEBHOOK:
@@ -1051,6 +1054,27 @@ func (e ScheduledTaskDeliveryStatus) Valid() bool {
 	case ScheduledTaskDeliveryStatusSENDING:
 		return true
 	case ScheduledTaskDeliveryStatusUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledTaskDSHNotificationTargetType.
+const (
+	ScheduledTaskDSHNotificationTargetTypeALL        ScheduledTaskDSHNotificationTargetType = "ALL"
+	ScheduledTaskDSHNotificationTargetTypeDEPARTMENT ScheduledTaskDSHNotificationTargetType = "DEPARTMENT"
+	ScheduledTaskDSHNotificationTargetTypeUSER       ScheduledTaskDSHNotificationTargetType = "USER"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskDSHNotificationTargetType enum.
+func (e ScheduledTaskDSHNotificationTargetType) Valid() bool {
+	switch e {
+	case ScheduledTaskDSHNotificationTargetTypeALL:
+		return true
+	case ScheduledTaskDSHNotificationTargetTypeDEPARTMENT:
+		return true
+	case ScheduledTaskDSHNotificationTargetTypeUSER:
 		return true
 	default:
 		return false
@@ -3381,12 +3405,15 @@ type ScheduledTask struct {
 	// AvailableAgentCount Number of currently available agents, when known.
 	AvailableAgentCount *int `json:"availableAgentCount,omitempty"`
 
-	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
 	Channel ScheduledTaskChannel `json:"channel"`
 
 	// DIDID The entry number used by an older client to configure this task, when present.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	DIDID *openapi_types.UUID `json:"didId,omitempty"`
+
+	// DSHNotification DSH workbench notification options. Used only with DSH_WORKBENCH. The MCP credential determines the sender and channel; it is never exposed through this API.
+	DSHNotification *ScheduledTaskDSHNotification `json:"dshNotification,omitempty"`
 
 	// FlowID The bot flow monitored by this task. Absent if a legacy task's number could not be mapped to a bot.
 	FlowID *openapi_types.UUID `json:"flowId,omitempty"`
@@ -3407,7 +3434,7 @@ type ScheduledTask struct {
 	// QueueIDs Distinct fallback queue IDs in the task's latest stored observation or configuration.
 	QueueIDs []openapi_types.UUID `json:"queueIds"`
 
-	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.
+	// Recipients SMS mobile numbers, webhook destination identifiers, DSH workbench user IDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.
 	Recipients []string `json:"recipients"`
 
 	// SMSContent The custom SMS body, when configured.
@@ -3432,7 +3459,7 @@ type ScheduledTask struct {
 	Window *ScheduledTaskWindow `json:"window,omitempty"`
 }
 
-// ScheduledTaskChannel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+// ScheduledTaskChannel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
 type ScheduledTaskChannel string
 
 // ScheduledTaskDelivery The latest outcome for one recipient of a scheduled notification.
@@ -3440,7 +3467,7 @@ type ScheduledTaskDelivery struct {
 	// Attempts Number of send attempts.
 	Attempts int `json:"attempts"`
 
-	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
 	Channel ScheduledTaskChannel `json:"channel"`
 
 	// CreatedAt When delivery was enqueued.
@@ -3477,6 +3504,21 @@ type ScheduledTaskDeliveryList struct {
 // ScheduledTaskDeliveryStatus The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
 type ScheduledTaskDeliveryStatus string
 
+// ScheduledTaskDSHNotification DSH workbench notification options. Used only with DSH_WORKBENCH. The MCP credential determines the sender and channel; it is never exposed through this API.
+type ScheduledTaskDSHNotification struct {
+	// TargetType USER sends to workbench user IDs. DEPARTMENT sends to exact department names including descendants, excluding the sender. ALL sends to everyone in the credential's channel except the sender and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
+	TargetType ScheduledTaskDSHNotificationTargetType `json:"targetType"`
+
+	// Text Optional literal notification body for alerts and tests. Empty uses the default queue availability message.
+	Text *string `json:"text,omitempty"`
+
+	// Title Optional notification title. Empty uses the task name with an alert or test prefix.
+	Title *string `json:"title,omitempty"`
+}
+
+// ScheduledTaskDSHNotificationTargetType USER sends to workbench user IDs. DEPARTMENT sends to exact department names including descendants, excluding the sender. ALL sends to everyone in the credential's channel except the sender and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
+type ScheduledTaskDSHNotificationTargetType string
+
 // ScheduledTaskList Configured tasks and channels this deployment can use.
 type ScheduledTaskList struct {
 	// AvailableChannels Channels configured for sending.
@@ -3506,12 +3548,15 @@ type ScheduledTaskWindow struct {
 
 // ScheduledTaskWrite Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients.
 type ScheduledTaskWrite struct {
-	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
 	Channel ScheduledTaskChannel `json:"channel"`
 
 	// DIDID Legacy bot selector. The task still monitors all eligible queues of the DID's flow.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	DIDID *openapi_types.UUID `json:"didId,omitempty"`
+
+	// DSHNotification DSH workbench notification options. Used only with DSH_WORKBENCH. The MCP credential determines the sender and channel; it is never exposed through this API.
+	DSHNotification *ScheduledTaskDSHNotification `json:"dshNotification,omitempty"`
 
 	// FlowID The bot flow to monitor across all enabled inbound numbers.
 	FlowID *openapi_types.UUID `json:"flowId,omitempty"`
@@ -3526,7 +3571,7 @@ type ScheduledTaskWrite struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	QueueID *openapi_types.UUID `json:"queueId,omitempty"`
 
-	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers.
+	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are user IDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH defaults to USER when dshNotification is omitted.
 	Recipients []string `json:"recipients"`
 
 	// SMSContent Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters.

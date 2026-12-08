@@ -29,7 +29,7 @@ export const Route = createFileRoute('/_app/admin/scheduled-tasks')({
   component: ScheduledTasksPage,
 })
 
-const channels: ScheduledTaskChannel[] = ['SMS', 'WEBHOOK']
+const channels: ScheduledTaskChannel[] = ['SMS', 'DSH_WORKBENCH', 'WEBHOOK']
 const MAX_SMS_CONTENT_LENGTH = 300
 const defaultWindow: ScheduledTaskWindow = {
   timezone: 'Asia/Shanghai',
@@ -58,6 +58,7 @@ function taskDraft(task?: ScheduledTask, channel: ScheduledTaskChannel = 'SMS'):
     channel: task?.channel ?? channel,
     recipients: task?.recipients.join(', ') ?? '',
     smsContent: task?.smsContent ?? '',
+    dshNotification: task?.dshNotification ?? { targetType: 'USER' },
   }
 }
 
@@ -102,9 +103,11 @@ function ScheduledTasksPage() {
   }
 
   function submit(draft: TaskDraft) {
-    const { taskId, thresholdMinutes, recipients, smsContent, ...fields } = draft
+    const { taskId, thresholdMinutes, recipients, smsContent, dshNotification, ...fields } = draft
     const thresholdSec = Math.round(Number(thresholdMinutes) * 60)
-    const destinations = recipients.split(/[,，\n]+/).map((value) => value.trim()).filter(Boolean)
+    const destinations = fields.channel === 'DSH_WORKBENCH' && dshNotification?.targetType === 'ALL'
+      ? ['ALL']
+      : recipients.split(/[,，\n]+/).map((value) => value.trim()).filter(Boolean)
     if (!fields.name.trim() || !fields.flowId || destinations.length === 0) {
       setFormError(t('scheduledTasks.requiredFields'))
       return
@@ -132,6 +135,7 @@ function ScheduledTasksPage() {
           thresholdSec,
           recipients: destinations,
           smsContent: customContent || undefined,
+          dshNotification: fields.channel === 'DSH_WORKBENCH' ? dshNotification : undefined,
         },
       },
       { onSuccess: () => edit(null) },
@@ -353,7 +357,10 @@ function TaskDialog({
             value={draft.channel}
             onChange={(channel) => {
               const next = channels.find((option) => option === channel)
-              if (next) onChange({ ...draft, channel: next })
+              if (next) onChange({
+                ...draft, channel: next,
+                recipients: next === 'DSH_WORKBENCH' || draft.channel === 'DSH_WORKBENCH' ? '' : draft.recipients,
+              })
             }}
             options={channels.map((channel) => ({
               value: channel,
@@ -364,9 +371,55 @@ function TaskDialog({
           />
         </Field>
       </div>
-      <Field label={t('scheduledTasks.recipients')} hint={t(`scheduledTasks.recipientHints.${draft.channel}`)} error={field('recipients')}>
-        <Input required value={draft.recipients} onChange={(event) => onChange({ ...draft, recipients: event.target.value })} />
-      </Field>
+      {draft.channel === 'DSH_WORKBENCH' && (
+        <Field label={t('scheduledTasks.dshTargetType')} error={field('dshNotification')}>
+          <Select
+            value={draft.dshNotification?.targetType ?? 'USER'}
+            onChange={(targetType) => {
+              if (targetType === 'USER' || targetType === 'DEPARTMENT' || targetType === 'ALL') {
+                onChange({ ...draft, recipients: '', dshNotification: { ...draft.dshNotification, targetType } })
+              }
+            }}
+            options={(['USER', 'DEPARTMENT', 'ALL'] as const).map((targetType) => ({
+              value: targetType, label: t(`scheduledTasks.dshTargets.${targetType}`),
+            }))}
+          />
+        </Field>
+      )}
+      {draft.channel === 'DSH_WORKBENCH' && draft.dshNotification?.targetType === 'ALL' ? (
+        <p className="text-xs text-muted-foreground">{t('scheduledTasks.dshAllHint')}</p>
+      ) : (
+        <Field
+          label={t(draft.channel === 'DSH_WORKBENCH' && draft.dshNotification?.targetType === 'DEPARTMENT'
+            ? 'scheduledTasks.dshDepartments' : 'scheduledTasks.recipients')}
+          hint={t(draft.channel === 'DSH_WORKBENCH'
+            ? `scheduledTasks.dshRecipientHints.${draft.dshNotification?.targetType ?? 'USER'}`
+            : `scheduledTasks.recipientHints.${draft.channel}`)}
+          error={field('recipients')}
+        >
+          <Input required value={draft.recipients} onChange={(event) => onChange({ ...draft, recipients: event.target.value })} />
+        </Field>
+      )}
+      {draft.channel === 'DSH_WORKBENCH' && (
+        <>
+          <Field label={t('scheduledTasks.dshTitle')} error={field('dshNotification')}>
+            <Input maxLength={200} value={draft.dshNotification?.title ?? ''} onChange={(event) => onChange({
+              ...draft, dshNotification: { targetType: 'USER', ...draft.dshNotification, title: event.target.value },
+            })} />
+          </Field>
+          <Field label={t('scheduledTasks.dshText')} hint={t('scheduledTasks.dshContentHint')} error={field('dshNotification')}>
+            <textarea
+              rows={3}
+              maxLength={2000}
+              className="block w-full resize-none rounded-md border bg-card px-2 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+              value={draft.dshNotification?.text ?? ''}
+              onChange={(event) => onChange({
+                ...draft, dshNotification: { targetType: 'USER', ...draft.dshNotification, text: event.target.value },
+              })}
+            />
+          </Field>
+        </>
+      )}
       {draft.channel === 'SMS' && (
         <Field
           label={t('scheduledTasks.smsContent')}
@@ -463,7 +516,10 @@ function TaskDeliveries({ task, isChannelAvailable }: { task: ScheduledTask; isC
                 {t(`scheduledTasks.channels.${row.channel}`)}
                 {row.isTest && <p className="text-xs text-muted-foreground">{t('scheduledTasks.testBadge')}</p>}
               </Td>
-              <Td className="tabular"><CellText maxWidth="max-w-40" minWidth="min-w-upto-24">{row.recipient}</CellText></Td>
+              <Td className="tabular"><CellText maxWidth="max-w-40" minWidth="min-w-upto-24">{
+                row.channel === 'DSH_WORKBENCH' && row.recipient === 'ALL'
+                  ? t('scheduledTasks.dshTargets.ALL') : row.recipient
+              }</CellText></Td>
               <Td className="py-1">
                 <Badge>{t(`scheduledTasks.deliveryStatus.${row.status}`)}</Badge>
                 {row.attempts > 0 && (

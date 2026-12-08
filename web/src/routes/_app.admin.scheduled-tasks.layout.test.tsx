@@ -213,3 +213,77 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
     },
   })
 })
+
+layoutTest('DSH workbench audience, content, and channel switching', async (ctx) => {
+  const title = asciiRun(200, 5)
+  const text = asciiRun(2000, 6)
+  const workbenchTask: ScheduledTask = {
+    ...task, flowId, channel: 'DSH_WORKBENCH', recipients: [asciiRun(120, 7)],
+    smsContent: undefined, dshNotification: { targetType: 'USER', title, text },
+  }
+  const { user, backend } = renderApp('/admin/scheduled-tasks', {
+    handle: ({ path, method }) => {
+      if (method === 'GET') {
+        if (path === '/scheduled-tasks') return { items: [workbenchTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path === '/flows') return { items: [{ flowId, name: flowName }] }
+        if (path === '/dids') return { items: [{ id: id('2'), isEnabled: true, allowInbound: true, flowId, fallbackQueueId: queueId }] }
+        if (path === '/queues') return { items: [{ id: queueId, displayName: otherQueueName, isEnabled: true }] }
+      }
+      if (method === 'PUT' && path === `/scheduled-tasks/${taskId}`) return workbenchTask
+      return undefined
+    },
+  })
+  const t = i18n.t.bind(i18n)
+  await screen.findByText(t('scheduledTasks.channels.DSH_WORKBENCH'))
+
+  async function verifyAudience(targetType: 'USER' | 'DEPARTMENT' | 'ALL') {
+    await user.click(screen.getByRole('button', { name: t('common.edit') }))
+    const dialog = await screen.findByRole('dialog')
+    const form = within(dialog)
+    expect(form.getByRole<HTMLInputElement>('textbox', { name: t('scheduledTasks.dshTitle') }).value).toBe(title)
+    expect(form.getByRole<HTMLTextAreaElement>('textbox', { name: t('scheduledTasks.dshText') }).value).toBe(text)
+    await user.selectOptions(form.getByRole('combobox', { name: t('scheduledTasks.dshTargetType') }), targetType)
+    const recipient = targetType === 'DEPARTMENT' ? 'Customer support' : '2119744455818596353'
+    if (targetType === 'ALL') {
+      expect(form.queryByLabelText(t('scheduledTasks.recipients'))).toBeNull()
+      expect(form.getByText(t('scheduledTasks.dshAllHint'))).toBeVisible()
+    } else {
+      const input = form.getByRole('textbox', { name: t(targetType === 'DEPARTMENT' ? 'scheduledTasks.dshDepartments' : 'scheduledTasks.recipients') })
+      await user.clear(input)
+      await user.type(input, recipient)
+    }
+    await expectLayout(ctx)
+    await user.click(form.getByRole('button', { name: t('common.save') }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(backend.commands).toContainEqual({
+      method: 'PUT', path: `/scheduled-tasks/${taskId}`,
+      body: {
+        name: workbenchTask.name, type: 'BOT_QUEUE_UNAVAILABLE', flowId,
+        thresholdSec: 1800, channel: 'DSH_WORKBENCH', isEnabled: true,
+        recipients: targetType === 'ALL' ? ['ALL'] : [recipient],
+        dshNotification: { targetType, title, text }, window: workbenchTask.window,
+      },
+    })
+  }
+  await verifyAudience('USER')
+  await verifyAudience('DEPARTMENT')
+  await verifyAudience('ALL')
+
+  await user.click(screen.getByRole('button', { name: t('common.edit') }))
+  const form = within(await screen.findByRole('dialog'))
+  await user.selectOptions(form.getByRole('combobox', { name: t('scheduledTasks.channel') }), 'SMS')
+  expect(form.queryByRole('combobox', { name: t('scheduledTasks.dshTargetType') })).toBeNull()
+  const phone = form.getByRole<HTMLInputElement>('textbox', { name: t('scheduledTasks.recipients') })
+  expect(phone.value).toBe('')
+  await user.type(phone, '13800138000')
+  await user.click(form.getByRole('button', { name: t('common.save') }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(backend.commands).toContainEqual({
+    method: 'PUT', path: `/scheduled-tasks/${taskId}`,
+    body: {
+      name: workbenchTask.name, type: 'BOT_QUEUE_UNAVAILABLE', flowId,
+      thresholdSec: 1800, channel: 'SMS', isEnabled: true,
+      recipients: ['13800138000'], window: workbenchTask.window,
+    },
+  })
+})

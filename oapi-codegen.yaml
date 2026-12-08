@@ -26,6 +26,7 @@ output-options:
     - DID
     - DIDs
     - DNC
+    - DSH
     - DTMF
     - IDs
     - SMS
