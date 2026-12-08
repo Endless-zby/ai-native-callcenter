@@ -94,6 +94,7 @@ func TestCallbackNumberUsesTheFarEnd(t *testing.T) {
 		callType, from, to, want string
 	}{
 		{"INBOUND", "13800138000", "95012", "13800138000"},
+		{"INBOUND", "913", "8888", "913"},
 		{"OUTBOUND", "95012", "13800138000", "13800138000"},
 	} {
 		got, ok := callbackNumber(store.CDR{CallType: tc.callType, FromNumber: tc.from, ToNumber: tc.to}, "86", "NATIONAL")

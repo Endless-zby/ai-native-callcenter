@@ -335,11 +335,14 @@ func (s *Service) fallbackQueue(ctx context.Context, did string) (*uuid.UUID, er
 }
 
 func callbackNumber(cdr store.CDR, country string, form phonenum.DialForm) (string, bool) {
-	raw := cdr.FromNumber
-	if cdr.CallType == "OUTBOUND" {
-		raw = cdr.ToNumber
+	if cdr.CallType != "OUTBOUND" {
+		// An inbound caller may be a hotel room or PBX extension rather than a
+		// public telephone number. The live take_message path preserves that ANI
+		// unchanged, and post-call compensation must create the same callback.
+		number := strings.TrimSpace(cdr.FromNumber)
+		return number, number != ""
 	}
-	return phonenum.Callback(raw, country, form)
+	return phonenum.Callback(cdr.ToNumber, country, form)
 }
 
 func parseAnswer(raw string, lines []store.TranscriptLine) (modelAnswer, error) {
