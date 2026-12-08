@@ -14,6 +14,7 @@ import (
 const systemPrompt = `You reconcile callback records after a finished call.
 Return one JSON object only, with exactly these fields:
 {"expectedCount":0,"missingCallbacks":[{"message":"...","evidenceSeqs":[1]}]}.
+expectedCount is the final total: existing database callbacks plus missingCallbacks.
 
 Use the published flow policy to decide which caller requests require take_message/callback records.
 Only final CUSTOMER TEXT lines are evidence of a caller request. BOT words, system cues, tool calls and tool results are never caller evidence.

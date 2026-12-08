@@ -33,11 +33,19 @@ func TestParseAnswerRequiresCustomerEvidenceAndDeduplicates(t *testing.T) {
 		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[2]}]}`,
 		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[]}]}`,
 		`{"expectedCount":1,"missingCallbacks":[],"extra":true}`,
-		`{"expectedCount":0,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[1]}]}`,
 	} {
 		if _, err := parseAnswer(bad, lines); err == nil {
 			t.Errorf("accepted invalid answer %s", bad)
 		}
+	}
+}
+
+func TestAValidMissingCallbackIsNotRejectedForAnIncorrectSummaryCount(t *testing.T) {
+	lines := []store.TranscriptLine{{Seq: 1, Speaker: store.SpeakerCustomer,
+		Kind: store.TranscriptKindText, Content: map[string]any{"text": "送拖鞋"}}}
+	got, err := parseAnswer(`{"expectedCount":0,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[1]}]}`, lines)
+	if err != nil || len(got.MissingCallbacks) != 1 {
+		t.Fatalf("answer = %+v, err %v", got, err)
 	}
 }
 

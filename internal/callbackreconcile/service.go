@@ -256,6 +256,12 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return err
 	}
+	minimumExpected := int(total) + len(answer.MissingCallbacks)
+	if answer.ExpectedCount < minimumExpected {
+		s.log.WarnContext(ctx, "corrected callback reconciliation expected count",
+			"callId", j.CallID, "modelExpectedCount", answer.ExpectedCount, "minimumExpectedCount", minimumExpected)
+		answer.ExpectedCount = minimumExpected
+	}
 	modelOutput, _ := json.Marshal(answer)
 
 	phone, ok := callbackNumber(cdr, s.country, s.dialForm)
@@ -381,10 +387,6 @@ func parseAnswer(raw string, lines []store.TranscriptLine) (modelAnswer, error) 
 		clean = append(clean, item)
 	}
 	answer.MissingCallbacks = clean
-	if len(answer.MissingCallbacks) > answer.ExpectedCount {
-		return modelAnswer{}, fmt.Errorf("model returned %d missing callbacks but expectedCount is %d",
-			len(answer.MissingCallbacks), answer.ExpectedCount)
-	}
 	return answer, nil
 }
 
