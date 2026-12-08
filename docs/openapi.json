@@ -12898,7 +12898,7 @@
           "bodyTemplate": {
             "type": "string",
             "maxLength": 65536,
-            "description": "Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written."
+            "description": "Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}), {tasks}, and {taskMessages} (all task messages joined by ｜). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written."
           }
         },
         "required": [

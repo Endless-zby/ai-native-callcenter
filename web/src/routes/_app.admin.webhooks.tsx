@@ -257,11 +257,7 @@ const PAYLOAD_FIELDS = [
   { path: 'cdr.wrapUp', label: '坐席通话小结' },
   { path: 'cdr.campaignId', label: '外呼任务 ID' },
   { path: 'tasks', label: 'AI 在通话中记录的回访任务' },
-  { path: 'tasks.0.id', label: '第一条任务的 ID' },
-  { path: 'tasks.0.phoneNumber', label: '第一条任务的回拨号码' },
-  { path: 'tasks.0.message', label: '第一条任务的留言内容' },
-  { path: 'tasks.0.status', label: '第一条任务的状态' },
-  { path: 'tasks.0.createdAt', label: '第一条任务的记录时间' },
+  { path: 'taskMessages', label: '所有任务留言，用｜连接成一个字符串' },
 ] as const
 
 
@@ -281,7 +277,8 @@ function validateBodyTemplate(template: string): string | null {
     const name = end === -1 ? '' : template.slice(i + 1, end).trim()
     if (!name || !/^[A-Za-z0-9_.-]+$/.test(name)) { out += char; continue }
     const root = name.split('.')[0]
-    if (!['cdr', 'tasks', 'deliveryId', 'subscriptionId', 'revision', 'attempt'].includes(root)) {
+    if (name.startsWith('tasks.')) return `不再支持 {${name}}，请使用 {tasks} 或 {taskMessages}`
+    if (!['cdr', 'tasks', 'taskMessages', 'deliveryId', 'subscriptionId', 'revision', 'attempt'].includes(root)) {
       return `未知占位符 {${name}}`
     }
     out += inString ? 'x' : 'null'

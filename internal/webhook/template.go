@@ -142,10 +142,10 @@ func isPlaceholderPath(name string) bool {
 
 func isPlaceholderRoot(name string) bool {
 	switch name {
-	case "deliveryId", "subscriptionId", "revision", "attempt", "tasks":
+	case "deliveryId", "subscriptionId", "revision", "attempt", "tasks", "taskMessages":
 		return true
 	}
-	return name == "cdr" || strings.HasPrefix(name, "cdr.") || strings.HasPrefix(name, "tasks.")
+	return name == "cdr" || strings.HasPrefix(name, "cdr.")
 }
 
 func escapeJSONText(value string) string {
@@ -177,28 +177,6 @@ func textValue(value any) string {
 	}
 }
 
-func resolvePath(name, path string, current any) (any, error) {
-	for _, part := range strings.Split(path, ".") {
-		switch value := current.(type) {
-		case map[string]any:
-			next, ok := value[part]
-			if !ok {
-				return nil, fmt.Errorf("unknown placeholder {%s}", name)
-			}
-			current = next
-		case []any:
-			index, err := strconv.Atoi(part)
-			if err != nil || index < 0 || index >= len(value) {
-				return nil, fmt.Errorf("unknown placeholder {%s}", name)
-			}
-			current = value[index]
-		default:
-			return nil, fmt.Errorf("unknown placeholder {%s}", name)
-		}
-	}
-	return current, nil
-}
-
 func templateResolver(ctx TemplateContext) func(string) (any, error) {
 	var cdr map[string]any
 	if len(ctx.CDR) > 0 {
@@ -218,15 +196,25 @@ func templateResolver(ctx TemplateContext) func(string) (any, error) {
 		if name == "cdr" {
 			return cdr, nil
 		}
-		if name == "tasks" || strings.HasPrefix(name, "tasks.") {
+		if name == "tasks" {
 			var tasks any
 			if len(ctx.Tasks) > 0 {
 				_ = json.Unmarshal(ctx.Tasks, &tasks)
 			}
-			if name == "tasks" {
-				return tasks, nil
+			return tasks, nil
+		}
+		if name == "taskMessages" {
+			var tasks []struct {
+				Message string `json:"message"`
 			}
-			return resolvePath(name, strings.TrimPrefix(name, "tasks."), tasks)
+			if len(ctx.Tasks) > 0 {
+				_ = json.Unmarshal(ctx.Tasks, &tasks)
+			}
+			messages := make([]string, 0, len(tasks))
+			for _, task := range tasks {
+				messages = append(messages, task.Message)
+			}
+			return strings.Join(messages, "｜"), nil
 		}
 		parts := strings.Split(strings.TrimPrefix(name, "cdr."), ".")
 		var current any = cdr

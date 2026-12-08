@@ -52,3 +52,17 @@ func TestDeliveryPayloadSeparatesFrozenTasksFromCDR(t *testing.T) {
 		t.Fatalf("cdr = %s", cdr)
 	}
 }
+
+func TestTaskMessagesJoinsEveryTaskMessage(t *testing.T) {
+	ctx := TemplateContext{Tasks: []byte(`[{"message":"请回电"},{"message":"补充早餐"}]`)}
+	body, err := RenderTemplate(`{"messages":"{taskMessages}"}`, ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"messages":"请回电｜补充早餐"`) {
+		t.Fatalf("body = %s", body)
+	}
+	if err := ValidateTemplate(`{"x":"{tasks.0.message}"}`); err == nil {
+		t.Fatal("tasks.0 placeholder accepted")
+	}
+}
