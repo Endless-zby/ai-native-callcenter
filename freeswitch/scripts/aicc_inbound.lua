@@ -33,7 +33,14 @@ local display = session:getVariable("caller_id_name") or ""
 -- number is the numeric From display name (2110). A click-to-dial leg has
 -- aicc_extension set to the agent and caller_id_number set to the destination;
 -- those two differ, so its agent identity is preserved.
-if ani == nil or ani == "" or ani == number then
+if ani == nil or ani == "" then
+  -- No platform identity: an ordinary inbound leg. Keep the exact old
+  -- behaviour and use its SIP number, even if its display name is numeric.
+  ani = number
+elseif ani == number then
+  -- A registered PBX account: the directory identity equals the From user,
+  -- so the numeric display name is the room. Click-to-dial has a different
+  -- aicc_extension and never enters this branch.
   if display:match("^%d+$") then
     ani = display
   else
