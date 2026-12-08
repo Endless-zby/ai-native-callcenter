@@ -98,6 +98,42 @@ func TestMessageFactsRejectAnInventedRoomAndAcceptTheTrustedRoom(t *testing.T) {
 	}
 }
 
+func TestMessageFactsRejectARequestTheBotSaidWasUnavailable(t *testing.T) {
+	lines := []store.TranscriptLine{
+		{Seq: 4, Speaker: store.SpeakerBot, Kind: store.TranscriptKindText,
+			Content: map[string]any{"text": "我们这边没有水果配送服务。"}},
+		{Seq: 5, Speaker: store.SpeakerCustomer, Kind: store.TranscriptKindText,
+			Content: map[string]any{"text": "给我送水果过来。"}},
+	}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
+	answer := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送水果", EvidenceSeqs: []int{5}}}}
+	filtered, removed := filterRefusedCallbacks(answer, lines, "913")
+	if removed != 1 || len(filtered.MissingCallbacks) != 0 {
+		t.Fatalf("an explicitly refused request was not removed: %+v, removed %d", filtered, removed)
+	}
+	if err := validateMessageFacts(filtered, lines, flowPolicy, "913"); err != nil {
+		t.Fatalf("the filtered result was refused: %v", err)
+	}
+}
+
+func TestAnUnrelatedRefusalDoesNotBlockASupportedItem(t *testing.T) {
+	lines := []store.TranscriptLine{
+		{Seq: 2, Speaker: store.SpeakerBot, Kind: store.TranscriptKindText,
+			Content: map[string]any{"text": "我们没有水果配送服务。"}},
+		{Seq: 3, Speaker: store.SpeakerCustomer, Kind: store.TranscriptKindText,
+			Content: map[string]any{"text": "送一双成人拖鞋。"}},
+	}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
+	answer := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送一双成人拖鞋", EvidenceSeqs: []int{3}}}}
+	filtered, removed := filterRefusedCallbacks(answer, lines, "913")
+	if removed != 0 || len(filtered.MissingCallbacks) != 1 {
+		t.Fatalf("an unrelated refusal removed a supported item: %+v, removed %d", filtered, removed)
+	}
+	if err := validateMessageFacts(filtered, lines, flowPolicy, "913"); err != nil {
+		t.Fatalf("an unrelated refusal blocked a supported item: %v", err)
+	}
+}
+
 func TestPromptFitsAPublishedHotelFlowLargerThanTheOldBudget(t *testing.T) {
 	instruction := strings.Repeat("酒店配送规则。", 3000)
 	raw, err := json.Marshal(map[string]any{

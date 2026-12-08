@@ -257,14 +257,19 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return err
 	}
+	answer, refused := filterRefusedCallbacks(answer, lines, trustedCallerNumber(cdr))
+	if refused > 0 {
+		s.log.WarnContext(ctx, "removed explicitly refused callback requests",
+			"callId", j.CallID, "removedCount", refused)
+	}
 	if err := validateMessageFacts(answer, lines, rawSpec, trustedCallerNumber(cdr)); err != nil {
 		return err
 	}
-	minimumExpected := int(total) + len(answer.MissingCallbacks)
-	if answer.ExpectedCount < minimumExpected {
+	correctExpected := int(total) + len(answer.MissingCallbacks)
+	if answer.ExpectedCount != correctExpected {
 		s.log.WarnContext(ctx, "corrected callback reconciliation expected count",
-			"callId", j.CallID, "modelExpectedCount", answer.ExpectedCount, "minimumExpectedCount", minimumExpected)
-		answer.ExpectedCount = minimumExpected
+			"callId", j.CallID, "modelExpectedCount", answer.ExpectedCount, "correctExpectedCount", correctExpected)
+		answer.ExpectedCount = correctExpected
 	}
 	modelOutput, _ := json.Marshal(answer)
 
@@ -412,6 +417,16 @@ func normalizeMessage(s string) string { return strings.ToLower(strings.Join(str
 
 var asciiNumber = regexp.MustCompile(`[0-9]+`)
 
+var refusalMarkers = []string{
+	"没有", "不提供", "无法提供", "不能提供", "不支持", "不能送", "无法送", "不可以送",
+	"not available", "unavailable", "do not provide", "don't provide", "cannot provide", "can't provide",
+}
+
+var genericTerms = map[string]bool{
+	"可以": true, "提供": true, "服务": true, "配送": true, "我们": true, "这边": true,
+	"给我": true, "帮我": true, "过来": true, "客人": true, "需要": true, "安排": true,
+}
+
 func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flowPolicy json.RawMessage,
 	trustedCaller string) error {
 	allowedNumbers := map[string]bool{}
@@ -449,6 +464,83 @@ func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flow
 		}
 	}
 	return nil
+}
+
+func filterRefusedCallbacks(answer modelAnswer, lines []store.TranscriptLine, trustedCaller string) (modelAnswer, int) {
+	textBySeq := make(map[int]string, len(lines))
+	for _, line := range lines {
+		if line.Speaker == store.SpeakerCustomer && line.Kind == store.TranscriptKindText {
+			textBySeq[line.Seq] = textOf(line)
+		}
+	}
+	kept := make([]missingCallback, 0, len(answer.MissingCallbacks))
+	for _, item := range answer.MissingCallbacks {
+		if _, refused := matchingBotRefusal(item, lines, textBySeq, trustedCaller); refused {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	removed := len(answer.MissingCallbacks) - len(kept)
+	answer.MissingCallbacks = kept
+	return answer, removed
+}
+
+func matchingBotRefusal(item missingCallback, lines []store.TranscriptLine, customerText map[int]string,
+	trustedCaller string) (string, bool) {
+	request := strings.TrimPrefix(item.Message, trustedCaller+"房")
+	request += " "
+	for _, seq := range item.EvidenceSeqs {
+		request += customerText[seq] + " "
+	}
+	requestTerms := significantTerms(request)
+	for _, line := range lines {
+		if line.Speaker != store.SpeakerBot || line.Kind != store.TranscriptKindText {
+			continue
+		}
+		text := strings.TrimSpace(textOf(line))
+		if !isExplicitRefusal(text) {
+			continue
+		}
+		for term := range significantTerms(text) {
+			if requestTerms[term] {
+				return text, true
+			}
+		}
+	}
+	return "", false
+}
+
+func isExplicitRefusal(text string) bool {
+	lower := strings.ToLower(text)
+	return slices.ContainsFunc(refusalMarkers, func(marker string) bool {
+		return strings.Contains(lower, marker)
+	})
+}
+
+func significantTerms(text string) map[string]bool {
+	terms := map[string]bool{}
+	runes := []rune(strings.ToLower(text))
+	for i := 0; i+1 < len(runes); i++ {
+		if !isHan(runes[i]) || !isHan(runes[i+1]) {
+			continue
+		}
+		term := string(runes[i : i+2])
+		if !genericTerms[term] {
+			terms[term] = true
+		}
+	}
+	for _, word := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !(r >= 'a' && r <= 'z')
+	}) {
+		if len(word) >= 4 && word != "provide" && word != "service" {
+			terms[word] = true
+		}
+	}
+	return terms
+}
+
+func isHan(r rune) bool {
+	return r >= '\u4e00' && r <= '\u9fff'
 }
 
 func (s *Service) commit(ctx context.Context, j store.CallbackReconcileClaim, revisionID uuid.UUID, answer modelAnswer,
