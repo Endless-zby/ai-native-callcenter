@@ -27,6 +27,24 @@ set_var internal_sip_port 5072
 set_var external_sip_port 5080
 set_var internal_auth_calls false
 
+# Use the same media sockets the main switch publishes. The test edge maps only
+# 20000-20099, while the stock image defaults to 20000-25999; a call answered on
+# an unmapped high port would look connected but carry no audio.
+SWITCH="$CONF/autoload_configs/switch.conf.xml"
+RTP_START="${FS_RTP_START_PORT:-${RTP_START:-20000}}"
+RTP_END="${FS_RTP_END_PORT:-${RTP_END:-20099}}"
+put_param() {
+  local file="$1" name="$2" value="$3"
+  if grep -q "<param name=\"$name\" value=" "$file"; then
+    sed -i "s|<param name=\"$name\" value=\"[^\"]*\"/>|<param name=\"$name\" value=\"$value\"/>|" "$file"
+  else
+    sed -i "s|<settings>|<settings>\n    <param name=\"$name\" value=\"$value\"/>|" "$file"
+  fi
+}
+[ -f "$SWITCH" ] || { echo "missing $SWITCH" >&2; exit 1; }
+put_param "$SWITCH" rtp-start-port "$RTP_START"
+put_param "$SWITCH" rtp-end-port "$RTP_END"
+
 # Prefer the operator's prompt. Until it is supplied, use a stock prompt so the
 # image is still testable; the README says where to put the real file.
 SOUND=/usr/local/freeswitch/sounds/aicc-upgrade/upgrade-alert.wav
