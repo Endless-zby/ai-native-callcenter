@@ -4102,6 +4102,9 @@ type WebhookCDRDelivery struct {
 
 	// SubscriptionID The webhook subscription this delivery belongs to.
 	SubscriptionID openapi_types.UUID `json:"subscriptionId"`
+
+	// Tasks AI-recorded callback tasks (take_message) filed during the call, newest first.
+	Tasks *[]WebhookTask `json:"tasks,omitempty"`
 }
 
 // WebhookDelivery One attempt-set at delivering one revision of one call's CDR to one subscription.
@@ -4192,6 +4195,15 @@ type WebhookSubscriptionWrite struct {
 
 	// URL Where deliveries are POSTed: an absolute `http` or `https` URL with a host. Any other scheme, or an address with no host, is refused with 422. HTTPS is recommended; `http` is accepted so that a receiver can be integrated against before it has a certificate, such as a staging endpoint or one on the deployment's own host. A redirect is not followed: a 3xx answer is a failed attempt, retried like any other non-2xx, so the URL must be the endpoint itself rather than one that redirects to it.
 	URL string `json:"url"`
+}
+
+// WebhookTask defines model for WebhookTask.
+type WebhookTask struct {
+	CreatedAt   time.Time          `json:"createdAt"`
+	ID          openapi_types.UUID `json:"id"`
+	Message     string             `json:"message"`
+	PhoneNumber string             `json:"phoneNumber"`
+	Status      string             `json:"status"`
 }
 
 // Weekday defines model for Weekday.

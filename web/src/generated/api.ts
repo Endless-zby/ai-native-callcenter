@@ -2458,6 +2458,8 @@ export interface components {
             /** @description Which attempt this is for this delivery, from 1; at most 7. */
             attempt: number;
             cdr: components["schemas"]["CDR"];
+            /** @description AI-recorded callback tasks (take_message) filed during the call, newest first. */
+            tasks?: components["schemas"]["WebhookTask"][];
         };
         /**
          * @description Machine-readable, translatable failure identifier. The frontend renders errors.<CODE>; the backend never localizes.
@@ -4673,6 +4675,15 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        WebhookTask: {
+            /** Format: uuid */
+            id: string;
+            phoneNumber: string;
+            message: string;
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
         };
     };
     responses: {

@@ -38,3 +38,17 @@ func TestValidateTemplateAllowsObjectPunctuationAndRejectsUnknownRoots(t *testin
 		t.Fatal("malformed JSON accepted")
 	}
 }
+
+func TestDeliveryPayloadSeparatesFrozenTasksFromCDR(t *testing.T) {
+	raw := []byte(`{"callId":"call-1","talkSec":40,"tasks":[{"id":"0199f3a2-7c41-7d22-9b1e-000000000001","phoneNumber":"+8613800138000","message":"请回电","status":"OPEN","createdAt":"2026-12-08T10:00:00Z"}]}`)
+	cdr, tasks, err := deliveryPayload(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 || tasks[0].Message != "请回电" {
+		t.Fatalf("tasks = %+v", tasks)
+	}
+	if strings.Contains(string(cdr), "tasks") || !strings.Contains(string(cdr), "call-1") {
+		t.Fatalf("cdr = %s", cdr)
+	}
+}

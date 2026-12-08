@@ -9242,6 +9242,13 @@
           },
           "cdr": {
             "$ref": "#/components/schemas/CDR"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookTask"
+            },
+            "description": "AI-recorded callback tasks (take_message) filed during the call, newest first."
           }
         },
         "required": [
@@ -15312,6 +15319,35 @@
           "pageSize": {
             "type": "integer",
             "minimum": 1
+          }
+        }
+      },
+      "WebhookTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "phoneNumber",
+          "message",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phoneNumber": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

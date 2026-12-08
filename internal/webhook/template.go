@@ -19,6 +19,7 @@ type TemplateContext struct {
 	Revision       int
 	Attempt        int
 	CDR            []byte
+	Tasks          []byte
 }
 
 // ValidateTemplate checks that a template is a JSON document once placeholders
@@ -141,10 +142,10 @@ func isPlaceholderPath(name string) bool {
 
 func isPlaceholderRoot(name string) bool {
 	switch name {
-	case "deliveryId", "subscriptionId", "revision", "attempt":
+	case "deliveryId", "subscriptionId", "revision", "attempt", "tasks":
 		return true
 	}
-	return name == "cdr" || strings.HasPrefix(name, "cdr.")
+	return name == "cdr" || strings.HasPrefix(name, "cdr.") || strings.HasPrefix(name, "tasks.")
 }
 
 func escapeJSONText(value string) string {
@@ -176,6 +177,28 @@ func textValue(value any) string {
 	}
 }
 
+func resolvePath(name, path string, current any) (any, error) {
+	for _, part := range strings.Split(path, ".") {
+		switch value := current.(type) {
+		case map[string]any:
+			next, ok := value[part]
+			if !ok {
+				return nil, fmt.Errorf("unknown placeholder {%s}", name)
+			}
+			current = next
+		case []any:
+			index, err := strconv.Atoi(part)
+			if err != nil || index < 0 || index >= len(value) {
+				return nil, fmt.Errorf("unknown placeholder {%s}", name)
+			}
+			current = value[index]
+		default:
+			return nil, fmt.Errorf("unknown placeholder {%s}", name)
+		}
+	}
+	return current, nil
+}
+
 func templateResolver(ctx TemplateContext) func(string) (any, error) {
 	var cdr map[string]any
 	if len(ctx.CDR) > 0 {
@@ -194,6 +217,16 @@ func templateResolver(ctx TemplateContext) func(string) (any, error) {
 		}
 		if name == "cdr" {
 			return cdr, nil
+		}
+		if name == "tasks" || strings.HasPrefix(name, "tasks.") {
+			var tasks any
+			if len(ctx.Tasks) > 0 {
+				_ = json.Unmarshal(ctx.Tasks, &tasks)
+			}
+			if name == "tasks" {
+				return tasks, nil
+			}
+			return resolvePath(name, strings.TrimPrefix(name, "tasks."), tasks)
 		}
 		parts := strings.Split(strings.TrimPrefix(name, "cdr."), ".")
 		var current any = cdr
