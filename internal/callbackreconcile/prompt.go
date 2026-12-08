@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -18,8 +19,10 @@ expectedCount is the final total: existing database callbacks plus missingCallba
 
 Use the published flow policy to decide which caller requests require take_message/callback records.
 Only final CUSTOMER TEXT lines are evidence of a caller request. BOT words, system cues, tool calls and tool results are never caller evidence.
+A BOT refusal that says an item or service is unavailable, unsupported or will not be provided means that request must not become a callback. Transcript rows can be persisted out of speaking order, so apply a clear refusal even when its BOT row appears just before the matching CUSTOMER final row.
 A bot saying that something was recorded is not proof. A tool call without a successful result is not proof.
 The database callback list is the source of truth for what was created.
+Never invent a room number, quantity, time, name or other fact. Every fact in message must appear in the cited CUSTOMER lines or in call.trustedCallerNumber. When the flow policy requires the fixed caller room in message, use call.trustedCallerNumber exactly.
 Merge repetitions of the same request. A later explicit correction replaces the earlier form. A later explicit cancellation removes the request.
 Different requested services are separate callbacks. Compare callback content, not only counts.
 Return only callbacks that are missing from the supplied database list. Do not ask to update or delete existing callbacks.
@@ -27,13 +30,17 @@ Keep each message concise and suitable for an agent's callback work queue.`
 
 type promptInput struct {
 	Call struct {
-		CallID    string `json:"callId"`
-		CallType  string `json:"callType"`
-		Language  string `json:"language"`
-		DID       string `json:"did"`
-		FlowID    string `json:"flowId"`
-		StartedAt string `json:"startedAt"`
-		EndedAt   string `json:"endedAt"`
+		CallID   string `json:"callId"`
+		CallType string `json:"callType"`
+		Language string `json:"language"`
+		DID      string `json:"did"`
+		FlowID   string `json:"flowId"`
+		// TrustedCallerNumber is the inbound ANI or outbound customer number as
+		// stored by the platform. It is the only caller/room identifier the model
+		// may add when the flow renders {slots.caller} into a message.
+		TrustedCallerNumber string `json:"trustedCallerNumber"`
+		StartedAt           string `json:"startedAt"`
+		EndedAt             string `json:"endedAt"`
 	} `json:"call"`
 	FlowPolicy        any                    `json:"flowPolicy"`
 	Transcript        []store.TranscriptLine `json:"transcript"`
@@ -54,12 +61,13 @@ func buildPrompt(cdr store.CDR, flowPolicy json.RawMessage, lines []store.Transc
 	in.Call.CallType = cdr.CallType
 	in.Call.Language = cdr.Language
 	in.Call.DID = cdr.DID
+	in.Call.TrustedCallerNumber = trustedCallerNumber(cdr)
 	if cdr.FlowID != nil {
 		in.Call.FlowID = cdr.FlowID.String()
 	}
 	in.Call.StartedAt = cdr.StartedAt.Format(timeLayout)
 	in.Call.EndedAt = cdr.EndedAt.Format(timeLayout)
-	policy, err := policyForPrompt(flowPolicy)
+	policy, err := policyForPrompt(flowPolicy, in.Call.TrustedCallerNumber)
 	if err != nil {
 		return "", err
 	}
@@ -87,7 +95,7 @@ func buildPrompt(cdr store.CDR, flowPolicy json.RawMessage, lines []store.Transc
 	}
 }
 
-func policyForPrompt(raw json.RawMessage) (map[string]any, error) {
+func policyForPrompt(raw json.RawMessage, caller string) (map[string]any, error) {
 	var spec map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &spec); err != nil {
 		return nil, fmt.Errorf("decode published flow policy: %w", err)
@@ -126,7 +134,33 @@ func policyForPrompt(raw json.RawMessage) (map[string]any, error) {
 		}
 		out["nodes"] = selectedNodes
 	}
-	return out, nil
+	return renderCaller(out, caller).(map[string]any), nil
+}
+
+func renderCaller(value any, caller string) any {
+	switch typed := value.(type) {
+	case string:
+		return strings.ReplaceAll(typed, "{slots.caller}", caller)
+	case []any:
+		for i := range typed {
+			typed[i] = renderCaller(typed[i], caller)
+		}
+		return typed
+	case map[string]any:
+		for key := range typed {
+			typed[key] = renderCaller(typed[key], caller)
+		}
+		return typed
+	default:
+		return value
+	}
+}
+
+func trustedCallerNumber(cdr store.CDR) string {
+	if cdr.CallType == "OUTBOUND" {
+		return strings.TrimSpace(cdr.ToNumber)
+	}
+	return strings.TrimSpace(cdr.FromNumber)
 }
 
 func copyJSONField(dst map[string]any, name string, raw json.RawMessage) {

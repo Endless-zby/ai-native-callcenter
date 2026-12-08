@@ -56,7 +56,7 @@ func TestPromptKeepsBusinessPolicyAndDropsHTTPConfiguration(t *testing.T) {
 		"nodes":{"welcome":{"instruction":{"zh":"了解需求"},"tools":["order_lookup"],"transitions":[],"announce":{"zh":"欢迎"}}},
 		"tools":{"order_lookup":{"http":{"baseUrl":"https://private.example","headers":{"Authorization":"secret"}}}}
 	}`)
-	prompt, err := buildPrompt(store.CDR{}, raw, nil, nil, 24000)
+	prompt, err := buildPrompt(store.CDR{CallType: "INBOUND", FromNumber: "913"}, raw, nil, nil, 24000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +69,32 @@ func TestPromptKeepsBusinessPolicyAndDropsHTTPConfiguration(t *testing.T) {
 		if strings.Contains(prompt, forbidden) {
 			t.Errorf("prompt contains technical field %q: %s", forbidden, prompt)
 		}
+	}
+}
+
+func TestPromptRendersTheTrustedCallerIntoFlowPolicy(t *testing.T) {
+	raw := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
+	prompt, err := buildPrompt(store.CDR{CallType: "INBOUND", FromNumber: "913"}, raw, nil, nil, 24000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(prompt, `"trustedCallerNumber":"913"`) || !strings.Contains(prompt, "message以913房开头") ||
+		strings.Contains(prompt, "{slots.caller}") {
+		t.Fatalf("caller was not rendered into prompt: %s", prompt)
+	}
+}
+
+func TestMessageFactsRejectAnInventedRoomAndAcceptTheTrustedRoom(t *testing.T) {
+	lines := []store.TranscriptLine{{Seq: 3, Speaker: store.SpeakerCustomer,
+		Kind: store.TranscriptKindText, Content: map[string]any{"text": "给我送瓶水"}}}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
+	bad := modelAnswer{MissingCallbacks: []missingCallback{{Message: "2108房送瓶水", EvidenceSeqs: []int{3}}}}
+	if err := validateMessageFacts(bad, lines, flowPolicy, "913"); err == nil {
+		t.Fatal("an invented room number was accepted")
+	}
+	good := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送瓶水", EvidenceSeqs: []int{3}}}}
+	if err := validateMessageFacts(good, lines, flowPolicy, "913"); err != nil {
+		t.Fatalf("the trusted room was refused: %v", err)
 	}
 }
 

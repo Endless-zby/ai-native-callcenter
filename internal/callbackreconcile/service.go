@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -256,6 +257,9 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return err
 	}
+	if err := validateMessageFacts(answer, lines, rawSpec, trustedCallerNumber(cdr)); err != nil {
+		return err
+	}
 	minimumExpected := int(total) + len(answer.MissingCallbacks)
 	if answer.ExpectedCount < minimumExpected {
 		s.log.WarnContext(ctx, "corrected callback reconciliation expected count",
@@ -405,6 +409,47 @@ func stripFence(raw string) string {
 }
 
 func normalizeMessage(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+
+var asciiNumber = regexp.MustCompile(`[0-9]+`)
+
+func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flowPolicy json.RawMessage,
+	trustedCaller string) error {
+	allowedNumbers := map[string]bool{}
+	if trustedCaller != "" {
+		allowedNumbers[trustedCaller] = true
+	}
+	textBySeq := make(map[int]string, len(lines))
+	for _, line := range lines {
+		if line.Speaker != store.SpeakerCustomer || line.Kind != store.TranscriptKindText {
+			continue
+		}
+		text := textOf(line)
+		textBySeq[line.Seq] = text
+		for _, number := range asciiNumber.FindAllString(text, -1) {
+			allowedNumbers[number] = true
+		}
+	}
+	requiresFixedRoom := strings.Contains(string(flowPolicy), "{slots.caller}房") ||
+		strings.Contains(string(flowPolicy), "{slots.caller} room")
+	for _, item := range answer.MissingCallbacks {
+		if requiresFixedRoom && trustedCaller != "" &&
+			!strings.HasPrefix(item.Message, trustedCaller+"房") &&
+			!strings.HasPrefix(strings.ToLower(item.Message), strings.ToLower(trustedCaller+" room")) {
+			return fmt.Errorf("callback message does not start with the trusted caller room %q", trustedCaller)
+		}
+		for _, number := range asciiNumber.FindAllString(item.Message, -1) {
+			if !allowedNumbers[number] {
+				return fmt.Errorf("callback message contains unsupported number %q", number)
+			}
+		}
+		for _, seq := range item.EvidenceSeqs {
+			if strings.TrimSpace(textBySeq[seq]) == "" {
+				return fmt.Errorf("callback evidence seq %d has no customer text", seq)
+			}
+		}
+	}
+	return nil
+}
 
 func (s *Service) commit(ctx context.Context, j store.CallbackReconcileClaim, revisionID uuid.UUID, answer modelAnswer,
 	modelOutput []byte, existingCount int, phone string, queueID *uuid.UUID) ([]store.Callback, error) {
