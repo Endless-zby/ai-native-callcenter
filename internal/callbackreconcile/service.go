@@ -206,8 +206,9 @@ type modelAnswer struct {
 }
 
 type missingCallback struct {
-	Message      string `json:"message"`
-	EvidenceSeqs []int  `json:"evidenceSeqs"`
+	Message        string `json:"message"`
+	EvidenceSeqs   []int  `json:"evidenceSeqs"`
+	PolicyEvidence string `json:"policyEvidence"`
 }
 
 func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim) error {
@@ -378,8 +379,12 @@ func parseAnswer(raw string, lines []store.TranscriptLine) (modelAnswer, error) 
 	clean := make([]missingCallback, 0, len(answer.MissingCallbacks))
 	for _, item := range answer.MissingCallbacks {
 		item.Message = strings.TrimSpace(item.Message)
+		item.PolicyEvidence = strings.TrimSpace(item.PolicyEvidence)
 		if item.Message == "" || utf8.RuneCountInString(item.Message) > maxMessageRunes {
 			return modelAnswer{}, errors.New("a missing callback has an empty or overlong message")
+		}
+		if item.PolicyEvidence == "" {
+			return modelAnswer{}, errors.New("a missing callback has no flow policy evidence")
 		}
 		if len(item.EvidenceSeqs) == 0 {
 			return modelAnswer{}, errors.New("a missing callback has no customer evidence")
@@ -446,6 +451,8 @@ func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flow
 	}
 	requiresFixedRoom := strings.Contains(string(flowPolicy), "{slots.caller}房") ||
 		strings.Contains(string(flowPolicy), "{slots.caller} room")
+	policyText := string(flowPolicy)
+	deliverables := deliverableItems(flowPolicy)
 	for _, item := range answer.MissingCallbacks {
 		if requiresFixedRoom && trustedCaller != "" &&
 			!strings.HasPrefix(item.Message, trustedCaller+"房") &&
@@ -462,8 +469,69 @@ func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flow
 				return fmt.Errorf("callback evidence seq %d has no customer text", seq)
 			}
 		}
+		if !strings.Contains(policyText, item.PolicyEvidence) {
+			return fmt.Errorf("callback policy evidence is not present in the published flow: %q", item.PolicyEvidence)
+		}
+		if isDeliveryMessage(item.Message) && !deliverables[normalizePolicyItem(item.PolicyEvidence)] {
+			return fmt.Errorf("delivery policy evidence is not a concrete deliverable item: %q", item.PolicyEvidence)
+		}
 	}
 	return nil
+}
+
+var deliverableSections = []*regexp.Regexp{
+	regexp.MustCompile(`(?m)【可送物品】\s*\n([^\n]+)`),
+	regexp.MustCompile(`(?mi)Deliverable items\s*\n([^\n]+)`),
+}
+
+func deliverableItems(flowPolicy json.RawMessage) map[string]bool {
+	items := map[string]bool{}
+	var policy any
+	if json.Unmarshal(flowPolicy, &policy) != nil {
+		return items
+	}
+	walkPolicyStrings(policy, func(text string) {
+		for _, section := range deliverableSections {
+			for _, match := range section.FindAllStringSubmatch(text, -1) {
+				if len(match) < 2 {
+					continue
+				}
+				for _, item := range strings.FieldsFunc(match[1], func(r rune) bool {
+					return r == ',' || r == '，' || r == '、'
+				}) {
+					if normalized := normalizePolicyItem(item); normalized != "" {
+						items[normalized] = true
+					}
+				}
+			}
+		}
+	})
+	return items
+}
+
+func walkPolicyStrings(value any, visit func(string)) {
+	switch typed := value.(type) {
+	case string:
+		visit(typed)
+	case []any:
+		for _, child := range typed {
+			walkPolicyStrings(child, visit)
+		}
+	case map[string]any:
+		for _, child := range typed {
+			walkPolicyStrings(child, visit)
+		}
+	}
+}
+
+func normalizePolicyItem(item string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item)), " "))
+}
+
+func isDeliveryMessage(message string) bool {
+	lower := strings.ToLower(message)
+	return strings.Contains(lower, "送") || strings.Contains(lower, "配送") ||
+		strings.Contains(lower, "deliver") || strings.Contains(lower, "bring")
 }
 
 func filterRefusedCallbacks(answer modelAnswer, lines []store.TranscriptLine, trustedCaller string) (modelAnswer, int) {

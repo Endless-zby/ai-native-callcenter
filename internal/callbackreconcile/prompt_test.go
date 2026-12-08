@@ -18,8 +18,8 @@ func TestParseAnswerRequiresCustomerEvidenceAndDeduplicates(t *testing.T) {
 			Content: map[string]any{"text": "已登记"}},
 	}
 	raw := `{"expectedCount":1,"missingCallbacks":[` +
-		`{"message":" 送一双拖鞋 ","evidenceSeqs":[1,1]},` +
-		`{"message":"送一双拖鞋","evidenceSeqs":[1]}]}`
+		`{"message":" 送一双拖鞋 ","evidenceSeqs":[1,1],"policyEvidence":"成人拖鞋"},` +
+		`{"message":"送一双拖鞋","evidenceSeqs":[1],"policyEvidence":"成人拖鞋"}]}`
 	got, err := parseAnswer(raw, lines)
 	if err != nil {
 		t.Fatal(err)
@@ -30,8 +30,9 @@ func TestParseAnswerRequiresCustomerEvidenceAndDeduplicates(t *testing.T) {
 	}
 
 	for _, bad := range []string{
-		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[2]}]}`,
-		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[]}]}`,
+		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[2],"policyEvidence":"成人拖鞋"}]}`,
+		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[],"policyEvidence":"成人拖鞋"}]}`,
+		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[1]}]}`,
 		`{"expectedCount":1,"missingCallbacks":[],"extra":true}`,
 	} {
 		if _, err := parseAnswer(bad, lines); err == nil {
@@ -43,7 +44,7 @@ func TestParseAnswerRequiresCustomerEvidenceAndDeduplicates(t *testing.T) {
 func TestAValidMissingCallbackIsNotRejectedForAnIncorrectSummaryCount(t *testing.T) {
 	lines := []store.TranscriptLine{{Seq: 1, Speaker: store.SpeakerCustomer,
 		Kind: store.TranscriptKindText, Content: map[string]any{"text": "送拖鞋"}}}
-	got, err := parseAnswer(`{"expectedCount":0,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[1]}]}`, lines)
+	got, err := parseAnswer(`{"expectedCount":0,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[1],"policyEvidence":"成人拖鞋"}]}`, lines)
 	if err != nil || len(got.MissingCallbacks) != 1 {
 		t.Fatalf("answer = %+v, err %v", got, err)
 	}
@@ -87,12 +88,12 @@ func TestPromptRendersTheTrustedCallerIntoFlowPolicy(t *testing.T) {
 func TestMessageFactsRejectAnInventedRoomAndAcceptTheTrustedRoom(t *testing.T) {
 	lines := []store.TranscriptLine{{Seq: 3, Speaker: store.SpeakerCustomer,
 		Kind: store.TranscriptKindText, Content: map[string]any{"text": "给我送瓶水"}}}
-	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
-	bad := modelAnswer{MissingCallbacks: []missingCallback{{Message: "2108房送瓶水", EvidenceSeqs: []int{3}}}}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头\n【可送物品】\n矿泉水"}}}}`)
+	bad := modelAnswer{MissingCallbacks: []missingCallback{{Message: "2108房送瓶水", EvidenceSeqs: []int{3}, PolicyEvidence: "矿泉水"}}}
 	if err := validateMessageFacts(bad, lines, flowPolicy, "913"); err == nil {
 		t.Fatal("an invented room number was accepted")
 	}
-	good := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送瓶水", EvidenceSeqs: []int{3}}}}
+	good := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送瓶水", EvidenceSeqs: []int{3}, PolicyEvidence: "矿泉水"}}}
 	if err := validateMessageFacts(good, lines, flowPolicy, "913"); err != nil {
 		t.Fatalf("the trusted room was refused: %v", err)
 	}
@@ -106,7 +107,7 @@ func TestMessageFactsRejectARequestTheBotSaidWasUnavailable(t *testing.T) {
 			Content: map[string]any{"text": "给我送水果过来。"}},
 	}
 	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
-	answer := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送水果", EvidenceSeqs: []int{5}}}}
+	answer := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送水果", EvidenceSeqs: []int{5}, PolicyEvidence: "水果"}}}
 	filtered, removed := filterRefusedCallbacks(answer, lines, "913")
 	if removed != 1 || len(filtered.MissingCallbacks) != 0 {
 		t.Fatalf("an explicitly refused request was not removed: %+v, removed %d", filtered, removed)
@@ -123,14 +124,35 @@ func TestAnUnrelatedRefusalDoesNotBlockASupportedItem(t *testing.T) {
 		{Seq: 3, Speaker: store.SpeakerCustomer, Kind: store.TranscriptKindText,
 			Content: map[string]any{"text": "送一双成人拖鞋。"}},
 	}
-	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
-	answer := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送一双成人拖鞋", EvidenceSeqs: []int{3}}}}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头\n【可送物品】\n成人拖鞋"}}}}`)
+	answer := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送一双成人拖鞋", EvidenceSeqs: []int{3}, PolicyEvidence: "成人拖鞋"}}}
 	filtered, removed := filterRefusedCallbacks(answer, lines, "913")
 	if removed != 0 || len(filtered.MissingCallbacks) != 1 {
 		t.Fatalf("an unrelated refusal removed a supported item: %+v, removed %d", filtered, removed)
 	}
 	if err := validateMessageFacts(filtered, lines, flowPolicy, "913"); err != nil {
 		t.Fatalf("an unrelated refusal blocked a supported item: %v", err)
+	}
+}
+
+func TestDeliveryNeedsConcreteEvidenceFromTheDeliverableList(t *testing.T) {
+	lines := []store.TranscriptLine{{Seq: 1, Speaker: store.SpeakerCustomer,
+		Kind: store.TranscriptKindText, Content: map[string]any{"text": "给我送水果"}}}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头\n【可送物品】\n矿泉水、成人拖鞋"}}}}`)
+	unsupported := modelAnswer{MissingCallbacks: []missingCallback{{
+		Message: "913房送水果", EvidenceSeqs: []int{1}, PolicyEvidence: "水果",
+	}}}
+	if err := validateMessageFacts(unsupported, lines, flowPolicy, "913"); err == nil ||
+		!strings.Contains(err.Error(), "not present") {
+		t.Fatalf("an item absent from the flow list was accepted: %v", err)
+	}
+
+	lines[0].Content["text"] = "给我送瓶水"
+	mapped := modelAnswer{MissingCallbacks: []missingCallback{{
+		Message: "913房送瓶水", EvidenceSeqs: []int{1}, PolicyEvidence: "矿泉水",
+	}}}
+	if err := validateMessageFacts(mapped, lines, flowPolicy, "913"); err != nil {
+		t.Fatalf("the model's semantic match to a real list item was refused: %v", err)
 	}
 }
 

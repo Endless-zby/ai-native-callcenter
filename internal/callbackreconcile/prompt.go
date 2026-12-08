@@ -14,7 +14,7 @@ import (
 
 const systemPrompt = `You reconcile callback records after a finished call.
 Return one JSON object only, with exactly these fields:
-{"expectedCount":0,"missingCallbacks":[{"message":"...","evidenceSeqs":[1]}]}.
+{"expectedCount":0,"missingCallbacks":[{"message":"...","evidenceSeqs":[1],"policyEvidence":"..."}]}.
 expectedCount is the final total: existing database callbacks plus missingCallbacks.
 
 Use the published flow policy to decide which caller requests require take_message/callback records.
@@ -23,6 +23,7 @@ A BOT refusal that says an item or service is unavailable, unsupported or will n
 A bot saying that something was recorded is not proof. A tool call without a successful result is not proof.
 The database callback list is the source of truth for what was created.
 Never invent a room number, quantity, time, name or other fact. Every fact in message must appear in the cited CUSTOMER lines or in call.trustedCallerNumber. When the flow policy requires the fixed caller room in message, use call.trustedCallerNumber exactly.
+For every missing callback, policyEvidence must quote the exact concrete item or service text in flowPolicy that authorizes it. For a delivery, policyEvidence must be one exact item from the Deliverable items/可送物品 list, not a generic rule about supported services. Use semantic understanding to match the caller's words to that item, but do not use related, broader, narrower or substitute items. If no concrete list item is semantically equivalent, do not return a callback. For a non-delivery service, quote the exact flowPolicy phrase that explicitly authorizes that service. Never invent or paraphrase policyEvidence.
 Merge repetitions of the same request. A later explicit correction replaces the earlier form. A later explicit cancellation removes the request.
 Different requested services are separate callbacks. Compare callback content, not only counts.
 Return only callbacks that are missing from the supplied database list. Do not ask to update or delete existing callbacks.
