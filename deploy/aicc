@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Server-side switch maintenance command. It only switches between the main
+# FreeSWITCH and the upgrade-alert FreeSWITCH; it never builds or upgrades an
+# image.
+set -euo pipefail
+
+DEPLOY_DIR="${AICC_DEPLOY_DIR:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)}"
+ALERT_DIR="$DEPLOY_DIR/upgrade-alert"
+
+usage() {
+  cat <<'TXT'
+aicc — 测试环境 FreeSWITCH 升级切换工具
+
+用法:
+  aicc            显示本说明
+  aicc -update    停止主 FS，启动升级提醒 FS
+  aicc -main      停止升级提醒 FS，恢复主 FS
+
+说明:
+  -update  升级窗口使用。所有来电会听到升级提示音，播放完自动挂断。
+  -main    升级完成后使用，恢复主交换机。
+
+注意:
+  切换会中断当前通话，并造成短暂的新通话失败；
+  坐席话机需要重新注册。
+TXT
+}
+
+case "${1:-}" in
+  ""|-h|--help|help)
+    usage
+    ;;
+  -update)
+    echo "切换到升级提醒 FreeSWITCH..."
+    exec "$ALERT_DIR/to-alert.sh"
+    ;;
+  -main)
+    echo "恢复主 FreeSWITCH..."
+    exec "$ALERT_DIR/to-main.sh"
+    ;;
+  *)
+    echo "aicc: 未知参数: $1" >&2
+    echo >&2
+    usage >&2
+    exit 2
+    ;;
+esac
