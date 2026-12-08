@@ -45,6 +45,7 @@ try {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.route('**/call-trace?**', async route => { await new Promise(resolve => setTimeout(resolve, 50)); await route.continue(); });
   await page.goto(url);
+  await page.locator('#reset').click();
   await page.getByRole('button', { name: '查看通话链路 ' + callId, exact: true }).first().waitFor();
   assert.equal(await page.getByRole('button', { name: 'original-request-id', exact: true }).count(), 1);
   await page.getByRole('button', { name: '查看通话链路 ' + callId, exact: true }).first().click();

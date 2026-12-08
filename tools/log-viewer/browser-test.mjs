@@ -54,6 +54,12 @@ try {
   const waitRows = count => page.waitForFunction(expected => document.querySelectorAll('#rows tr').length === expected, count);
   const reset = async () => { await page.locator('#reset').click(); };
   await page.goto(url);
+  await page.waitForFunction(() => document.querySelector('#event-summary').textContent.includes('已选 4 项'));
+  assert.equal(await page.locator('#rows tr').count(), 0);
+  assert.equal(await page.locator('#advanced-filter-status').isVisible(), true);
+  const defaultSelections = await page.locator('#event-options input:checked').evaluateAll(nodes => nodes.map(node => node.value).sort());
+  assert.deepEqual(defaultSelections, ['MODEL_BOT_TRANSCRIPT', 'MODEL_CALLER_TRANSCRIPT', 'TOOL_CALL_HANDLED', 'TOOL_CALL_REQUESTED']);
+  await reset();
   await waitRows(6); // Five application records and the file boundary record.
   await page.waitForFunction(expected => document.querySelector('#log-path-value').textContent === expected, path.resolve(log));
   const moreFilters = page.locator('#advanced-filters > summary');
@@ -304,6 +310,7 @@ try {
   const offline = await context.newPage();
   offline.on('pageerror', error => errors.push(error.message));
   await offline.goto(pathToFileURL(path.join(root, 'tools/log-viewer/index.html')).href);
+  await offline.locator('#reset').click();
   await offline.locator('#advanced-filters > summary').click();
   const hostile = path.join(directory, 'import.log');
   await writeFile(hostile, JSON.stringify({ event: 'UNTRUSTED', msg: '<img src=x onerror="window.injected=true">' }) + '\nnot-json\n');
@@ -350,12 +357,13 @@ try {
     { event: 'TOOL_CALL_REQUESTED', tool: 'take_message', callId: 'tool-display', toolCallId: 'tool-display-id' },
     { event: 'TOOL_CALL_HANDLED', tool: 'take_message', callId: 'tool-display', toolCallId: 'tool-display-id', isOk: true, durationMs: 42 },
     { event: 'TOOL_CALL_HANDLED', tool: 'transfer_to_agent', callId: 'tool-display', toolCallId: 'tool-display-refused', isGuardRefusal: true, durationMs: 3 },
+    { msg: 'flow entered phase', node: 'collect_request', callId: 'tool-display' },
   ];
   await offline.locator('#files').setInputFiles({ name: 'tool-display.log', mimeType: 'text/plain', buffer: Buffer.from(toolRows.map(item => JSON.stringify(item)).join('\n') + '\n') });
   await offline.locator('#callId').fill('tool-display');
-  await offline.waitForFunction(() => document.querySelectorAll('#rows tr').length === 3);
+  await offline.waitForFunction(() => document.querySelectorAll('#rows tr').length === 4);
   const toolContent = await offline.locator('#rows td:nth-child(6)').allTextContents();
-  assert.deepEqual(toolContent, ['transfer_to_agent / 被拦截 / 3 ms', 'take_message / 成功 / 42 ms', 'take_message / 已请求 / —']);
+  assert.deepEqual(toolContent, ['进入 collect_request 节点', 'transfer_to_agent / 被拦截 / 3 ms', 'take_message / 成功 / 42 ms', 'take_message / 已请求 / —']);
   await offline.locator('#reset').click();
   await offline.locator('#files').setInputFiles(modelLog);
   await offline.waitForFunction(() => document.querySelectorAll('#rows tr').length === 5);

@@ -178,7 +178,7 @@
       const select = id => document.getElementById(id);
       const advancedFilterIds = ['text', 'sipCallId', 'channelId', 'level', 'from', 'to'];
       const filterIds = ['event', 'callId', 'requestId', ...advancedFilterIds];
-      const selectedEvents = new Set();
+      const selectedEvents = new Set(['TOOL_CALL_HANDLED', 'MODEL_CALLER_TRANSCRIPT', 'MODEL_BOT_TRANSCRIPT', 'TOOL_CALL_REQUESTED']);
       const eventDescriptions = new Map(Object.entries({
         HTTP_REQUEST_COMPLETED: 'HTTP 请求处理结束，查看状态码及耗时',
         CALL_OPERATION_REQUESTED: '收到通话操作请求',
@@ -252,6 +252,9 @@
       let historyResolvedCallId = null;
       const stringify = value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
       function messageContent(record) {
+        if (record.msg === 'flow entered phase' || record.event === 'flow entered phase') {
+          return record.node ? `进入 ${stringify(record.node)} 节点` : '进入节点（node 未记录）';
+        }
         if (record.event === 'TOOL_CALL_REQUESTED' || record.event === 'TOOL_CALL_HANDLED') {
           let result = record.event === 'TOOL_CALL_REQUESTED' ? '已请求' : '结果未记录';
           if (record.event === 'TOOL_CALL_HANDLED') {
@@ -503,7 +506,7 @@
         event.target.value = '';
       };
       window.addEventListener('beforeunload', () => { source?.close(); stopHistory(); });
-      connect(); render();
+      connect(); filtersChanged();
     })();
   </script>
 </body>

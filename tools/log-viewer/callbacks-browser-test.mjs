@@ -42,6 +42,7 @@ try {
     await route.fulfill({ status: errorStatus || 200, contentType: 'application/json', body: JSON.stringify(errorStatus ? { error: '回访查询暂时不可用' } : { items: task ? [task] : [], hasMore: false }) });
   });
   await page.goto(url);
+  await page.locator('#reset').click();
   await page.waitForFunction(() => document.querySelectorAll('#rows button').length >= 4);
   const entries = page.locator('#rows button').filter({ hasText: '查看回访任务' });
   assert.equal(await entries.count(), 2, 'only actual take_message records get an entry');

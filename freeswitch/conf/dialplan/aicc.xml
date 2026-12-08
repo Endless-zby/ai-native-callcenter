@@ -161,6 +161,21 @@
       aicc/*.xml come after this one and so never see a platform number.
       Queue and agent extensions are matched above and never reach it.
     -->
+    <!--
+      PBX-delivered room calls. A hotel PBX registers one SIP account for the
+      switchboard and sends the room number in the From display name:
+      "2110" <sip:1088@...>. aicc_pbx_route.lua distinguishes that shape from
+      an agent's own phone dialling the platform number, before
+      aicc_platform_number has a chance to call it OUTBOUND.
+    -->
+    <extension name="aicc_pbx_inbound">
+      <condition field="destination_number" expression="^\d{3,20}$" break="on-false"/>
+      <condition field="${lua(aicc_pbx_route.lua ${caller_id_name} ${caller_id_number} ${aicc_extension} ${aicc_call_type})}" expression="^true$" break="on-false"/>
+      <condition field="${lua(aicc_did_route.lua ${destination_number})}" expression="^true$" break="on-false"/>
+      <action application="set" data="aicc_call_type=INBOUND"/>
+      <action application="transfer" data="${destination_number} XML public"/>
+    </extension>
+
     <extension name="aicc_platform_number">
       <condition field="destination_number" expression="^\d{3,20}$" break="on-false"/>
       <condition field="${lua(aicc_did_route.lua ${destination_number})}" expression="^true$" break="on-false"/>
