@@ -499,23 +499,26 @@ func run() error {
 	switchUUID := newSwitchUUIDCheck(adapter.UUIDVersion, slog.Default())
 	botRTPRange := newBotRTPRangeCheck(adapter.SwitchRTPRange, cfg.BotRTPPortLow, cfg.BotRTPPortHigh, cfg.IsBotEnabled, slog.Default())
 	taskSwitch := &scheduledTaskSwitch{}
+	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default())
+	go callbackRepair.Run(ctx)
 
 	// Every connection between the parts, in one place that a test can drive
 	// with fakes. Nothing above this line joins two services together.
 	composition{
-		Registry:    registry,
-		Coordinator: coordinator,
-		Agents:      agentSvc,
-		Catalog:     catalogSvc,
-		Link:        link,
-		CDR:         cdrAssembler,
-		Queues:      queueCatalog{catalogSvc},
-		WrapUps:     st.Ledger(),
-		Drafter:     wrapUpDrafter(cfg, st.Ledger(), hub, os.Getenv, slog.Default()),
-		Transcripts: transcripts,
-		Audiences:   transcripts,
-		Taps:        tap,
-		Lines:       outboundSvc,
+		Registry:           registry,
+		Coordinator:        coordinator,
+		Agents:             agentSvc,
+		Catalog:            catalogSvc,
+		Link:               link,
+		CDR:                cdrAssembler,
+		Queues:             queueCatalog{catalogSvc},
+		WrapUps:            st.Ledger(),
+		Drafter:            wrapUpDrafter(cfg, st.Ledger(), hub, os.Getenv, slog.Default()),
+		CallbackReconciler: callbackRepair,
+		Transcripts:        transcripts,
+		Audiences:          transcripts,
+		Taps:               tap,
+		Lines:              outboundSvc,
 		Registrations: func() ([]telephony.Registration, error) {
 			return adapter.Registrations(cfg.SIPProfile)
 		},

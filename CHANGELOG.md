@@ -7,6 +7,14 @@ carries the one-line installer's files.
 
 ## Unreleased
 
+### Added
+
+- Finished AI calls are reconciled against their callback records by a durable
+  background job. It reads the published flow and final transcript, uses
+  `qwen-plus` with the first enabled Qwen model account to identify missing
+  callbacks, validates customer evidence, and creates the missing rows
+  atomically without changing realtime model-account routing.
+
 ### Fixed
 
 - Docs: `deploy/README.md` names `grok` among the installer's `--provider`

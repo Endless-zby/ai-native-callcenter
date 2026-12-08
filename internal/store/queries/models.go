@@ -106,6 +106,28 @@ type Callback struct {
 	LastAttemptStatus *string            `json:"lastAttemptStatus"`
 }
 
+type CallbackReconcileJob struct {
+	CallID             uuid.UUID          `json:"callId"`
+	Status             string             `json:"status"`
+	Attempts           int32              `json:"attempts"`
+	NextAttemptAt      pgtype.Timestamptz `json:"nextAttemptAt"`
+	WorkerID           string             `json:"workerId"`
+	ClaimToken         *uuid.UUID         `json:"claimToken"`
+	LeaseUntil         pgtype.Timestamptz `json:"leaseUntil"`
+	FlowRevisionID     *uuid.UUID         `json:"flowRevisionId"`
+	PromptVersion      string             `json:"promptVersion"`
+	Model              string             `json:"model"`
+	ExpectedCount      int32              `json:"expectedCount"`
+	ExistingCount      int32              `json:"existingCount"`
+	CreatedCount       int32              `json:"createdCount"`
+	CreatedCallbackIDs []uuid.UUID        `json:"createdCallbackIds"`
+	ModelOutput        []byte             `json:"modelOutput"`
+	LastError          string             `json:"lastError"`
+	CreatedAt          pgtype.Timestamptz `json:"createdAt"`
+	StartedAt          pgtype.Timestamptz `json:"startedAt"`
+	CompletedAt        pgtype.Timestamptz `json:"completedAt"`
+}
+
 type Campaign struct {
 	ID                 uuid.UUID          `json:"id"`
 	Name               string             `json:"name"`

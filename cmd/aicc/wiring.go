@@ -18,7 +18,9 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
 	"github.com/rasonyang/ai-native-callcenter/internal/aicall"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callbackreconcile"
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
+	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/egress"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
@@ -105,10 +107,14 @@ type composition struct {
 	// Drafter writes the AI draft of a wrap-up. Nil when the text model is not
 	// configured or live transcription is off, which is the second conditional
 	// connection the composition has: after-call work is then what it was.
-	Drafter     agents.WrapUpDrafter
-	Transcripts transcriptRegistry
-	Audiences   telephony.Audiences
-	Taps        telephony.Tapper
+	Drafter agents.WrapUpDrafter
+	// CallbackReconciler receives a call only after its transcript actor has
+	// drained. It persists work and returns; the call actor never waits on a
+	// model.
+	CallbackReconciler callbackReconcileEnqueuer
+	Transcripts        transcriptRegistry
+	Audiences          telephony.Audiences
+	Taps               telephony.Tapper
 	// Lines gives back the outbound line a placed call held when the call ends.
 	// Nil is allowed: the AI path may be off.
 	Lines                     lineReleaser
@@ -227,6 +233,10 @@ func (c composition) connect() {
 	// on top of the assembler rather than replacing it, and a CDR is not
 	// something to lose in order to free a goroutine.
 	c.Registry.OnCallFinished = retireTranscriptWithCall(c.Registry.OnCallFinished, c.Transcripts)
+	if c.CallbackReconciler != nil {
+		c.Registry.OnCallFinished = enqueueCallbackReconcileWithCall(
+			c.Registry.OnCallFinished, c.CallbackReconciler, c.Log)
+	}
 
 	// A line on a DID is held until the call's last leg is gone, on whichever
 	// of the two hooks ends the call: finished (the last party released) or
@@ -248,6 +258,32 @@ func (c composition) connect() {
 		// Switch events start and stop the tap in the ordinary case; the
 		// call's own retirement is what makes it converge in every other one.
 		c.Registry.OnCallRetired = detachTapsWithCall(c.Registry.OnCallRetired, c.Taps)
+	}
+}
+
+type callbackReconcileEnqueuer interface {
+	Enqueue(context.Context, uuid.UUID) error
+}
+
+func enqueueCallbackReconcileWithCall(prior func(telephony.Snapshot), reconciler callbackReconcileEnqueuer,
+	log *slog.Logger) func(telephony.Snapshot) {
+	if log == nil {
+		log = slog.Default()
+	}
+	return func(snap telephony.Snapshot) {
+		if prior != nil {
+			prior(snap)
+		}
+		if !snap.Bot.IsSessionStarted {
+			return
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := reconciler.Enqueue(ctx, snap.CallID); err != nil {
+				log.Error("could not enqueue callback reconciliation", "callId", snap.CallID, "error", err)
+			}
+		}()
 	}
 }
 
@@ -993,6 +1029,16 @@ func wrapUpDrafter(cfg config.Config, st wrapupdraft.Store, pub wrapupdraft.Publ
 		BudgetChars: cfg.TextLLMContextChars,
 		Settle:      wrapupdraft.DefaultSettle,
 	}, log)
+}
+
+func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Service,
+	pub callbackPublisher, log *slog.Logger) *callbackreconcile.Service {
+	if log == nil {
+		log = slog.Default()
+	}
+	log.Info("callback reconciliation is on", "model", "qwen-plus")
+	return callbackreconcile.New(st.Ledger(), st.Flows(), numbers, st,
+		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log)
 }
 
 // removedSettings are AICC_* variables an earlier release read and this one

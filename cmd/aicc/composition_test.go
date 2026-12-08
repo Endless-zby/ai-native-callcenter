@@ -273,6 +273,13 @@ func (nullPub) Publish(context.Context, events.Event, events.Scope) events.Event
 	return events.Event{}
 }
 
+type fakeCallbackReconciler struct{ calls chan uuid.UUID }
+
+func (f fakeCallbackReconciler) Enqueue(_ context.Context, callID uuid.UUID) error {
+	f.calls <- callID
+	return nil
+}
+
 // Every connection, asserted by identity rather than by "something happened".
 //
 // This is the test that would have caught three shipped defects, all of the
@@ -363,6 +370,33 @@ func TestConnectMakesEveryConnection(t *testing.T) {
 		}
 		if len(f.transcripts.closed) != 1 {
 			t.Errorf("retired %v transcripts, want 1", f.transcripts.closed)
+		}
+	})
+
+	t.Run("a finished call enqueues callback reconciliation after retiring its transcript", func(t *testing.T) {
+		with := newWiringFixture(t)
+		calls := make(chan uuid.UUID, 1)
+		with.comp.CallbackReconciler = fakeCallbackReconciler{calls: calls}
+		with.comp.connect()
+		callID := uuid.Must(uuid.NewV7())
+		with.registry.OnCallFinished(telephony.Snapshot{CallID: callID,
+			Bot: telephony.BotShare{IsSessionStarted: true}})
+		select {
+		case got := <-calls:
+			if got != callID {
+				t.Errorf("enqueued %s, want %s", got, callID)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("callback reconciliation was not enqueued")
+		}
+		if len(with.transcripts.closed) != 1 || with.transcripts.closed[0] != callID {
+			t.Errorf("transcript closed = %v, want %s before enqueue", with.transcripts.closed, callID)
+		}
+		with.registry.OnCallFinished(telephony.Snapshot{CallID: uuid.Must(uuid.NewV7())})
+		select {
+		case got := <-calls:
+			t.Fatalf("a call with no started AI session was enqueued: %s", got)
+		case <-time.After(20 * time.Millisecond):
 		}
 	})
 

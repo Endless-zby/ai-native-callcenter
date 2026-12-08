@@ -253,6 +253,23 @@ func (s *Store) ListAccounts(ctx context.Context) ([]modelconfig.Account, error)
 	return accounts, nil
 }
 
+// FirstEnabledAccount returns the first enabled account for provider in the
+// stable administration-page order. It deliberately does not use
+// SelectAccount: text-only background work must not advance realtime
+// round-robin state, reserve session quota or change active-session charts.
+func (s *Store) FirstEnabledAccount(ctx context.Context, providerName string) (modelconfig.Account, error) {
+	accounts, err := s.loadAccounts(ctx)
+	if err != nil {
+		return modelconfig.Account{}, err
+	}
+	for _, account := range accounts {
+		if account.IsEnabled && strings.EqualFold(account.Provider, providerName) {
+			return account, nil
+		}
+	}
+	return modelconfig.Account{}, ErrNoEnabledAccount
+}
+
 func (s *Store) loadAccounts(ctx context.Context) ([]modelconfig.Account, error) {
 	rows, err := s.Pool.Query(ctx, `
 		SELECT id, provider, name, api_key, key_hint, endpoint, is_enabled, weight, priority,

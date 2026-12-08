@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package callbackreconcile repairs callback promises a finished AI call did
+// not persist. The database row is the durable queue; the model only decides
+// what is missing, while this package owns validation, concurrency and writes.
+package callbackreconcile
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
+	"github.com/rasonyang/ai-native-callcenter/internal/phonenum"
+	"github.com/rasonyang/ai-native-callcenter/internal/provider"
+	"github.com/rasonyang/ai-native-callcenter/internal/store"
+	"github.com/rasonyang/ai-native-callcenter/internal/textllm"
+)
+
+const (
+	PromptVersion       = "CALLBACK_RECONCILE_V1"
+	textModelEndpoint   = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+	textModelName       = "qwen-plus"
+	defaultTimeout      = 20 * time.Second
+	defaultBudgetChars  = 24000
+	defaultPollInterval = 5 * time.Second
+	defaultSettle       = 2 * time.Second
+	defaultMaxAttempts  = 3
+	maxCallbacksPerCall = 10
+	maxMessageRunes     = 1000
+	maxErrorRunes       = 1000
+)
+
+// Ledger is the finished-call data the reconciler reads.
+type Ledger interface {
+	GetCDR(context.Context, uuid.UUID) (store.CDR, error)
+	ListTranscript(context.Context, uuid.UUID) ([]store.TranscriptLine, error)
+	ListCallbacks(context.Context, string, *uuid.UUID, int, int) ([]store.Callback, int64, error)
+	EnqueueCallbackReconcile(context.Context, uuid.UUID) error
+	ClaimCallbackReconcile(context.Context, string, time.Time, int) (store.CallbackReconcileClaim, bool, error)
+	FailExhaustedCallbackReconciles(context.Context, int) (int64, error)
+	PinCallbackReconcileFlow(context.Context, store.CallbackReconcileClaim, uuid.UUID, string, string) error
+	SkipCallbackReconcile(context.Context, store.CallbackReconcileClaim, string, string) error
+	CompleteCallbackReconcile(context.Context, store.CallbackReconcileClaim, store.CallbackReconcileResult) ([]store.Callback, error)
+	FailCallbackReconcile(context.Context, store.CallbackReconcileClaim, string, time.Time, string) error
+}
+
+// Flows supplies the immutable published flow revision used as model policy.
+type Flows interface {
+	Summary(context.Context, uuid.UUID) (store.FlowSummary, error)
+	Revision(context.Context, uuid.UUID, uuid.UUID) (store.FlowRevision, error)
+}
+
+// Numbers supplies the DID's fallback queue for a repaired callback.
+type Numbers interface {
+	DIDs(context.Context) ([]catalog.DID, error)
+}
+
+type Accounts interface {
+	FirstEnabledAccount(context.Context, string) (modelconfig.Account, error)
+}
+
+// Publisher announces a committed callback to live clients.
+type Publisher func(store.Callback)
+
+// Service owns the durable work queue and its workers.
+type Service struct {
+	ledger    Ledger
+	flows     Flows
+	numbers   Numbers
+	accounts  Accounts
+	publish   Publisher
+	log       *slog.Logger
+	workerID  string
+	leaseFor  time.Duration
+	country   string
+	dialForm  phonenum.DialForm
+	slots     chan struct{}
+	wake      chan struct{}
+	waitGroup sync.WaitGroup
+}
+
+// New constructs a reconciler. It does not start workers or touch the database.
+func New(ledger Ledger, flows Flows, numbers Numbers, accounts Accounts, publish Publisher,
+	defaultCountryCode string, dialForm phonenum.DialForm, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Service{
+		ledger: ledger, flows: flows, numbers: numbers, accounts: accounts, publish: publish,
+		log: log, workerID: newWorkerID(), country: defaultCountryCode, dialForm: dialForm,
+		leaseFor: defaultTimeout + defaultSettle + 30*time.Second,
+		slots:    make(chan struct{}, 2), wake: make(chan struct{}, 1),
+	}
+}
+
+func newWorkerID() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// Enqueue records one finished call for reconciliation. Repeated finish paths
+// are harmless: call_id is the task's primary key.
+func (s *Service) Enqueue(ctx context.Context, callID uuid.UUID) error {
+	err := s.ledger.EnqueueCallbackReconcile(ctx, callID)
+	if err == nil {
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	}
+	return err
+}
+
+// Run drains due jobs until ctx ends. Every instance may run it: row locks,
+// leases and claim tokens make the queue safe for competing workers.
+func (s *Service) Run(ctx context.Context) {
+	ticker := time.NewTicker(defaultPollInterval)
+	defer ticker.Stop()
+	for {
+		s.drain(ctx)
+		select {
+		case <-ctx.Done():
+			s.waitGroup.Wait()
+			return
+		case <-ticker.C:
+		case <-s.wake:
+		}
+	}
+}
+
+func (s *Service) drain(ctx context.Context) {
+	if n, err := s.ledger.FailExhaustedCallbackReconciles(ctx, defaultMaxAttempts); err != nil {
+		s.log.ErrorContext(ctx, "cannot fail exhausted callback reconciliations", "error", err)
+		return
+	} else if n > 0 {
+		s.log.WarnContext(ctx, "failed callback reconciliations whose final worker disappeared", "jobs", n)
+	}
+	for len(s.slots) < cap(s.slots) {
+		j, ok, err := s.claim(ctx)
+		if err != nil {
+			s.log.ErrorContext(ctx, "cannot claim callback reconciliation", "error", err)
+			return
+		}
+		if !ok {
+			return
+		}
+		s.slots <- struct{}{}
+		s.waitGroup.Add(1)
+		go func() {
+			defer s.waitGroup.Done()
+			defer func() { <-s.slots }()
+			s.runJob(j)
+		}()
+	}
+}
+
+func (s *Service) claim(ctx context.Context) (store.CallbackReconcileClaim, bool, error) {
+	return s.ledger.ClaimCallbackReconcile(ctx, s.workerID, time.Now().Add(s.leaseFor), defaultMaxAttempts)
+}
+
+func (s *Service) runJob(j store.CallbackReconcileClaim) {
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout+defaultSettle)
+	defer cancel()
+	log := s.log.With("callId", j.CallID, "attempt", j.Attempts, "workerId", s.workerID)
+
+	if defaultSettle > 0 {
+		select {
+		case <-time.After(defaultSettle):
+		case <-ctx.Done():
+			s.fail(j, ctx.Err())
+			return
+		}
+	}
+	if err := s.reconcile(ctx, j); err != nil {
+		if errors.Is(err, store.ErrCallbackReconcileClaimLost) {
+			log.Info("callback reconciliation claim was superseded")
+			return
+		}
+		log.Error("callback reconciliation failed", "error", err)
+		s.fail(j, err)
+	}
+}
+
+type modelAnswer struct {
+	ExpectedCount    int               `json:"expectedCount"`
+	MissingCallbacks []missingCallback `json:"missingCallbacks"`
+}
+
+type missingCallback struct {
+	Message      string `json:"message"`
+	EvidenceSeqs []int  `json:"evidenceSeqs"`
+}
+
+func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim) error {
+	cdr, err := s.ledger.GetCDR(ctx, j.CallID)
+	if err != nil {
+		return fmt.Errorf("read CDR: %w", err)
+	}
+	lines, err := s.ledger.ListTranscript(ctx, j.CallID)
+	if err != nil {
+		return fmt.Errorf("read transcript: %w", err)
+	}
+	if cdr.Status != store.CDRStatusAnswered || cdr.FlowID == nil || !hasCustomerText(lines) {
+		return s.completeSkipped(ctx, j)
+	}
+
+	revisionID, rawSpec, err := s.flowRevision(ctx, j, *cdr.FlowID)
+	if err != nil {
+		return err
+	}
+	callbacks, total, err := s.ledger.ListCallbacks(ctx, "", &j.CallID, 200, 0)
+	if err != nil {
+		return fmt.Errorf("read callbacks: %w", err)
+	}
+	if total > 200 {
+		return fmt.Errorf("call has %d callbacks, above reconciliation limit 200", total)
+	}
+
+	prompt, err := buildPrompt(cdr, rawSpec, lines, callbacks, defaultBudgetChars)
+	if err != nil {
+		return err
+	}
+	account, err := s.accounts.FirstEnabledAccount(ctx, provider.NameQwen)
+	if err != nil {
+		return fmt.Errorf("read first enabled qwen model account: %w", err)
+	}
+	llm, err := textllm.New(textllm.Config{
+		Endpoint: textModelEndpoint, Model: textModelName, APIKey: account.APIKey,
+	}, nil)
+	if err != nil {
+		return fmt.Errorf("build text model: %w", err)
+	}
+	rawAnswer, err := llm.Complete(ctx, textllm.Request{System: systemPrompt, User: prompt, JSON: true})
+	if err != nil {
+		return fmt.Errorf("text model: %w", err)
+	}
+	answer, err := parseAnswer(rawAnswer, lines)
+	if err != nil {
+		return err
+	}
+	modelOutput, _ := json.Marshal(answer)
+
+	phone, ok := callbackNumber(cdr, s.country, s.dialForm)
+	if !ok && len(answer.MissingCallbacks) > 0 {
+		return errors.New("the call has no usable callback number")
+	}
+	queueID, err := s.fallbackQueue(ctx, cdr.DID)
+	if err != nil {
+		return fmt.Errorf("read DID fallback queue: %w", err)
+	}
+	created, err := s.commit(ctx, j, revisionID, answer, modelOutput, int(total), phone, queueID)
+	if err != nil {
+		return err
+	}
+	for _, cb := range created {
+		if s.publish != nil {
+			s.publish(cb)
+		}
+	}
+	s.log.InfoContext(ctx, "callback reconciliation completed", "callId", j.CallID,
+		"expectedCount", answer.ExpectedCount, "existingCount", total, "createdCount", len(created),
+		"model", textModelName, "modelAccountId", account.ID)
+	return nil
+}
+
+func hasCustomerText(lines []store.TranscriptLine) bool {
+	return slices.ContainsFunc(lines, func(line store.TranscriptLine) bool {
+		return line.Speaker == store.SpeakerCustomer && line.Kind == store.TranscriptKindText &&
+			strings.TrimSpace(textOf(line)) != ""
+	})
+}
+
+func textOf(line store.TranscriptLine) string {
+	text, _ := line.Content["text"].(string)
+	return text
+}
+
+func (s *Service) flowRevision(ctx context.Context, j store.CallbackReconcileClaim, flowID uuid.UUID) (uuid.UUID, json.RawMessage, error) {
+	revisionID := j.FlowRevisionID
+	if revisionID == nil {
+		summary, err := s.flows.Summary(ctx, flowID)
+		if err != nil {
+			return uuid.Nil, nil, fmt.Errorf("read flow: %w", err)
+		}
+		if summary.PublishedRevisionID == nil {
+			return uuid.Nil, nil, errors.New("flow has no published revision")
+		}
+		revisionID = summary.PublishedRevisionID
+		if err := s.ledger.PinCallbackReconcileFlow(ctx, j, *revisionID, PromptVersion, textModelName); err != nil {
+			return uuid.Nil, nil, err
+		}
+	}
+	revision, err := s.flows.Revision(ctx, flowID, *revisionID)
+	if err != nil {
+		return uuid.Nil, nil, fmt.Errorf("read flow revision: %w", err)
+	}
+	return *revisionID, json.RawMessage(revision.Spec), nil
+}
+
+func (s *Service) fallbackQueue(ctx context.Context, did string) (*uuid.UUID, error) {
+	dids, err := s.numbers.DIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range dids {
+		if d.Number == did {
+			return d.FallbackQueueID, nil
+		}
+	}
+	return nil, nil
+}
+
+func callbackNumber(cdr store.CDR, country string, form phonenum.DialForm) (string, bool) {
+	raw := cdr.FromNumber
+	if cdr.CallType == "OUTBOUND" {
+		raw = cdr.ToNumber
+	}
+	return phonenum.Callback(raw, country, form)
+}
+
+func parseAnswer(raw string, lines []store.TranscriptLine) (modelAnswer, error) {
+	dec := json.NewDecoder(strings.NewReader(stripFence(raw)))
+	dec.DisallowUnknownFields()
+	var answer modelAnswer
+	if err := dec.Decode(&answer); err != nil {
+		return modelAnswer{}, fmt.Errorf("model answer is not the required JSON object: %w", err)
+	}
+	if answer.ExpectedCount < 0 || answer.ExpectedCount > maxCallbacksPerCall {
+		return modelAnswer{}, fmt.Errorf("expectedCount %d is outside 0..%d", answer.ExpectedCount, maxCallbacksPerCall)
+	}
+	if len(answer.MissingCallbacks) > maxCallbacksPerCall {
+		return modelAnswer{}, fmt.Errorf("model returned %d missing callbacks, maximum is %d",
+			len(answer.MissingCallbacks), maxCallbacksPerCall)
+	}
+	customers := make(map[int]bool)
+	for _, line := range lines {
+		if line.Speaker == store.SpeakerCustomer && line.Kind == store.TranscriptKindText && strings.TrimSpace(textOf(line)) != "" {
+			customers[line.Seq] = true
+		}
+	}
+	seen := make(map[string]bool)
+	clean := make([]missingCallback, 0, len(answer.MissingCallbacks))
+	for _, item := range answer.MissingCallbacks {
+		item.Message = strings.TrimSpace(item.Message)
+		if item.Message == "" || utf8.RuneCountInString(item.Message) > maxMessageRunes {
+			return modelAnswer{}, errors.New("a missing callback has an empty or overlong message")
+		}
+		if len(item.EvidenceSeqs) == 0 {
+			return modelAnswer{}, errors.New("a missing callback has no customer evidence")
+		}
+		slices.Sort(item.EvidenceSeqs)
+		item.EvidenceSeqs = slices.Compact(item.EvidenceSeqs)
+		for _, seq := range item.EvidenceSeqs {
+			if !customers[seq] {
+				return modelAnswer{}, fmt.Errorf("evidence seq %d is not a customer text line", seq)
+			}
+		}
+		key := normalizeMessage(item.Message)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		clean = append(clean, item)
+	}
+	answer.MissingCallbacks = clean
+	if len(answer.MissingCallbacks) > answer.ExpectedCount {
+		return modelAnswer{}, fmt.Errorf("model returned %d missing callbacks but expectedCount is %d",
+			len(answer.MissingCallbacks), answer.ExpectedCount)
+	}
+	return answer, nil
+}
+
+func stripFence(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "```") {
+		if i := strings.Index(raw, "\n"); i >= 0 {
+			raw = raw[i+1:]
+		}
+		raw = strings.TrimSuffix(strings.TrimSpace(raw), "```")
+	}
+	return strings.TrimSpace(raw)
+}
+
+func normalizeMessage(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+
+func (s *Service) commit(ctx context.Context, j store.CallbackReconcileClaim, revisionID uuid.UUID, answer modelAnswer,
+	modelOutput []byte, existingCount int, phone string, queueID *uuid.UUID) ([]store.Callback, error) {
+	messages := make([]string, 0, len(answer.MissingCallbacks))
+	for _, missing := range answer.MissingCallbacks {
+		messages = append(messages, missing.Message)
+	}
+	return s.ledger.CompleteCallbackReconcile(ctx, j, store.CallbackReconcileResult{
+		FlowRevisionID: revisionID, PromptVersion: PromptVersion, Model: textModelName,
+		ExpectedCount: answer.ExpectedCount, ExistingCount: existingCount, ModelOutput: modelOutput,
+		PhoneNumber: phone, QueueID: queueID, MissingMessages: messages,
+	})
+}
+
+func (s *Service) completeSkipped(ctx context.Context, j store.CallbackReconcileClaim) error {
+	return s.ledger.SkipCallbackReconcile(ctx, j, PromptVersion, textModelName)
+}
+
+func (s *Service) fail(j store.CallbackReconcileClaim, cause error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	message := truncateRunes(cause.Error(), maxErrorRunes)
+	status := "RETRY"
+	next := 10 * time.Second
+	if j.Attempts >= defaultMaxAttempts {
+		status = "FAILED"
+		next = 0
+	} else if j.Attempts > 1 {
+		next = time.Minute
+	}
+	err := s.ledger.FailCallbackReconcile(ctx, j, status, time.Now().Add(next), message)
+	if err != nil {
+		s.log.Error("could not settle callback reconciliation failure", "callId", j.CallID, "error", err)
+		return
+	}
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}
