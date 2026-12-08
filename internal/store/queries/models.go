@@ -106,26 +106,46 @@ type Callback struct {
 	LastAttemptStatus *string            `json:"lastAttemptStatus"`
 }
 
+// 通话结束后的回访自动对账任务，同时作为持久化任务队列和处理审计记录
 type CallbackReconcileJob struct {
-	CallID             uuid.UUID          `json:"callId"`
-	Status             string             `json:"status"`
-	Attempts           int32              `json:"attempts"`
-	NextAttemptAt      pgtype.Timestamptz `json:"nextAttemptAt"`
-	WorkerID           string             `json:"workerId"`
-	ClaimToken         *uuid.UUID         `json:"claimToken"`
-	LeaseUntil         pgtype.Timestamptz `json:"leaseUntil"`
-	FlowRevisionID     *uuid.UUID         `json:"flowRevisionId"`
-	PromptVersion      string             `json:"promptVersion"`
-	Model              string             `json:"model"`
-	ExpectedCount      int32              `json:"expectedCount"`
-	ExistingCount      int32              `json:"existingCount"`
-	CreatedCount       int32              `json:"createdCount"`
-	CreatedCallbackIDs []uuid.UUID        `json:"createdCallbackIds"`
-	ModelOutput        []byte             `json:"modelOutput"`
-	LastError          string             `json:"lastError"`
-	CreatedAt          pgtype.Timestamptz `json:"createdAt"`
-	StartedAt          pgtype.Timestamptz `json:"startedAt"`
-	CompletedAt        pgtype.Timestamptz `json:"completedAt"`
+	// 通话ID，一通电话最多创建一条回访对账任务
+	CallID uuid.UUID `json:"callId"`
+	// 任务状态：PENDING待执行、RUNNING执行中、RETRY等待重试、DONE已完成、FAILED彻底失败
+	Status string `json:"status"`
+	// 任务已被Worker抢占执行的次数，包括租约过期后的重新执行
+	Attempts int32 `json:"attempts"`
+	// 下次允许Worker抢占执行的时间
+	NextAttemptAt pgtype.Timestamptz `json:"nextAttemptAt"`
+	// 当前执行任务的服务器进程标识，仅用于日志和排障
+	WorkerID string `json:"workerId"`
+	// 本次任务抢占令牌，用于阻止失去租约的旧Worker提交结果
+	ClaimToken *uuid.UUID `json:"claimToken"`
+	// 当前Worker持有任务的租约截止时间，过期后其他Worker可以接管
+	LeaseUntil pgtype.Timestamptz `json:"leaseUntil"`
+	// 首次执行时固定的Flow发布版本ID，后续重试继续使用同一版本
+	FlowRevisionID *uuid.UUID `json:"flowRevisionId"`
+	// 回访对账提示词版本，用于追踪不同判断规则产生的结果
+	PromptVersion string `json:"promptVersion"`
+	// 本次对账使用的文本模型名称
+	Model string `json:"model"`
+	// 模型判断本通电话最终应存在的回访总数
+	ExpectedCount int32 `json:"expectedCount"`
+	// 调用模型前查询到的该通电话已有回访数量，包含全部状态
+	ExistingCount int32 `json:"existingCount"`
+	// 本次自动补偿实际创建的回访数量
+	CreatedCount int32 `json:"createdCount"`
+	// 本次自动补偿创建的回访ID列表
+	CreatedCallbackIDs []uuid.UUID `json:"createdCallbackIds"`
+	// 模型返回并通过校验的结构化结果，用于审计判断内容和证据
+	ModelOutput []byte `json:"modelOutput"`
+	// 最近一次执行失败的原因，超过重试次数后保留最终错误
+	LastError string `json:"lastError"`
+	// 任务首次创建时间
+	CreatedAt pgtype.Timestamptz `json:"createdAt"`
+	// 任务最近一次被Worker抢占并开始执行的时间
+	StartedAt pgtype.Timestamptz `json:"startedAt"`
+	// 任务最终完成或彻底失败的时间
+	CompletedAt pgtype.Timestamptz `json:"completedAt"`
 }
 
 type Campaign struct {
