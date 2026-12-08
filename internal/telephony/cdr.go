@@ -345,6 +345,12 @@ func (a *CDRAssembler) assemble(ctx context.Context, snap Snapshot) store.CDR {
 			cdr.ToNumber = cdr.DID
 		}
 	}
+	// A PBX registration account can differ from the room number the bot
+	// received: the caller leg says 1088 while X-AICC-ANI says 2110. The bot's
+	// resolved ANI is authoritative for such a call.
+	if snap.Bot.ANI != "" && (originator == nil || snap.Bot.ANI != originator.Number) {
+		cdr.FromNumber = snap.Bot.ANI
+	}
 
 	// A bot leg that answered and never started its session (isBotStartFailed)
 	// stamped no flow, so the row takes the DID's, enabled or not.
