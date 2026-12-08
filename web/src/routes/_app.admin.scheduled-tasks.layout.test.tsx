@@ -218,8 +218,8 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
   const title = asciiRun(200, 5)
   const text = asciiRun(2000, 6)
   const workbenchTask: ScheduledTask = {
-    ...task, flowId, channel: 'DSH_WORKBENCH', recipients: [asciiRun(120, 7)],
-    smsContent: undefined, dshNotification: { targetType: 'USER', title, text },
+    ...task, flowId, channel: 'DSH_WORKBENCH', recipients: ['2078974'],
+    smsContent: undefined, dshNotification: { targetType: 'USER', channelCode: '10190', title, text },
   }
   const { user, backend } = renderApp('/admin/scheduled-tasks', {
     handle: ({ path, method }) => {
@@ -240,15 +240,26 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
     await user.click(screen.getByRole('button', { name: t('common.edit') }))
     const dialog = await screen.findByRole('dialog')
     const form = within(dialog)
+    const hotelChannel = form.getByRole<HTMLInputElement>('textbox', { name: t('scheduledTasks.dshChannelCode') })
+    expect(hotelChannel.value).toBe('10190')
+    await user.clear(hotelChannel)
+    await user.type(hotelChannel, '90001')
     expect(form.getByRole<HTMLInputElement>('textbox', { name: t('scheduledTasks.dshTitle') }).value).toBe(title)
     expect(form.getByRole<HTMLTextAreaElement>('textbox', { name: t('scheduledTasks.dshText') }).value).toBe(text)
     await user.selectOptions(form.getByRole('combobox', { name: t('scheduledTasks.dshTargetType') }), targetType)
-    const recipient = targetType === 'DEPARTMENT' ? 'Customer support' : '2119744455818596353'
+    const recipient = targetType === 'DEPARTMENT' ? 'Customer support' : '2078974'
     if (targetType === 'ALL') {
-      expect(form.queryByLabelText(t('scheduledTasks.recipients'))).toBeNull()
+      expect(form.queryByLabelText(t('scheduledTasks.dshUserUids'))).toBeNull()
       expect(form.getByText(t('scheduledTasks.dshAllHint'))).toBeVisible()
     } else {
-      const input = form.getByRole('textbox', { name: t(targetType === 'DEPARTMENT' ? 'scheduledTasks.dshDepartments' : 'scheduledTasks.recipients') })
+      const input = form.getByRole('textbox', { name: t(targetType === 'DEPARTMENT' ? 'scheduledTasks.dshDepartments' : 'scheduledTasks.dshUserUids') })
+      if (targetType === 'USER') {
+        await user.clear(input)
+        await user.type(input, '2078974_hotel_10190')
+        await user.click(form.getByRole('button', { name: t('common.save') }))
+        expect(form.getByText(t('errors.rules.INVALID_DSH_UID'))).toBeVisible()
+        expect(backend.commands.some((command) => command.method === 'PUT')).toBe(false)
+      }
       await user.clear(input)
       await user.type(input, recipient)
     }
@@ -261,7 +272,7 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
         name: workbenchTask.name, type: 'BOT_QUEUE_UNAVAILABLE', flowId,
         thresholdSec: 1800, channel: 'DSH_WORKBENCH', isEnabled: true,
         recipients: targetType === 'ALL' ? ['ALL'] : [recipient],
-        dshNotification: { targetType, title, text }, window: workbenchTask.window,
+        dshNotification: { targetType, channelCode: '90001', title, text }, window: workbenchTask.window,
       },
     })
   }

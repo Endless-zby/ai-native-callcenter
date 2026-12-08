@@ -120,6 +120,16 @@ function ScheduledTasksPage() {
       setFormError(t('scheduledTasks.channelUnavailable'))
       return
     }
+    if (fields.channel === 'DSH_WORKBENCH') {
+      if (!/^[0-9]{1,40}$/.test(dshNotification?.channelCode?.trim() ?? '')) {
+        setFormError(t('errors.rules.INVALID_DSH_CHANNEL'))
+        return
+      }
+      if (dshNotification?.targetType === 'USER' && destinations.some((uid) => !/^[0-9]{1,60}$/.test(uid))) {
+        setFormError(t('errors.rules.INVALID_DSH_UID'))
+        return
+      }
+    }
     const customContent = fields.channel === 'SMS' ? smsContent.trim() : ''
     if (Array.from(customContent).length > MAX_SMS_CONTENT_LENGTH) {
       setFormError(t('errors.rules.SMS_CONTENT_TOO_LONG'))
@@ -135,7 +145,9 @@ function ScheduledTasksPage() {
           thresholdSec,
           recipients: destinations,
           smsContent: customContent || undefined,
-          dshNotification: fields.channel === 'DSH_WORKBENCH' ? dshNotification : undefined,
+          dshNotification: fields.channel === 'DSH_WORKBENCH'
+            ? { ...dshNotification, targetType: dshNotification?.targetType ?? 'USER', channelCode: dshNotification?.channelCode?.trim() }
+            : undefined,
         },
       },
       { onSuccess: () => edit(null) },
@@ -372,6 +384,17 @@ function TaskDialog({
         </Field>
       </div>
       {draft.channel === 'DSH_WORKBENCH' && (
+        <Field label={t('scheduledTasks.dshChannelCode')} hint={t('scheduledTasks.dshChannelHint')} error={field('dshNotification')}>
+          <Input
+            required inputMode="numeric" pattern="[0-9]{1,40}" maxLength={40}
+            value={draft.dshNotification?.channelCode ?? ''}
+            onChange={(event) => onChange({
+              ...draft, dshNotification: { targetType: 'USER', ...draft.dshNotification, channelCode: event.target.value },
+            })}
+          />
+        </Field>
+      )}
+      {draft.channel === 'DSH_WORKBENCH' && (
         <Field label={t('scheduledTasks.dshTargetType')} error={field('dshNotification')}>
           <Select
             value={draft.dshNotification?.targetType ?? 'USER'}
@@ -390,8 +413,9 @@ function TaskDialog({
         <p className="text-xs text-muted-foreground">{t('scheduledTasks.dshAllHint')}</p>
       ) : (
         <Field
-          label={t(draft.channel === 'DSH_WORKBENCH' && draft.dshNotification?.targetType === 'DEPARTMENT'
-            ? 'scheduledTasks.dshDepartments' : 'scheduledTasks.recipients')}
+          label={t(draft.channel === 'DSH_WORKBENCH'
+            ? draft.dshNotification?.targetType === 'DEPARTMENT' ? 'scheduledTasks.dshDepartments' : 'scheduledTasks.dshUserUids'
+            : 'scheduledTasks.recipients')}
           hint={t(draft.channel === 'DSH_WORKBENCH'
             ? `scheduledTasks.dshRecipientHints.${draft.dshNotification?.targetType ?? 'USER'}`
             : `scheduledTasks.recipientHints.${draft.channel}`)}
@@ -472,6 +496,7 @@ function TaskDeliveries({ task, isChannelAvailable }: { task: ScheduledTask; isC
   const deliveries = useScheduledTaskDeliveries(task.taskId)
   const { test } = useScheduledTaskMutations()
   const rows = deliveries.data?.items ?? []
+  const isTargetConfigured = task.channel !== 'DSH_WORKBENCH' || /^[0-9]{1,40}$/.test(task.dshNotification?.channelCode ?? '')
   return (
     <section className="mt-6 space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -486,14 +511,15 @@ function TaskDeliveries({ task, isChannelAvailable }: { task: ScheduledTask; isC
         <Button
           size="sm"
           variant="outline"
-          disabled={!isChannelAvailable || test.isPending}
-          title={!isChannelAvailable ? t('scheduledTasks.channelUnavailable') : undefined}
+          disabled={!isChannelAvailable || !isTargetConfigured || test.isPending}
+          title={!isChannelAvailable ? t('scheduledTasks.channelUnavailable') : !isTargetConfigured ? t('scheduledTasks.dshChannelRequired') : undefined}
           onClick={() => test.mutate(task.taskId)}
         >
           {t('scheduledTasks.test')}
         </Button>
       </div>
       {test.isSuccess && <p role="status" className="text-xs text-muted-foreground">{t('scheduledTasks.testQueued')}</p>}
+      {!isTargetConfigured && <p role="status" className="text-xs text-muted-foreground">{t('scheduledTasks.dshChannelRequired')}</p>}
       {test.isError && <p role="alert" className="text-xs text-destructive">{describeError(test.error, t)}</p>}
       <DataTable>
         <THead>

@@ -150,6 +150,9 @@ func decodeScheduledTask(w http.ResponseWriter, r *http.Request) (scheduledtask.
 			return scheduledtask.Task{}, false
 		}
 		task.DSHNotification.TargetType = tasknotify.DSHTarget(body.DSHNotification.TargetType)
+		if body.DSHNotification.ChannelCode != nil {
+			task.DSHNotification.ChannelCode = *body.DSHNotification.ChannelCode
+		}
 		if body.DSHNotification.Title != nil {
 			task.DSHNotification.Title = *body.DSHNotification.Title
 		}
@@ -188,6 +191,9 @@ func apiScheduledTask(task scheduledtask.Task) api.ScheduledTask {
 	if task.Channel == scheduledtask.ChannelDSHWorkbench {
 		out.DSHNotification = &api.ScheduledTaskDSHNotification{
 			TargetType: api.ScheduledTaskDSHNotificationTargetType(task.DSHNotification.TargetType),
+		}
+		if task.DSHNotification.ChannelCode != "" {
+			out.DSHNotification.ChannelCode = &task.DSHNotification.ChannelCode
 		}
 		if task.DSHNotification.TargetType == "" {
 			out.DSHNotification.TargetType = api.ScheduledTaskDSHNotificationTargetTypeUSER

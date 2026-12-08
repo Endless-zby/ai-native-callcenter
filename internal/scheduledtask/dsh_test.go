@@ -29,7 +29,7 @@ func TestDSHValidationAndDeliverySnapshot(t *testing.T) {
 		isEnabled  bool
 		wantField  string
 	}{
-		{name: "defaults to user", recipients: []string{"workbench-user-1"}},
+		{name: "defaults to user", recipients: []string{"2078974"}},
 		{name: "exact department names", options: tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetDepartment}, recipients: []string{"Customer support"}},
 		{name: "all", options: tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetAll}, recipients: []string{"ALL"}},
 		{name: "all cannot conceal an employee", options: tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetAll}, recipients: []string{"user-1"}, wantField: "recipients"},
@@ -37,15 +37,18 @@ func TestDSHValidationAndDeliverySnapshot(t *testing.T) {
 		{name: "unknown scope", options: tasknotify.DSHNotification{TargetType: "ORGANIZATION"}, recipients: []string{"user-1"}, wantField: "dshNotification"},
 		{name: "title limit", options: tasknotify.DSHNotification{Title: strings.Repeat("界", 201)}, recipients: []string{"user-1"}, wantField: "dshNotification"},
 		{name: "content limit", options: tasknotify.DSHNotification{Text: strings.Repeat("界", 2001)}, recipients: []string{"user-1"}, wantField: "dshNotification"},
-		{name: "limits use characters", options: tasknotify.DSHNotification{Title: strings.Repeat("界", 200), Text: strings.Repeat("界", 2000)}, recipients: []string{"user-1"}},
+		{name: "limits use characters", options: tasknotify.DSHNotification{Title: strings.Repeat("界", 200), Text: strings.Repeat("界", 2000)}, recipients: []string{"2078974"}},
 		{name: "no embedded null", options: tasknotify.DSHNotification{Text: "bad\x00text"}, recipients: []string{"user-1"}, wantField: "dshNotification"},
-		{name: "duplicates", recipients: []string{"user-1", " user-1 "}, wantField: "recipients"},
+		{name: "duplicates", recipients: []string{"2078974", " 2078974 "}, wantField: "recipients"},
 		{name: "no recipient", wantField: "recipients"},
-		{name: "cannot enable without configuration", recipients: []string{"user-1"}, isEnabled: true, wantField: "channel"},
+		{name: "cannot enable without configuration", recipients: []string{"2078974"}, isEnabled: true, wantField: "channel"},
+		{name: "reject composite ID", recipients: []string{"2078974_hotel_10190"}, wantField: "recipients"},
+		{name: "reject nonnumeric UID", recipients: []string{"employee"}, wantField: "recipients"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			task := Task{ID: uuid.New(), FlowID: flowID, Name: "Front desk", Channel: ChannelDSHWorkbench,
 				ThresholdSec: 60, Recipients: test.recipients, DSHNotification: test.options, SMSContent: "SMS only", IsEnabled: test.isEnabled}
+			task.DSHNotification.ChannelCode = "10190"
 			err := service.validate(context.Background(), &task)
 			if test.wantField != "" {
 				var invalid *ValidationError
@@ -65,16 +68,37 @@ func TestDSHValidationAndDeliverySnapshot(t *testing.T) {
 				t.Fatal("delivery does not snapshot the DSH configuration")
 			}
 			prior := deliveries[0].DSHNotification
-			task.DSHNotification.Title = "Changed after enqueue"
+			task.DSHNotification.ChannelCode = "90001"
 			if deliveries[0].DSHNotification != prior {
 				t.Fatal("queued notification changed with its task")
 			}
 		})
 	}
+	for _, code := range []string{"", "hotel_10190", strings.Repeat("1", 41)} {
+		task := Task{DSHNotification: tasknotify.DSHNotification{ChannelCode: code}, Recipients: []string{"2078974"}}
+		if err := validateDSHNotification(&task); err == nil {
+			t.Fatal("missing or invalid channel accepted")
+		}
+	}
 	task := Task{FlowID: flowID, Name: "SMS", Channel: ChannelSMS, ThresholdSec: 60,
 		Recipients: []string{"13800138000"}, DSHNotification: tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetAll}}
 	if err := service.validate(context.Background(), &task); err != nil || task.DSHNotification != (tasknotify.DSHNotification{}) {
 		t.Fatalf("SMS kept DSH options: %+v, %v", task.DSHNotification, err)
+	}
+}
+
+func TestDSHLegacyTaskMustChooseAHotelBeforeATestCanBeQueued(t *testing.T) {
+	task := Task{ID: uuid.New(), Channel: ChannelDSHWorkbench, Recipients: []string{"2078974"}}
+	store := &observationStore{tasks: []Task{task}}
+	sender := dshSenderFunc(func(context.Context, tasknotify.Notice) (string, error) {
+		t.Fatal("an incomplete legacy task must not dispatch a notification")
+		return "", nil
+	})
+	service := New(store, nil, nil, map[Channel]tasknotify.Sender{ChannelDSHWorkbench: sender}, nil)
+	_, err := service.Test(context.Background(), task.ID)
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) || invalid.Rule != "INVALID_DSH_CHANNEL" {
+		t.Fatalf("legacy test notification was not rejected: %v", err)
 	}
 }
 
@@ -113,7 +137,7 @@ func TestDSHDeliveryUsesTheSnapshotAndOnlyRetriesKnownFailures(t *testing.T) {
 		{name: "retry budget exhausted", failure: &tasknotify.Failure{Code: "DSH_MCP_HTTP_429", Retryable: true}, attempts: 4, status: DeliveryStatusFailed},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			options := tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetDepartment, Title: "Alert", Text: "Check availability"}
+			options := tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetDepartment, ChannelCode: "10190", Title: "Alert", Text: "Check availability"}
 			store := &dshDeliveryStore{delivery: Delivery{ID: uuid.New(), TaskID: uuid.New(), Channel: ChannelDSHWorkbench,
 				Recipient: "Support", TaskName: "Front desk", DSHNotification: options, Attempts: test.attempts, IsTest: true}}
 			calls := 0

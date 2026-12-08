@@ -222,6 +222,11 @@ func (s *Service) Test(ctx context.Context, id uuid.UUID) ([]Delivery, error) {
 	if s.channels[task.Channel] == nil {
 		return nil, &ValidationError{Field: "channel", Rule: "CHANNEL_NOT_CONFIGURED"}
 	}
+	if task.Channel == ChannelDSHWorkbench {
+		if err := validateDSHNotification(&task); err != nil {
+			return nil, err
+		}
+	}
 	_, queues, err := s.findTarget(ctx, task)
 	if err != nil {
 		return nil, err
@@ -266,18 +271,8 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 		task.SMSContent = ""
 	}
 	if task.Channel == ChannelDSHWorkbench {
-		options := &task.DSHNotification
-		if options.TargetType == "" {
-			options.TargetType = tasknotify.DSHTargetUser
-		}
-		options.Title, options.Text = strings.TrimSpace(options.Title), strings.TrimSpace(options.Text)
-		if options.TargetType != tasknotify.DSHTargetUser && options.TargetType != tasknotify.DSHTargetDepartment && options.TargetType != tasknotify.DSHTargetAll ||
-			utf8.RuneCountInString(options.Title) > 200 || utf8.RuneCountInString(options.Text) > 2000 ||
-			strings.ContainsRune(options.Title, 0) || strings.ContainsRune(options.Text, 0) {
-			return &ValidationError{Field: "dshNotification", Rule: "INVALID_DSH_NOTIFICATION"}
-		}
-		if options.TargetType == tasknotify.DSHTargetAll && (len(task.Recipients) != 1 || task.Recipients[0] != "ALL") {
-			return &ValidationError{Field: "recipients", Rule: "INVALID_RECIPIENTS"}
+		if err := validateDSHNotification(task); err != nil {
+			return err
 		}
 	} else {
 		task.DSHNotification = tasknotify.DSHNotification{}
@@ -315,6 +310,34 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 		return &ValidationError{Field: "queueId", Rule: "FALLBACK_QUEUE_MISMATCH"}
 	}
 	task.FlowID, task.QueueID, task.QueueIDs = flowID, queueIDs[0], queueIDs
+	return nil
+}
+
+func validateDSHNotification(task *Task) error {
+	options := &task.DSHNotification
+	options.ChannelCode = strings.TrimSpace(options.ChannelCode)
+	if !options.IsChannelCodeValid() {
+		return &ValidationError{Field: "dshNotification", Rule: "INVALID_DSH_CHANNEL"}
+	}
+	if options.TargetType == "" {
+		options.TargetType = tasknotify.DSHTargetUser
+	}
+	options.Title, options.Text = strings.TrimSpace(options.Title), strings.TrimSpace(options.Text)
+	if options.TargetType != tasknotify.DSHTargetUser && options.TargetType != tasknotify.DSHTargetDepartment && options.TargetType != tasknotify.DSHTargetAll ||
+		utf8.RuneCountInString(options.Title) > 200 || utf8.RuneCountInString(options.Text) > 2000 ||
+		strings.ContainsRune(options.Title, 0) || strings.ContainsRune(options.Text, 0) {
+		return &ValidationError{Field: "dshNotification", Rule: "INVALID_DSH_NOTIFICATION"}
+	}
+	if options.TargetType == tasknotify.DSHTargetAll && (len(task.Recipients) != 1 || task.Recipients[0] != "ALL") {
+		return &ValidationError{Field: "recipients", Rule: "INVALID_RECIPIENTS"}
+	}
+	if options.TargetType == tasknotify.DSHTargetUser {
+		for _, recipient := range task.Recipients {
+			if _, err := options.UserID(strings.TrimSpace(recipient)); err != nil {
+				return &ValidationError{Field: "recipients", Rule: "INVALID_DSH_UID"}
+			}
+		}
+	}
 	return nil
 }
 

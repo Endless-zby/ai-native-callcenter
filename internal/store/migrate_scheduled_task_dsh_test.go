@@ -44,10 +44,10 @@ func TestMigrationDSHPreservesExistingChannelsAndSnapshotsDeliveries(t *testing.
 	}
 	t.Cleanup(st.Close)
 	tasks := st.ScheduledTasks()
-	options := tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetUser, Title: "Original title", Text: "Original content"}
+	options := tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetUser, ChannelCode: "10190", Title: "Original title", Text: "Original content"}
 	task, err := tasks.Create(ctx, scheduledtask.Task{
 		ID: uuid.New(), Name: "DSH alert", QueueID: queueID, ThresholdSec: 60,
-		Channel: scheduledtask.ChannelDSHWorkbench, Recipients: []string{"workbench-user-1"},
+		Channel: scheduledtask.ChannelDSHWorkbench, Recipients: []string{"2078974"},
 		Status: scheduledtask.StatusDisabled, DSHNotification: options,
 	})
 	if err != nil || task.DSHNotification != options {
@@ -62,14 +62,14 @@ func TestMigrationDSHPreservesExistingChannelsAndSnapshotsDeliveries(t *testing.
 	if err := tasks.EnqueueTest(ctx, task.ID, task.Revision, []scheduledtask.Delivery{delivery}, now); err != nil {
 		t.Fatal(err)
 	}
-	task.DSHNotification = tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetDepartment, Title: "Updated", Text: "Updated"}
+	task.DSHNotification = tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetDepartment, ChannelCode: "90001", Title: "Updated", Text: "Updated"}
 	task.Recipients = []string{"Support"}
 	updated, err := tasks.Update(ctx, task)
 	if err != nil || updated.DSHNotification != task.DSHNotification {
 		t.Fatalf("update DSH configuration: %+v, %v", updated, err)
 	}
 	claimed, err := tasks.Claim(ctx, now.Add(time.Second), nil)
-	if err != nil || claimed.ID != delivery.ID || claimed.DSHNotification != options || claimed.Recipient != "workbench-user-1" {
+	if err != nil || claimed.ID != delivery.ID || claimed.DSHNotification != options || claimed.Recipient != "2078974" {
 		t.Fatalf("claim changed enqueue-time DSH content: %+v, %v", claimed, err)
 	}
 	claimed.Status, claimed.LastError, claimed.UpdatedAt = scheduledtask.DeliveryStatusUnknown, "DSH_MCP_TRANSPORT", now.Add(time.Second)

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -28,9 +29,27 @@ const (
 )
 
 type DSHNotification struct {
-	TargetType DSHTarget `json:"targetType,omitempty"`
-	Title      string    `json:"title,omitempty"`
-	Text       string    `json:"text,omitempty"`
+	TargetType  DSHTarget `json:"targetType,omitempty"`
+	ChannelCode string    `json:"channelCode,omitempty"`
+	Title       string    `json:"title,omitempty"`
+	Text        string    `json:"text,omitempty"`
+}
+
+var dshChannelCode = regexp.MustCompile(`^[0-9]{1,40}$`)
+var dshUID = regexp.MustCompile(`^[0-9]{1,60}$`)
+
+func (options DSHNotification) IsChannelCodeValid() bool {
+	return dshChannelCode.MatchString(options.ChannelCode)
+}
+
+func (options DSHNotification) UserID(uid string) (string, error) {
+	if !options.IsChannelCodeValid() {
+		return "", &Failure{Code: "DSH_CHANNEL_NOT_CONFIGURED"}
+	}
+	if !dshUID.MatchString(uid) {
+		return "", &Failure{Code: "DSH_INVALID_RECIPIENT"}
+	}
+	return uid + "_hotel_" + options.ChannelCode, nil
 }
 
 type DSH struct {
@@ -60,6 +79,21 @@ type mcpReply struct {
 }
 
 func (sender *DSH) Send(ctx context.Context, notice Notice) (string, error) {
+	options := notice.DSHNotification
+	if !options.IsChannelCodeValid() {
+		return "", &Failure{Code: "DSH_CHANNEL_NOT_CONFIGURED"}
+	}
+	if options.TargetType == "" {
+		options.TargetType = DSHTargetUser
+	}
+	var userID string
+	if options.TargetType == DSHTargetUser {
+		var err error
+		userID, err = options.UserID(notice.Recipient)
+		if err != nil {
+			return "", err
+		}
+	}
 	headers := http.Header{"Authorization": {"Bearer " + sender.token}}
 	initialized, err := sender.request(ctx, headers, "initialize", 1, map[string]any{
 		"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
@@ -82,10 +116,6 @@ func (sender *DSH) Send(ctx context.Context, notice Notice) (string, error) {
 	if _, err := sender.request(ctx, headers, "notifications/initialized", 0, nil, false); err != nil {
 		return "", err
 	}
-	options := notice.DSHNotification
-	if options.TargetType == "" {
-		options.TargetType = DSHTargetUser
-	}
 	if options.Title == "" {
 		options.Title = "转人工告警：" + shortLabel(notice.TaskName)
 		if notice.IsTest {
@@ -96,12 +126,13 @@ func (sender *DSH) Send(ctx context.Context, notice Notice) (string, error) {
 		options.Text = message(notice)
 	}
 	arguments := map[string]any{
-		"senderType": "HUMAN", "targetType": options.TargetType,
+		"senderType": "SYSTEM", "targetType": options.TargetType,
+		"channelCode": options.ChannelCode, "channelType": "hotel",
 		"title": options.Title, "text": options.Text,
 	}
 	switch options.TargetType {
 	case DSHTargetUser:
-		arguments["recipients"] = []map[string]string{{"userId": notice.Recipient}}
+		arguments["recipients"] = []map[string]string{{"userId": userID}}
 	case DSHTargetDepartment:
 		arguments["departmentNames"] = []string{notice.Recipient}
 	case DSHTargetAll:

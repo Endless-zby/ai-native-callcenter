@@ -3412,7 +3412,7 @@ type ScheduledTask struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	DIDID *openapi_types.UUID `json:"didId,omitempty"`
 
-	// DSHNotification DSH workbench notification options. Used only with DSH_WORKBENCH. The MCP credential determines the sender and channel; it is never exposed through this API.
+	// DSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
 	DSHNotification *ScheduledTaskDSHNotification `json:"dshNotification,omitempty"`
 
 	// FlowID The bot flow monitored by this task. Absent if a legacy task's number could not be mapped to a bot.
@@ -3434,7 +3434,7 @@ type ScheduledTask struct {
 	// QueueIDs Distinct fallback queue IDs in the task's latest stored observation or configuration.
 	QueueIDs []openapi_types.UUID `json:"queueIds"`
 
-	// Recipients SMS mobile numbers, webhook destination identifiers, DSH workbench user IDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.
+	// Recipients SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.
 	Recipients []string `json:"recipients"`
 
 	// SMSContent The custom SMS body, when configured.
@@ -3504,9 +3504,12 @@ type ScheduledTaskDeliveryList struct {
 // ScheduledTaskDeliveryStatus The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
 type ScheduledTaskDeliveryStatus string
 
-// ScheduledTaskDSHNotification DSH workbench notification options. Used only with DSH_WORKBENCH. The MCP credential determines the sender and channel; it is never exposed through this API.
+// ScheduledTaskDSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
 type ScheduledTaskDSHNotification struct {
-	// TargetType USER sends to workbench user IDs. DEPARTMENT sends to exact department names including descendants, excluding the sender. ALL sends to everyone in the credential's channel except the sender and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
+	// ChannelCode Hotel channel number supplied by the caller, for example 10190. Required to save or test DSH tasks. Kept as a string to preserve leading zeros. Missing on legacy tasks that need configuration.
+	ChannelCode *string `json:"channelCode,omitempty"`
+
+	// TargetType USER sends to raw numeric employee UIDs, rendered as uid_hotel_channelCode at the MCP boundary. DEPARTMENT sends to exact department names including descendants. ALL sends to everyone in the selected hotel channel and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
 	TargetType ScheduledTaskDSHNotificationTargetType `json:"targetType"`
 
 	// Text Optional literal notification body for alerts and tests. Empty uses the default queue availability message.
@@ -3516,7 +3519,7 @@ type ScheduledTaskDSHNotification struct {
 	Title *string `json:"title,omitempty"`
 }
 
-// ScheduledTaskDSHNotificationTargetType USER sends to workbench user IDs. DEPARTMENT sends to exact department names including descendants, excluding the sender. ALL sends to everyone in the credential's channel except the sender and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
+// ScheduledTaskDSHNotificationTargetType USER sends to raw numeric employee UIDs, rendered as uid_hotel_channelCode at the MCP boundary. DEPARTMENT sends to exact department names including descendants. ALL sends to everyone in the selected hotel channel and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
 type ScheduledTaskDSHNotificationTargetType string
 
 // ScheduledTaskList Configured tasks and channels this deployment can use.
@@ -3555,7 +3558,7 @@ type ScheduledTaskWrite struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	DIDID *openapi_types.UUID `json:"didId,omitempty"`
 
-	// DSHNotification DSH workbench notification options. Used only with DSH_WORKBENCH. The MCP credential determines the sender and channel; it is never exposed through this API.
+	// DSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
 	DSHNotification *ScheduledTaskDSHNotification `json:"dshNotification,omitempty"`
 
 	// FlowID The bot flow to monitor across all enabled inbound numbers.
@@ -3571,7 +3574,7 @@ type ScheduledTaskWrite struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	QueueID *openapi_types.UUID `json:"queueId,omitempty"`
 
-	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are user IDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH defaults to USER when dshNotification is omitted.
+	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool.
 	Recipients []string `json:"recipients"`
 
 	// SMSContent Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters.

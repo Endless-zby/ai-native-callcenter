@@ -14,14 +14,14 @@ import (
 )
 
 func TestScheduledTaskDSHOptionsCrossTheAPIBoundary(t *testing.T) {
-	body := `{"name":"Front desk","flowId":"0199f3a2-7c41-7d22-9b1e-000000000001","type":"BOT_QUEUE_UNAVAILABLE","channel":"DSH_WORKBENCH","recipients":["workbench-user-1"],"dshNotification":{"targetType":"USER","title":"Queue alert","text":"Please check availability."}}`
+	body := `{"name":"Front desk","flowId":"0199f3a2-7c41-7d22-9b1e-000000000001","type":"BOT_QUEUE_UNAVAILABLE","channel":"DSH_WORKBENCH","recipients":["2078974"],"dshNotification":{"targetType":"USER","channelCode":"10190","title":"Queue alert","text":"Please check availability."}}`
 	writer := httptest.NewRecorder()
 	request := httptest.NewRequest("POST", "/api/v1/scheduled-tasks", strings.NewReader(body))
 	task, ok := decodeScheduledTask(writer, request)
 	if !ok {
 		t.Fatalf("decode failed: %s", writer.Body.String())
 	}
-	if task.DSHNotification != (tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetUser, Title: "Queue alert", Text: "Please check availability."}) {
+	if task.DSHNotification != (tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetUser, ChannelCode: "10190", Title: "Queue alert", Text: "Please check availability."}) {
 		t.Fatalf("decoded DSH configuration: %+v", task.DSHNotification)
 	}
 	task.ID = uuid.New()
@@ -31,7 +31,7 @@ func TestScheduledTaskDSHOptionsCrossTheAPIBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	var roundtrip api.ScheduledTaskWrite
-	if err := json.Unmarshal(encoded, &roundtrip); err != nil || roundtrip.DSHNotification == nil || *roundtrip.DSHNotification.Title != "Queue alert" || *roundtrip.DSHNotification.Text != "Please check availability." {
+	if err := json.Unmarshal(encoded, &roundtrip); err != nil || roundtrip.DSHNotification == nil || roundtrip.DSHNotification.ChannelCode == nil || *roundtrip.DSHNotification.ChannelCode != "10190" || *roundtrip.DSHNotification.Title != "Queue alert" || *roundtrip.DSHNotification.Text != "Please check availability." {
 		t.Fatalf("DSH options did not survive the API response: %s, %v", encoded, err)
 	}
 	if strings.Contains(string(encoded), "token") || strings.Contains(string(encoded), "MCP") {

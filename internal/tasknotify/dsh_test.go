@@ -20,13 +20,13 @@ func TestDSHCallsVoiceNotifyWithTheSelectedAudience(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/SSE=%t", target, isSSE), func(t *testing.T) {
 				var calls, closes, notifications atomic.Int32
 				notice := noticeFixture()
-				notice.Recipient = "2119744455818596353"
+				notice.Recipient = "2078974"
 				if target == DSHTargetDepartment {
 					notice.Recipient = "Customer support"
 				} else if target == DSHTargetAll {
 					notice.Recipient = "ALL"
 				}
-				notice.DSHNotification = DSHNotification{TargetType: target, Title: "Queue alert", Text: "Please check the front desk."}
+				notice.DSHNotification = DSHNotification{TargetType: target, ChannelCode: "10190", Title: "Queue alert", Text: "Please check the front desk."}
 				server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 					if request.Header.Get("Authorization") != "Bearer private-key" {
 						t.Error("missing bearer authentication")
@@ -70,21 +70,22 @@ func TestDSHCallsVoiceNotifyWithTheSelectedAudience(t *testing.T) {
 							t.Error("tool called without the initialized session and version")
 						}
 						arguments := payload.Params.Arguments
-						if string(arguments["senderType"]) != `"HUMAN"` || string(arguments["targetType"]) != fmt.Sprintf("%q", target) ||
+						if string(arguments["senderType"]) != `"SYSTEM"` || string(arguments["targetType"]) != fmt.Sprintf("%q", target) ||
+							string(arguments["channelType"]) != `"hotel"` || string(arguments["channelCode"]) != `"10190"` ||
 							string(arguments["title"]) != `"Queue alert"` || string(arguments["text"]) != `"Please check the front desk."` {
 							t.Errorf("incorrect notification arguments: %s", arguments)
 						}
 						switch target {
 						case DSHTargetUser:
-							if string(arguments["recipients"]) != `[{"userId":"2119744455818596353"}]` || len(arguments) != 5 {
-								t.Error("USER must use string workbench IDs only")
+							if string(arguments["recipients"]) != `[{"userId":"2078974_hotel_10190"}]` || len(arguments) != 7 {
+								t.Error("USER must combine the UID with the selected hotel channel")
 							}
 						case DSHTargetDepartment:
-							if string(arguments["departmentNames"]) != `["Customer support"]` || len(arguments) != 5 {
+							if string(arguments["departmentNames"]) != `["Customer support"]` || len(arguments) != 7 {
 								t.Error("DEPARTMENT must use exact department names only")
 							}
 						case DSHTargetAll:
-							if len(arguments) != 4 {
+							if len(arguments) != 6 {
 								t.Error("ALL must not include recipient selectors")
 							}
 						}
@@ -172,7 +173,9 @@ func TestDSHDoesNotRetryAmbiguousToolCallsOrExposeUpstreamErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = sender.Send(context.Background(), noticeFixture())
+			notice := noticeFixture()
+			notice.DSHNotification.ChannelCode = "10190"
+			_, err = sender.Send(context.Background(), notice)
 			var failure *Failure
 			if !errors.As(err, &failure) || failure.Code != test.wantCode || failure.IsUnknown != test.isUnknown || failure.Retryable != test.retryable {
 				t.Fatalf("failure=%+v, error=%v", failure, err)
@@ -192,5 +195,41 @@ func TestDSHRejectsInvalidConfiguration(t *testing.T) {
 		if _, err := NewDSH(test.endpoint, test.token); err == nil {
 			t.Fatal("accepted invalid DSH configuration")
 		}
+	}
+}
+
+func TestDSHUsesDynamicHotelChannelsAndRejectsIncompleteDestinations(t *testing.T) {
+	for _, test := range []struct {
+		uid     string
+		channel string
+		want    string
+	}{
+		{uid: "2078974", channel: "10190", want: "2078974_hotel_10190"},
+		{uid: "123", channel: "90001", want: "123_hotel_90001"},
+		{uid: "000123", channel: "00190", want: "000123_hotel_00190"},
+		{uid: "2078974_hotel_10190", channel: "10190"},
+		{uid: "2078974", channel: ""},
+		{uid: "2078974", channel: "hotel_10190"},
+		{uid: "2078974", channel: strings.Repeat("1", 41)},
+		{uid: strings.Repeat("1", 61), channel: "10190"},
+	} {
+		options := DSHNotification{ChannelCode: test.channel}
+		got, err := options.UserID(test.uid)
+		if test.want != "" {
+			if err != nil || got != test.want {
+				t.Fatalf("user ID=%q, %v, want %q", got, err, test.want)
+			}
+		} else if err == nil {
+			t.Fatal("invalid channel or UID accepted")
+		}
+	}
+	sender, err := NewDSH("https://unused.invalid/mcp", "private-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = sender.Send(context.Background(), noticeFixture())
+	var failure *Failure
+	if !errors.As(err, &failure) || failure.Code != "DSH_CHANNEL_NOT_CONFIGURED" || failure.IsUnknown || failure.Retryable {
+		t.Fatalf("legacy notification must fail before contacting MCP: %+v, %v", failure, err)
 	}
 }

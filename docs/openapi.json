@@ -8880,14 +8880,20 @@
       },
       "ScheduledTaskDshNotification": {
         "type": "object",
-        "description": "DSH workbench notification options. Used only with DSH_WORKBENCH. The MCP credential determines the sender and channel; it is never exposed through this API.",
+        "description": "DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.",
         "additionalProperties": false,
         "required": ["targetType"],
         "properties": {
           "targetType": {
             "type": "string",
-            "description": "USER sends to workbench user IDs. DEPARTMENT sends to exact department names including descendants, excluding the sender. ALL sends to everyone in the credential's channel except the sender and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.",
+            "description": "USER sends to raw numeric employee UIDs, rendered as uid_hotel_channelCode at the MCP boundary. DEPARTMENT sends to exact department names including descendants. ALL sends to everyone in the selected hotel channel and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.",
             "enum": ["USER", "DEPARTMENT", "ALL"]
+          },
+          "channelCode": {
+            "type": "string",
+            "description": "Hotel channel number supplied by the caller, for example 10190. Required to save or test DSH tasks. Kept as a string to preserve leading zeros. Missing on legacy tasks that need configuration.",
+            "pattern": "^[0-9]{1,40}$",
+            "maxLength": 40
           },
           "title": {
             "type": "string",
@@ -9017,7 +9023,7 @@
           },
           "recipients": {
             "type": "array",
-            "description": "SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are user IDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH defaults to USER when dshNotification is omitted.",
+            "description": "SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool.",
             "items": {
               "type": "string",
               "description": "Phone number or gateway destination.",
@@ -9108,7 +9114,7 @@
           },
           "recipients": {
             "type": "array",
-            "description": "SMS mobile numbers, webhook destination identifiers, DSH workbench user IDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.",
+            "description": "SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.",
             "items": {
               "type": "string",
               "description": "Phone number or gateway destination.",

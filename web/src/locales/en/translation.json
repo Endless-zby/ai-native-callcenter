@@ -146,6 +146,8 @@
       "SMS_CONTENT_TOO_LONG": "SMS content and its signature must be 300 characters or fewer.",
       "INVALID_SMS_CONTENT": "SMS content contains an unsupported character.",
       "INVALID_DSH_NOTIFICATION": "Choose a valid audience and use at most 200 characters for the title and 2000 for the content, without unsupported characters.",
+      "INVALID_DSH_CHANNEL": "Enter a hotel channel number containing 1 to 40 digits.",
+      "INVALID_DSH_UID": "Enter raw employee UIDs containing 1 to 60 digits, without the hotel channel suffix.",
       "INVALID_NAME": "Enter a name of up to 80 characters.",
       "INVALID_TIMEZONE": "Enter an IANA time zone, such as Asia/Shanghai.",
       "INVALID_WINDOW_TIME": "Enter a start time and a different end time.",
@@ -904,18 +906,22 @@
     "recipients": "Recipients",
     "smsContent": "SMS content",
     "dshTargetType": "Notification audience",
+    "dshChannelCode": "Hotel channel number",
+    "dshChannelHint": "Enter the destination hotel's channel number, for example 10190. Notifications are sent by SYSTEM with channel type hotel.",
+    "dshUserUids": "Recipient UIDs",
+    "dshChannelRequired": "Edit this task to add its hotel channel number before sending notifications.",
     "dshDepartments": "Departments",
     "dshTitle": "Notification title (optional)",
     "dshText": "Notification content (optional)",
     "dshContentHint": "Up to 200 characters for the title and 2000 for the body. Leave empty for the default alert or test message. Tests also send to the selected audience.",
-    "dshAllHint": "Notifies everyone in the workbench channel except the sender. Test notifications also reach everyone.",
+    "dshAllHint": "Sends to everyone in the selected hotel channel. Test notifications also reach everyone.",
     "dshTargets": {
       "USER": "Selected employees",
       "DEPARTMENT": "Selected departments",
       "ALL": "Everyone in the channel"
     },
     "dshRecipientHints": {
-      "USER": "Up to 10 DSH workbench user IDs, separated by commas. Ask your workbench administrator for the IDs; do not enter phone numbers or names.",
+      "USER": "Up to 10 raw employee UIDs, separated by commas, for example 2078974. Each becomes uid_hotel_channelCode, for example 2078974_hotel_10190.",
       "DEPARTMENT": "Up to 10 exact department names, separated by commas. Includes descendants and excludes the sender. Avoid departments with overlapping membership."
     },
     "smsContentHint": "Leave blank for the default. Alerts and tests use the saved text. The limit includes the SMS signature ({{used}}/{{limit}} before the signature).",

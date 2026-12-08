@@ -21,17 +21,23 @@ credential may invoke it. An invalid credential is reported in delivery history.
 
 In **Manage / Scheduled tasks**, create or edit a task and choose **DSH workbench**.
 The monitored bot, availability threshold and daily window work as for SMS.
+Enter the **Hotel channel number**, for example `10190`. The channel type is
+`hotel` and notifications are sent as `SYSTEM`. Both the recipient UID and hotel
+channel number come from the task form, never from a shared deployment default.
 Choose an audience:
 
 | Audience | Recipients | Delivery behavior |
 | --- | --- | --- |
-| `USER` | Workbench user IDs, up to 10 | One delivery per user; may include the sender |
-| `DEPARTMENT` | Exact department names, up to 10 | Includes descendants, excludes the sender; one delivery per department |
-| `ALL` | The UI fills `ALL` automatically | One delivery to everyone in the current channel except the sender |
+| `USER` | Raw numeric employee UIDs, up to 10 | One delivery per user in the selected hotel |
+| `DEPARTMENT` | Exact department names, up to 10 | Includes descendants; one delivery per department |
+| `ALL` | The UI fills `ALL` automatically | One delivery to everyone in the selected hotel channel |
 
 Avoid overlapping departments, as the tool is invoked separately for each
-department. IDs belong to DSH, not the call center. Obtain IDs and exact department
-names from the workbench administrator. Organization lookup is not required; some
+department. Enter a raw UID such as `2078974`; the backend sends the tool a
+`userId` of `2078974_hotel_10190` when the channel number is `10190`. Do not enter
+the composite ID in the form. UIDs and channel numbers remain strings, preserving
+leading zeros. Obtain UIDs and exact department names from the workbench administrator.
+Organization lookup is not required; some
 connector credentials expose `resolve_assignee_user` but forbid invoking it.
 
 Optional title and content apply to both alerts and tests. Empty values use the
@@ -50,16 +56,21 @@ API clients can use the same existing task endpoints. Example request body:
   "thresholdSec": 1800,
   "isEnabled": true,
   "channel": "DSH_WORKBENCH",
-  "recipients": ["workbench-user-id"],
+  "recipients": ["2078974"],
   "dshNotification": {
     "targetType": "USER",
+    "channelCode": "10190",
     "title": "Front desk unavailable",
     "text": "Please check agent availability and phone registration."
   }
 }
 ```
 
-Omitting `dshNotification` defaults to `USER` and the default message. For `ALL`,
+DSH tasks require `dshNotification.channelCode` (1 to 40 digits). Employee UIDs
+contain 1 to 60 digits. Legacy tasks without a channel number remain readable;
+edit them to supply their hotel channel before saving or testing. Already queued
+legacy deliveries fail before contacting MCP rather than using an inferred hotel.
+For `ALL`,
 send `"recipients": ["ALL"]` and `"targetType": "ALL"`. The MCP URL and token are
 never accepted from browser requests or returned by the task API.
 
@@ -68,10 +79,22 @@ never accepted from browser requests or returned by the task API.
 The backend initializes an MCP session, sends `notifications/initialized`, then
 calls `tools/call` with `name=voice_notify`. It accepts JSON and SSE responses,
 uses the negotiated protocol and session headers, and closes stateful sessions.
-It uses `senderType=HUMAN` with the credential's current user and default channel;
-it does not impersonate a separate system user or override channel routing.
+It uses `senderType=SYSTEM`, `channelType=hotel` and the task's `channelCode`.
+For example, a USER notification contains:
 
-The delivery stores its audience, title and text as an enqueue-time snapshot.
+```json
+{
+  "senderType": "SYSTEM",
+  "targetType": "USER",
+  "channelType": "hotel",
+  "channelCode": "10190",
+  "recipients": [{"userId": "2078974_hotel_10190"}],
+  "title": "Front desk unavailable",
+  "text": "Please check agent availability and phone registration."
+}
+```
+
+The delivery stores its audience, hotel channel, title and text as an enqueue-time snapshot.
 Editing a task does not change the contents of an already queued test or erase
 its history. Configuration changes cancel obsolete pending automatic alerts.
 Recovery cancels retries for the previous unavailability episode.
