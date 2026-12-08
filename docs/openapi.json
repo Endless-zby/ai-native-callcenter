@@ -15126,7 +15126,8 @@
           "strategy": {
             "type": "string",
             "enum": [
-              "round_robin"
+              "round_robin",
+              "least_tpm"
             ]
           }
         }
@@ -15166,7 +15167,8 @@
           "strategy": {
             "type": "string",
             "enum": [
-              "round_robin"
+              "round_robin",
+              "least_tpm"
             ]
           }
         }

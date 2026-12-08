@@ -496,18 +496,23 @@ func (s *Store) UpdateSettings(ctx context.Context, in modelconfig.SettingsInput
 	return s.Settings(ctx)
 }
 
-// SelectAccount returns the next enabled account in priority order, rotating
-// across the result and skipping accounts whose rolling minute is full. Round
-// robin is the only strategy in this release.
+// SelectAccount returns an enabled account with room in its rolling minute.
+// round_robin rotates; least_tpm picks the lowest current utilization
+// (TPMUsed/TPMLimit), with active sessions and priority breaking ties. For
+// equal limits that is exactly "the lowest current TPM".
 func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) {
 	accounts, err := s.cachedAccounts(ctx)
 	if err != nil {
 		return modelconfig.Account{}, err
 	}
+	strategy := modelconfig.StrategyRoundRobin
+	if settings, err := s.Settings(ctx); err == nil && settings.Strategy != "" {
+		strategy = settings.Strategy
+	}
 	now := time.Now()
 	s.modelMu.Lock()
 	defer s.modelMu.Unlock()
-	eligible := make([]modelconfig.Account, 0, len(accounts))
+	eligible := make([]modelAccountCandidate, 0, len(accounts))
 	hasEnabled := false
 	for _, account := range accounts {
 		if !account.IsEnabled {
@@ -522,7 +527,7 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 		if account.SessionLimit > 0 && starts >= account.SessionLimit {
 			continue
 		}
-		eligible = append(eligible, account)
+		eligible = append(eligible, modelAccountCandidate{account: account, tokens: tokens})
 	}
 	if !hasEnabled {
 		return modelconfig.Account{}, ErrNoEnabledAccount
@@ -530,9 +535,15 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 	if len(eligible) == 0 {
 		return modelconfig.Account{}, ErrNoAccountQuota
 	}
-	index := s.modelNext % len(eligible)
+
+	index := 0
+	if strategy == modelconfig.StrategyLeastTPM {
+		index = s.leastTPMIndex(eligible)
+	} else {
+		index = s.modelNext % len(eligible)
+	}
 	s.modelNext++
-	selected := eligible[index]
+	selected := eligible[index].account
 	usage := s.modelUsage[selected.ID]
 	usage.starts = append(usage.starts, now)
 	if s.modelActive == nil {
@@ -542,6 +553,35 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 	selected.ActiveSessions = s.modelActive[selected.ID]
 	selected.TPMUsed, _ = usageTotals(*usage)
 	return selected, nil
+}
+
+type modelAccountCandidate struct {
+	account modelconfig.Account
+	tokens  int64
+}
+
+// leastTPMIndex compares utilization rather than raw tokens, so a 20k/100k
+// account is preferred over a 1k/2k one. Active sessions and then priority
+// break ties; the lock is held by the caller.
+func (s *Store) leastTPMIndex(candidates []modelAccountCandidate) int {
+	best := 0
+	score := func(i int) float64 {
+		limit := candidates[i].account.TPMLimit
+		if limit <= 0 {
+			return 0
+		}
+		return float64(candidates[i].tokens) / float64(limit)
+	}
+	for i := 1; i < len(candidates); i++ {
+		left, right := score(i), score(best)
+		if left < right ||
+			(left == right && s.modelActive[candidates[i].account.ID] < s.modelActive[candidates[best].account.ID]) ||
+			(left == right && s.modelActive[candidates[i].account.ID] == s.modelActive[candidates[best].account.ID] &&
+				candidates[i].account.Priority < candidates[best].account.Priority) {
+			best = i
+		}
+	}
+	return best
 }
 
 func (s *Store) cachedAccounts(ctx context.Context) ([]modelconfig.Account, error) {

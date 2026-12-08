@@ -374,8 +374,8 @@ func modelSettingsValid(w http.ResponseWriter, settings modelconfig.Settings) bo
 		writeError(w, http.StatusUnprocessableEntity, CodeValidationFailed, "temperature must be 0 up to but not including 2", nil)
 		return false
 	}
-	if settings.Strategy != "" && settings.Strategy != modelconfig.StrategyRoundRobin {
-		writeError(w, http.StatusUnprocessableEntity, CodeValidationFailed, "only round_robin is implemented", nil)
+	if settings.Strategy != "" && settings.Strategy != modelconfig.StrategyRoundRobin && settings.Strategy != modelconfig.StrategyLeastTPM {
+		writeError(w, http.StatusUnprocessableEntity, CodeValidationFailed, "unsupported routing strategy", nil)
 		return false
 	}
 	return true

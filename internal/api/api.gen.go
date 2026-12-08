@@ -741,12 +741,15 @@ func (e MissedReason) Valid() bool {
 
 // Defines values for ModelSettingsStrategy.
 const (
+	ModelSettingsStrategyLeastTpm   ModelSettingsStrategy = "least_tpm"
 	ModelSettingsStrategyRoundRobin ModelSettingsStrategy = "round_robin"
 )
 
 // Valid indicates whether the value is a known member of the ModelSettingsStrategy enum.
 func (e ModelSettingsStrategy) Valid() bool {
 	switch e {
+	case ModelSettingsStrategyLeastTpm:
+		return true
 	case ModelSettingsStrategyRoundRobin:
 		return true
 	default:
@@ -756,12 +759,15 @@ func (e ModelSettingsStrategy) Valid() bool {
 
 // Defines values for ModelSettingsUpdateStrategy.
 const (
+	ModelSettingsUpdateStrategyLeastTpm   ModelSettingsUpdateStrategy = "least_tpm"
 	ModelSettingsUpdateStrategyRoundRobin ModelSettingsUpdateStrategy = "round_robin"
 )
 
 // Valid indicates whether the value is a known member of the ModelSettingsUpdateStrategy enum.
 func (e ModelSettingsUpdateStrategy) Valid() bool {
 	switch e {
+	case ModelSettingsUpdateStrategyLeastTpm:
+		return true
 	case ModelSettingsUpdateStrategyRoundRobin:
 		return true
 	default:

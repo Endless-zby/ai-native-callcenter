@@ -156,7 +156,7 @@ function ModelAccountsPage() {
           silenceMs: draft.turnType === 'server_vad' && draft.silenceMs !== '' ? Number(draft.silenceMs) : undefined,
         },
         enableSearch: draft.enableSearch,
-        strategy: 'round_robin',
+        strategy: draft.strategy as 'round_robin' | 'least_tpm',
         temperature: draft.temperature === '' ? undefined : Number(draft.temperature),
       },
     )
@@ -376,7 +376,7 @@ function ModelAccountsPage() {
                 <option value="round_robin">{t('modelAccounts.roundRobin')}</option>
                 <option value="weighted_round_robin" disabled>{t('modelAccounts.unimplemented', { name: t('modelAccounts.weightedRoundRobin') })}</option>
                 <option value="least_active" disabled>{t('modelAccounts.unimplemented', { name: t('modelAccounts.leastActive') })}</option>
-                <option value="least_tpm" disabled>{t('modelAccounts.unimplemented', { name: t('modelAccounts.leastTpm') })}</option>
+                <option value="least_tpm">{t('modelAccounts.leastTpm')}</option>
                 <option value="priority_failover" disabled>{t('modelAccounts.unimplemented', { name: t('modelAccounts.priorityFailover') })}</option>
               </select>
             </Field>

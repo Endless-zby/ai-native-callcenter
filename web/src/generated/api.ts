@@ -4624,7 +4624,7 @@ export interface components {
             enableSearch: boolean;
             temperature?: number | null;
             /** @enum {string} */
-            strategy: "round_robin";
+            strategy: "round_robin" | "least_tpm";
         };
         ModelSettingsUpdate: {
             provider: string;
@@ -4634,7 +4634,7 @@ export interface components {
             enableSearch: boolean;
             temperature?: number | null;
             /** @enum {string} */
-            strategy: "round_robin";
+            strategy: "round_robin" | "least_tpm";
         };
         SseModelAccountUsagePayload: {
             /** Format: date-time */

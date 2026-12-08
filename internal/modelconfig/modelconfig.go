@@ -15,6 +15,7 @@ import (
 // Strategy is how a new call chooses among enabled accounts.
 const (
 	StrategyRoundRobin = "round_robin"
+	StrategyLeastTPM   = "least_tpm"
 )
 
 // Account is one provider credential. APIKey is server-side only and is never
