@@ -224,6 +224,15 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     has_start = False
     app_bye = False
     switch_bye = False
+    started_at = None
+    ended_at = None
+    anomalies = []
+    termination = "未确认"
+    termination_evidence = ""
+    agent_hangup = False
+    bot_hangup_at = None
+    caller_hangup_at = None
+    released_channels = {}
     device = {"userAgent": "", "sourceAddress": "", "contact": "", "sipCallId": "", "evidence": None}
     retained_bytes = 0
 
@@ -246,6 +255,22 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         record = _json(line)
         if str(record.get("callId", "")).lower() != call_id:
             continue
+        if record.get("msg") == "invite accepted":
+            started_at = record.get("time")
+        if record.get("event") == "PARTY_STATE_CHANGED" and record.get("state") == "RELEASED":
+            stamp = record.get("time")
+            if stamp and isinstance(record.get("channelId"), str):
+                released_channels[record["channelId"]] = stamp
+        if record.get("msg") == "hanging up after the farewell":
+            termination = "机器人"
+            bot_hangup_at = record.get("time")
+            termination_evidence = str(record.get("reason") or "告别播放完成后挂断")
+        if record.get("event") == "CALL_COMMAND_REQUESTED" and record.get("operation") == "HANGUP":
+            agent_hangup = True
+        if (record.get("level") in {"WARN", "ERROR", "CRITICAL"}
+                or record.get("msg") == "the provider never answered the caller's turn; asking for it"):
+            anomalies.append({"time": record.get("time", ""), "message": str(record.get("msg", "")),
+                              "error": str(record.get("error", ""))})
         if isinstance(record.get("channelId"), str) and record["channelId"]:
             channels.add(record["channelId"])
         if isinstance(record.get("sipCallId"), str) and record["sipCallId"]:
@@ -294,6 +319,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         record = {"time": stamp, "msg": message, "channelId": match["channel"], "level": match["level"]}
         event = _event(record, filename, number, "FreeSWITCH")
         if "receiving invite from " in message:
+            if match["channel"] == caller_channel and (started_at is None or _time_key(stamp) < _time_key(started_at)):
+                started_at = stamp
             address = re.search(r"receiving invite from (\S+)", message)
             sip_id = re.search(r"call-id: (\S+)", message)
             if sip_id:
@@ -364,6 +391,14 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         event["description"] = leg + " SIP：" + str(packet.get("source", "")) + " → " + str(packet.get("destination", "")) + "；" + first
         event["sourceAddress"] = str(packet.get("source", ""))
         event["destinationAddress"] = str(packet.get("destination", ""))
+        if (sip_id in caller_sip_ids and first.startswith(("BYE ", "CANCEL "))
+                and packet.get("source") == request_keys.get("callerEndpoint")):
+            stamp = str(packet.get("time", ""))
+            if caller_hangup_at is None or _time_key(stamp) < _time_key(caller_hangup_at):
+                caller_hangup_at = stamp
+            if bot_hangup_at is None or _time_key(caller_hangup_at) < _time_key(bot_hangup_at):
+                termination = "来电方"
+                termination_evidence = "捕获来电方发出的 " + first.split(" ", 1)[0]
         if sip_id in caller_sip_ids and first.startswith("BYE ") and packet.get("source") == request_keys.get("switchEndpoint"):
             previous = outgoing.get(transaction, {"count": 0})
             outgoing[transaction] = {"count": previous["count"] + 1,
@@ -396,9 +431,19 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     else:
         confirmation = "抓包范围内未发现来电侧 BYE 对应响应，不等于已证明对端未收到"
     events.sort(key=lambda event: (_time_key(event["time"]), event["logFile"], event["line"]))
+    duration_sec = None
+    ended_at = released_channels.get(caller_channel)
+    if started_at and ended_at:
+        duration_sec = max(0, (_time_key(ended_at)[0] - _time_key(started_at)[0]).total_seconds())
+    if termination == "未确认" and agent_hangup:
+        termination_evidence = "记录了坐席挂断请求；最终结束方未确认"
     return {"callId": call_id, "callerNumber": caller, "calleeNumber": callee,
             "device": device, "channelIds": sorted(channels), "sipCallIds": sorted(sip_ids),
             "summary": {"appByeSent": app_bye, "switchByeRequested": switch_bye,
+                        "startedAt": started_at, "endedAt": ended_at, "durationSec": duration_sec,
+                        "durationBasis": "来电接入至来电通道释放日志",
+                        "terminationParty": termination, "terminationEvidence": termination_evidence,
+                        "anomalies": anomalies[:100], "anomalyCount": len(anomalies),
                         "callerByeCaptured": bool(outgoing), "callerByeConfirmed": confirmed,
                         "callerByeAttempts": sum(item["count"] for item in outgoing.values()),
                         "callerByeDestinations": sorted({item["destination"] for item in outgoing.values()}),
