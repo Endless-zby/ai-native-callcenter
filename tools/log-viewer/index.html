@@ -27,6 +27,7 @@
     .intro { display: flex; align-items: baseline; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
     .intro strong { font-size: 16px; font-weight: 600; }
     #source { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-path { margin: -8px 0 16px; overflow-wrap: anywhere; user-select: text; }
     .muted, .hint { color: var(--muted); }
     .hint { font-size: 12px; }
     .card { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow: hidden; }
@@ -111,6 +112,7 @@
   </header>
   <main>
     <div class="intro"><strong>应用运行日志</strong><span id="source" class="muted">正在连接日志文件…</span></div>
+    <div id="log-path" class="log-path muted" hidden>当前日志文件 <span id="log-path-value"></span></div>
     <section class="card filter-card" aria-label="筛选条件">
       <div class="filters quick-filters">
         <label>事件关键词<input id="event" list="events" placeholder="可选，输入事件关键词"><datalist id="events"></datalist></label>
@@ -251,6 +253,10 @@
       const stringify = value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
       const notice = message => { select('notice').textContent = message; select('notice').hidden = !message; };
       const connection = (message, connected = false) => { select('status').textContent = message; select('connection').classList.toggle('connected', connected); };
+      const showLogPath = path => {
+        select('log-path-value').textContent = path || '';
+        select('log-path').hidden = !path;
+      };
       const localTime = time => {
         const date = new Date(time);
         return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString('zh-CN', {hour12: false}) + '.' + String(date.getMilliseconds()).padStart(3, '0');
@@ -305,7 +311,10 @@
         records.push({record, search: JSON.stringify(record).toLowerCase()});
         knownEvents.add(eventName(record));
         if (records.length > 3000) records.shift();
-        if (record.event === 'VIEWER_FILE') select('source').textContent = record.logFile || '日志文件';
+        if (record.event === 'VIEWER_FILE') {
+          select('source').textContent = record.logFile || '日志文件';
+          if (record.logPath) showLogPath(record.logPath);
+        }
         if (['VIEWER_GAP', 'VIEWER_READ_ERROR', 'VIEWER_LINE_SKIPPED'].includes(record.event)) notice(record.msg);
         schedule();
       }
@@ -412,6 +421,9 @@
         select('pause').textContent = '暂停显示'; select('source').textContent = '最新日志文件'; notice(''); render();
         source?.close(); connection('连接中…');
         source = new EventSource('./events?tail=300');
+        source.addEventListener('log-source', event => {
+          try { showLogPath(JSON.parse(event.data).logPath); } catch {}
+        });
         source.onopen = () => connection('实时已连接', true);
         source.onerror = () => connection(source.readyState === EventSource.CLOSED
           ? '连接已关闭 · 请检查登录状态后重试' : '连接中断 · 正在自动重连');
@@ -466,7 +478,7 @@
         if (files.some(file => file.size > 20 * 1024 * 1024)) { notice('单个导入文件最多 20 MiB，请先截取需要的时间范围。'); event.target.value = ''; return; }
         conversationExport.cancel(); select('export-conversation').disabled = true;
         stopHistory(); mode = 'offline'; historyCursor = null; select('older').disabled = true;
-        source?.close(); records.length = 0; total = 0; snapshot = null; seen.clear(); seenIds.length = 0; select('pause').textContent = '暂停显示'; notice(''); connection('离线文件模式');
+        source?.close(); showLogPath(''); records.length = 0; total = 0; snapshot = null; seen.clear(); seenIds.length = 0; select('pause').textContent = '暂停显示'; notice(''); connection('离线文件模式');
         try {
           for (const file of files) {
             const text = await file.text();

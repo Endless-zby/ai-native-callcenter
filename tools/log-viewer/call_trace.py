@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
-import os
 from pathlib import Path
 import re
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+from log_blocks import LogBlockIndex
 
 
 MAX_SCAN_BYTES = 64 * 1024 * 1024
@@ -14,6 +14,42 @@ MAX_LINE_BYTES = 256 * 1024
 MAX_EVENTS = 10000
 MAX_TRACE_BYTES = 8 * 1024 * 1024
 SWITCH_LINE = re.compile(r"^(?P<channel>[0-9a-fA-F-]{36})\s+(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+.*?\[(?P<level>DEBUG|INFO|NOTICE|WARNING|ERR|CRIT)\]\s+(?P<message>.*)$")
+LOG_INDEX = LogBlockIndex(MAX_LINE_BYTES)
+
+
+def _keys(line, source):
+    keys = set()
+    if source == "switch":
+        text = line.decode("utf-8", errors="replace")
+        match = SWITCH_LINE.match(text)
+        if match:
+            keys.add("channel:" + match["channel"].lower())
+            if "receiving invite from " in match["message"]:
+                sip_id = re.search(r"call-id: (\S+)", match["message"])
+                if sip_id:
+                    keys.add("sip:" + sip_id[1])
+        return keys
+    record = _json(line)
+    for field, prefix in (("callId", "call:"), ("channelId", "channel:"), ("sipCallId", "sip:")):
+        value = record.get(field)
+        if isinstance(value, str) and value:
+            keys.add(prefix + (value if prefix == "sip:" else value.lower()))
+    headers = record.get("headers", {})
+    if isinstance(headers, dict):
+        for name, value in headers.items():
+            if not isinstance(name, str):
+                continue
+            prefix = {"x-aicc-channel-id": "channel:", "call-id": "sip:", "i": "sip:"}.get(name.lower())
+            if isinstance(value, list):
+                value = value[0] if value else ""
+            if prefix and isinstance(value, str) and value:
+                keys.add(prefix + (value if prefix == "sip:" else value.lower()))
+    return keys
+
+
+def _matching_lines(paths, warnings, source, keys):
+    return LOG_INDEX.lines(source, paths, lambda line: _keys(line, source), keys, warnings,
+                           max_scan_bytes=MAX_SCAN_BYTES)
 
 
 def _files(directory, pattern, warnings):
@@ -26,46 +62,6 @@ def _files(directory, pattern, warnings):
     return sorted((path for path in directory.glob(pattern)
                    if path.is_file() and not path.is_symlink()
                    and path.resolve().parent == directory.resolve()), reverse=True)
-
-
-def _lines(paths, warnings):
-    remaining = MAX_SCAN_BYTES
-    for path in paths:
-        if path.suffix == ".gz":
-            warnings.add("压缩的历史日志未读取，链路可能不完整；请先在独立目录解压后查询。")
-            continue
-        try:
-            with path.open("rb") as stream:
-                initial = os.fstat(stream.fileno())
-                size = initial.st_size
-                number = 0
-                skipping = False
-                while size > 0:
-                    if remaining <= 0:
-                        warnings.add("扫描达到 64 MiB 上限，链路不完整；请核对原始文件。")
-                        return
-                    line = stream.readline(min(size, remaining, MAX_LINE_BYTES + 1))
-                    if not line:
-                        warnings.add("扫描时日志文件发生截断，链路可能不完整，请刷新重试。")
-                        break
-                    size -= len(line)
-                    remaining -= len(line)
-                    if skipping or len(line) > MAX_LINE_BYTES:
-                        warnings.add("跳过超长日志行，链路可能不完整。")
-                        skipping = not line.endswith(b"\n")
-                        if not skipping:
-                            number += 1
-                        continue
-                    number += 1
-                    if not line.endswith(b"\n"):
-                        warnings.add("日志末行尚未写完，链路可能不完整，请稍后刷新。")
-                        continue
-                    yield path.name, number, line
-                current = path.stat()
-                if (current.st_dev, current.st_ino) != (initial.st_dev, initial.st_ino) or current.st_size < initial.st_size:
-                    warnings.add("扫描时日志文件发生替换或截断，链路可能不完整，请刷新重试。")
-        except OSError:
-            warnings.add("部分日志文件无法读取，链路可能不完整。")
 
 
 def _json(line):
@@ -159,7 +155,8 @@ def resolve_call_id(log_dir, identifier, fs_log_dir, warnings):
             raise ValueError("nil call ID")
         fallback = str(value)
     channels = set()
-    for _, _, line in _lines(_files(fs_log_dir, "freeswitch.log*", warnings), warnings):
+    for _, _, line in _matching_lines(_files(fs_log_dir, "freeswitch.log*", warnings), warnings,
+                                       "switch", {"sip:" + identifier}):
         text = line.decode("utf-8", errors="replace")
         match = SWITCH_LINE.match(text)
         if match and "receiving invite from " in match["message"]:
@@ -167,7 +164,10 @@ def resolve_call_id(log_dir, identifier, fs_log_dir, warnings):
             if sip_id and sip_id[1] == identifier:
                 channels.add(match["channel"])
     found = set()
-    for _, _, line in _lines(_files(log_dir, "aicc-*.log", warnings), warnings):
+    keys = {"sip:" + identifier} | {"channel:" + channel.lower() for channel in channels}
+    if fallback:
+        keys.add("call:" + fallback)
+    for _, _, line in _matching_lines(_files(log_dir, "aicc-*.log", warnings), warnings, "app", keys):
         record = _json(line)
         headers = record.get("headers", {})
         caller_channel = next((value for key, value in headers.items() if key.lower() == "x-aicc-channel-id"), None) if isinstance(headers, dict) else None
@@ -188,8 +188,9 @@ def resolve_call_id(log_dir, identifier, fs_log_dir, warnings):
     return found.pop()
 
 
-def _packets(directory, warnings):
-    for filename, number, line in _lines(_files(directory, "*.jsonl", warnings), warnings):
+def _packets(directory, warnings, sip_ids):
+    for filename, number, line in _matching_lines(_files(directory, "*.jsonl", warnings), warnings,
+                                                "sip", {"sip:" + value for value in sip_ids}):
         yield filename, number, _json(line)
     remaining = MAX_SCAN_BYTES
     for path in _files(directory, "*.sip.json", warnings):
@@ -239,7 +240,7 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         events.append(event)
 
     paths = _files(log_dir, "aicc-*.log", warnings)
-    for filename, number, line in _lines(paths, warnings):
+    for filename, number, line in _matching_lines(paths, warnings, "app", {"call:" + call_id}):
         if call_id.encode() not in line.lower():
             continue
         record = _json(line)
@@ -264,7 +265,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         if event:
             append(event)
 
-    for filename, number, line in _lines(paths, warnings):
+    keys = {"sip:" + value for value in sip_ids} | {"channel:" + value.lower() for value in channels}
+    for filename, number, line in _matching_lines(paths, warnings, "app", keys):
         record = _json(line)
         if record.get("callId"):
             continue
@@ -279,7 +281,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         warnings.add("未配置 FreeSWITCH 日志目录，当前只展示应用中已记录的链路。")
     if sip_log_dir is None:
         warnings.add("未配置 SIP 信令采集，普通交换机日志无法提供实际 BYE 目的 IP、设备标识和回包；启用采集后只对新通话生效。")
-    for filename, number, line in _lines(_files(fs_log_dir, "freeswitch.log*", warnings), warnings):
+    for filename, number, line in _matching_lines(_files(fs_log_dir, "freeswitch.log*", warnings), warnings,
+                                                "switch", {"channel:" + value.lower() for value in channels}):
         text = line.decode("utf-8", errors="replace").rstrip()
         if text[:36] not in channels:
             continue
@@ -314,7 +317,7 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     request_keys = {}
     packet_rows = []
     packet_keys = set()
-    for filename, number, packet in _packets(sip_log_dir, warnings):
+    for filename, number, packet in _packets(sip_log_dir, warnings, sip_ids):
         headers = packet.get("headers", {})
         if not isinstance(headers, dict):
             continue

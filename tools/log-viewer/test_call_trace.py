@@ -174,6 +174,60 @@ class CallTraceTest(unittest.TestCase):
             stream.write(b'{"callId":')
         self.assertTrue(any("末行" in warning for warning in self.trace()["warnings"]))
 
+    def test_retained_history_larger_than_scan_budget_is_searchable(self):
+        padding = b'{"msg":"' + b'x' * 2000 + b'"}\n'
+        app_path = self.app / "aicc-20261204-081510.log"
+        app_rows = app_path.read_bytes()
+        fs_path = self.fs / "freeswitch.log"
+        fs_rows = fs_path.read_bytes()
+        self.write_packets([])
+        packets = json.loads((self.sip / "capture.sip.json").read_text())
+        (self.sip / "capture.sip.json").unlink()
+        for position in ("oldest", "middle", "newest"):
+            with self.subTest(position=position):
+                prefix = padding * 1200 if position != "oldest" else b""
+                suffix = padding * 1200 if position != "newest" else b""
+                app_path.write_bytes(prefix + app_rows + suffix)
+                fs_path.write_bytes(prefix + fs_rows + suffix)
+                (self.sip / "capture.jsonl").write_bytes(
+                    prefix + json.dumps(packets[0]).encode() + b"\n" + suffix)
+                with patch("call_trace.MAX_SCAN_BYTES", 1024 * 1024):
+                    result = self.trace(SIP_ID)
+                self.assertEqual(result["device"]["sipCallId"], SIP_ID)
+                self.assertIn("NewRockTech", result["device"]["userAgent"])
+                self.assertTrue(result["summary"]["appByeSent"])
+                self.assertFalse(result["isTruncated"])
+                self.assertEqual(result["warnings"], [])
+                invite = next(event for event in result["events"]
+                              if event["source"] == "FreeSWITCH" and "INVITE" in event["description"])
+                self.assertEqual(invite["line"], (1201 if prefix else 1))
+
+    def test_index_sees_appends_partial_completion_and_rotation(self):
+        self.trace()
+        path = self.app / "aicc-20261204-081510.log"
+        row = json.dumps({"callId": CALL_ID, "msg": "tool ran", "tool": "new_tool"}).encode()
+        with path.open("ab") as stream:
+            stream.write(row[:-3])
+        self.assertTrue(any("末行" in warning for warning in self.trace()["warnings"]))
+        with path.open("ab") as stream:
+            stream.write(row[-3:] + b"\n")
+        result = self.trace()
+        self.assertTrue(any(event["record"].get("tool") == "new_tool" for event in result["events"]))
+        self.assertFalse(any("末行" in warning for warning in result["warnings"]))
+        path.rename(self.app / "aicc-20261203-000000.log")
+        path.write_text('{"msg":"new process"}\n')
+        self.assertTrue(self.trace(SIP_ID)["summary"]["appByeSent"])
+        (self.app / "aicc-20261203-000000.log").unlink()
+        self.assertFalse(self.trace()["summary"]["appByeSent"])
+
+    def test_index_rebuilds_after_truncation_and_preserves_other_call_isolation(self):
+        self.trace()
+        path = self.app / "aicc-20261204-081510.log"
+        path.write_text(json.dumps({"callId": OTHER_CALL, "msg": "sip bye sent"}) + "\n")
+        result = self.trace()
+        self.assertFalse(result["summary"]["appByeSent"])
+        self.assertNotIn(OTHER_CALL, json.dumps(result))
+
     def test_old_process_logs_are_searched_and_unknowns_remain_unknown(self):
         self.write_app("aicc-20261201-000000.log")
         (self.app / "aicc-20261204-081510.log").write_text('{"msg":"unrelated"}\n')

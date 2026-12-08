@@ -21,7 +21,7 @@ done
 python3 -c 'import ipaddress,sys; ipaddress.ip_address(sys.argv[1]); assert 1 <= int(sys.argv[2]) <= 65535; assert 0 <= int(sys.argv[3]) <= 65535' "$bind_address" "$port" "$proxy_port"
 log_dir=$(docker volume inspect --format '{{.Mountpoint}}' aicc_app-logs)
 test -d "$log_dir"
-for viewer_file in server.py index.html callback_api.py callbacks.js conversation-export.js call_trace.py call-trace.js; do
+for viewer_file in server.py index.html callback_api.py callbacks.js conversation-export.js call_trace.py log_blocks.py call-trace.js; do
   test -f "$source_dir/$viewer_file"
 done
 if [[ -e /etc/systemd/system/aicc-log-viewer.service ]] && ! grep -q '/opt/aicc-log-viewer/server.py' /etc/systemd/system/aicc-log-viewer.service; then
@@ -29,7 +29,7 @@ if [[ -e /etc/systemd/system/aicc-log-viewer.service ]] && ! grep -q '/opt/aicc-
   exit 1
 fi
 install -d -m 0755 /opt/aicc-log-viewer
-install -m 0644 "$source_dir/server.py" "$source_dir/index.html" "$source_dir/callback_api.py" "$source_dir/callbacks.js" "$source_dir/conversation-export.js" "$source_dir/call_trace.py" "$source_dir/call-trace.js" /opt/aicc-log-viewer/
+install -m 0644 "$source_dir/server.py" "$source_dir/index.html" "$source_dir/callback_api.py" "$source_dir/callbacks.js" "$source_dir/conversation-export.js" "$source_dir/call_trace.py" "$source_dir/log_blocks.py" "$source_dir/call-trace.js" /opt/aicc-log-viewer/
 
 python3 - <<'PY'
 import hashlib

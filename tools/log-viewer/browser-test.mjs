@@ -55,6 +55,7 @@ try {
   const reset = async () => { await page.locator('#reset').click(); };
   await page.goto(url);
   await waitRows(6); // Five application records and the file boundary record.
+  await page.waitForFunction(expected => document.querySelector('#log-path-value').textContent === expected, path.resolve(log));
   const moreFilters = page.locator('#advanced-filters > summary');
   for (const field of ['event', 'callId', 'requestId']) assert.equal(await page.locator('#' + field).isVisible(), true);
   assert.equal(await page.locator('#level').isVisible(), false);
@@ -127,6 +128,7 @@ try {
   await reset();
   const rotated = path.join(directory, 'aicc-20261201-130000.log');
   await writeFile(rotated, JSON.stringify({ event: 'ROTATED', msg: 'from new process' }) + '\n');
+  await page.waitForFunction(expected => document.querySelector('#log-path-value').textContent === expected, path.resolve(rotated));
   await page.waitForFunction(() => document.getElementById('source').textContent.includes('130000'));
   await page.locator('#event').fill('ROTATED');
   await waitRows(1);

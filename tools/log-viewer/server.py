@@ -260,6 +260,7 @@ class LogHub:
                         stream.seek(self.offset - 1)
                         self.skipping = stream.read(1) != b"\n"
                     self.publish({"level": "INFO", "event": "VIEWER_FILE", "logFile": path.name,
+                                  "logPath": str(path.resolve()),
                                   "msg": "正在读取日志文件；初始实时缓存最多 512 KiB / 1000 条，较早日志请使用查询历史。"})
                 stream.seek(self.offset)
                 data = stream.read(MAX_READ_BYTES)
@@ -429,6 +430,11 @@ def handler_for(hub: LogHub, credentials: dict | None = None, fs_log_dir=None, s
                 self.send_header("X-Accel-Buffering", "no")
                 self.end_headers()
                 self.wfile.write(b"retry: 2000\n\n")
+                current = latest_log(hub.log_dir)
+                metadata = {"logPath": str(current.resolve()) if current else "",
+                            "logDirectory": str(hub.log_dir.resolve())}
+                self.wfile.write(("event: log-source\ndata: " + json.dumps(metadata, ensure_ascii=False)
+                                  + "\n\n").encode("utf-8"))
                 if gap:
                     self.send_event("", {"level": "WARN", "event": "VIEWER_GAP",
                                          "msg": "断线超出缓存或查看服务已重启，已加载近期日志；请查询原始文件补全。"})

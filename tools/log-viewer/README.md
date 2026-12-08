@@ -53,14 +53,22 @@ of the same capture observation are deduplicated; real later retries remain.
 Only selected SIP headers are returned; authorization headers and bodies are
 excluded. Keep capture data in a directory reserved for diagnostic evidence.
 
-Reads are bounded to 64 MiB per scan, 10,000 events and 8 MiB of retained
-timeline content. Skipped oversized lines, unreadable files, compressed logs,
+The viewer incrementally indexes retained application, FreeSWITCH and SIP
+JSONL files in bounded blocks. The first lookup builds an in-memory index;
+later lookups index newly appended complete lines and read blocks matching the
+exact call, channel or SIP identifier. Old calls remain searchable even when
+the retained files exceed 64 MiB. File replacement, truncation and rotation
+refresh the index, and evidence retains its original filename and line number.
+Restarting the viewer rebuilds the index on the next lookup.
+
+Reads of matching blocks are bounded to 64 MiB per source lookup, 10,000 events
+and 8 MiB of retained timeline content. Skipped oversized lines, unreadable files, compressed logs,
 truncation, missing starts and missing sources produce visible warnings rather
 than a claim of completeness. Compressed history must be decompressed into
 a separate diagnostic directory before reading it. The endpoints inherit the
 viewer's browser login and never accept a caller-supplied filesystem path.
 
-Copy `call_trace.py` and `call-trace.js` along with the existing viewer files
+Copy `call_trace.py`, `log_blocks.py` and `call-trace.js` along with the existing viewer files
 when updating an installation. Update only the independent viewer service;
 business containers do not need restarting. Standalone viewer routes do not
 add an endpoint to the product REST API.
