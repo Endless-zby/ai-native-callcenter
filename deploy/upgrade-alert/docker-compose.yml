@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# The upgrade alert switch. It owns the host's SIP ports and runs only while
+# the main switch is stopped; the switch scripts control that ordering.
+name: aicc-upgrade-alert
+
+services:
+  upgrade-alert-fs:
+    image: aicc-freeswitch:upgrade-alert
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        FS_BASE_IMAGE: ${FS_ALERT_BASE_IMAGE:-rasonyang/freeswitch-aicc:v0.9.1}
+    container_name: aicc-upgrade-alert-fs
+    restart: "no"
+    network_mode: host
+    env_file:
+      - ../.env
+    environment:
+      FS_LOCAL_IP: ${FS_LOCAL_IP:?set FS_LOCAL_IP in deploy/.env}
+      FS_EXTERNAL_IP: ${FS_EXTERNAL_IP:?set FS_EXTERNAL_IP in deploy/.env}
+      FS_DOMAIN: ${SWITCH_DOMAIN:-${FS_EXTERNAL_IP}}
+      FS_ALERT_SOUND_DIR: /usr/local/freeswitch/sounds/aicc-upgrade
+    volumes:
+      - ./sounds:/usr/local/freeswitch/sounds/aicc-upgrade:ro
