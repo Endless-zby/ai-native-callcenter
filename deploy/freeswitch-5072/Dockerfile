@@ -19,7 +19,8 @@
 #
 # On a switch image upgrade, bump FROM and rebuild; otherwise the port reverts
 # to 5060 and public media breaks again.
-FROM rasonyang/freeswitch-aicc:v0.9.1
+ARG FS_BASE_IMAGE=rasonyang/freeswitch-aicc:v0.9.1
+FROM ${FS_BASE_IMAGE}
 USER root
 RUN sed -i 's/internal_sip_port=5060/internal_sip_port=5072/' /usr/local/freeswitch/conf/vars.xml
 COPY --chown=freeswitch:freeswitch conf/dialplan/public/05_aicc.xml /usr/local/freeswitch/conf/dialplan/public/05_aicc.xml
