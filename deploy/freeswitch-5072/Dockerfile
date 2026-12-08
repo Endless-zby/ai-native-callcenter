@@ -31,4 +31,3 @@ COPY --chown=freeswitch:freeswitch conf/dialplan/aicc.xml /usr/local/freeswitch/
 # two Lua files here; the build context is the `freeswitch` directory.
 COPY --chown=freeswitch:freeswitch scripts/aicc_inbound.lua /usr/local/freeswitch/scripts/aicc_inbound.lua
 COPY --chown=freeswitch:freeswitch scripts/aicc_queue.lua /usr/local/freeswitch/scripts/aicc_queue.lua
-COPY --chown=freeswitch:freeswitch scripts/aicc_pbx_route.lua /usr/local/freeswitch/scripts/aicc_pbx_route.lua
