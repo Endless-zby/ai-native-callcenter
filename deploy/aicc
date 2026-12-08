@@ -1,26 +1,37 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Server-side switch maintenance command. It only switches between the main
-# FreeSWITCH and the upgrade-alert FreeSWITCH; it never builds or upgrades an
-# image.
+# Server-side switch maintenance and notification command. It never builds or
+# upgrades an image.
 set -euo pipefail
 
 DEPLOY_DIR="${AICC_DEPLOY_DIR:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)}"
 ALERT_DIR="$DEPLOY_DIR/upgrade-alert"
+WATCH_CONFIG="${AICC_WATCH_CONFIG:-/etc/aicc/fs-watch.env}"
+WATCH_STATE="${AICC_WATCH_STATE:-/var/lib/aicc/fs-watch.state}"
+WATCH_LOCK="${AICC_WATCH_LOCK:-/run/aicc-fs-watch.lock}"
 
 usage() {
   cat <<'TXT'
-aicc — FreeSWITCH 升级切换工具
+aicc — FreeSWITCH 升级切换与告警工具
 
 用法:
-  aicc            显示本说明
-  aicc -update    停止主 FS，启动升级提醒 FS
-  aicc -main      停止升级提醒 FS，恢复主 FS
+  aicc                  显示本说明
+  aicc -update          关闭监听，停止主 FS，启动升级提醒 FS
+  aicc -main            停止升级提醒 FS，启动主 FS，打开监听
+
+  通知手机号:
+  aicc -a 13800138000   添加短信通知手机号
+  aicc -l               查看所有通知手机号
+  aicc -d 13800138000   删除指定通知手机号
+
+  监听开关:
+  aicc -t enable        打开主 FS 监听
+  aicc -t disable       关闭主 FS 监听
 
 说明:
-  -update  升级窗口使用。所有来电会听到升级提示音，播放完自动挂断。
-  -main    升级完成后使用，恢复主交换机。
+  -update 先在切换前关闭监听，避免升级窗口误发短信；
+  -main   在主 FS 启动成功后才打开监听。
 
 注意:
   切换会中断当前通话，并造成短暂的新通话失败；
@@ -28,17 +39,114 @@ aicc — FreeSWITCH 升级切换工具
 TXT
 }
 
+ensure_config() {
+  mkdir -p "$(dirname "$WATCH_CONFIG")"
+  if [ ! -f "$WATCH_CONFIG" ]; then
+    (umask 077; printf 'ENABLED=true\nPHONES=""\n' > "$WATCH_CONFIG")
+  fi
+  chmod 600 "$WATCH_CONFIG"
+}
+
+load_config() {
+  ensure_config
+  ENABLED=true
+  PHONES=
+  # shellcheck disable=SC1090
+  . "$WATCH_CONFIG"
+  ENABLED="${ENABLED:-true}"
+  PHONES="${PHONES:-}"
+}
+
+save_config() {
+  local enabled="$1" phones="$2" tmp
+  tmp="$(mktemp "${WATCH_CONFIG}.XXXXXX")"
+  chmod 600 "$tmp"
+  printf 'ENABLED=%s\nPHONES="%s"\n' "$enabled" "$phones" > "$tmp"
+  mv "$tmp" "$WATCH_CONFIG"
+}
+
+require_phone() {
+  case "${1:-}" in
+    1??????????) ;;
+    *) echo "aicc: 手机号必须是 11 位大陆手机号" >&2; exit 2 ;;
+  esac
+  case "$1" in *[!0-9]*) echo "aicc: 手机号必须是 11 位数字" >&2; exit 2 ;; esac
+}
+
+lock_watch() {
+  mkdir -p "$(dirname "$WATCH_LOCK")"
+  exec 9>"$WATCH_LOCK"
+  flock 9
+}
+
 case "${1:-}" in
   ""|-h|--help|help)
     usage
     ;;
   -update)
+    lock_watch
+    load_config
+    previous="$ENABLED"
+    save_config false "$PHONES"
     echo "切换到升级提醒 FreeSWITCH..."
-    exec "$ALERT_DIR/to-alert.sh"
+    if ! "$ALERT_DIR/to-alert.sh"; then
+      save_config "$previous" "$PHONES"
+      echo "切换失败，已恢复监听开关" >&2
+      exit 1
+    fi
     ;;
   -main)
+    lock_watch
     echo "恢复主 FreeSWITCH..."
-    exec "$ALERT_DIR/to-main.sh"
+    if ! "$ALERT_DIR/to-main.sh"; then
+      load_config
+      save_config false "$PHONES"
+      echo "主 FS 未恢复，监听保持关闭" >&2
+      exit 1
+    fi
+    load_config
+    save_config true "$PHONES"
+    rm -f "$WATCH_STATE"
+    ;;
+  -a)
+    lock_watch
+    require_phone "${2:-}"
+    load_config
+    for existing in $PHONES; do
+      [ "$existing" = "$2" ] && { echo "aicc: 手机号已存在"; exit 0; }
+    done
+    save_config "$ENABLED" "${PHONES:+$PHONES }$2"
+    echo "已添加通知手机号: $2"
+    ;;
+  -l)
+    load_config
+    if [ -z "$PHONES" ]; then
+      echo "未配置通知手机号"
+    else
+      echo "通知手机号:"
+      for phone in $PHONES; do echo "  $phone"; done
+    fi
+    ;;
+  -d)
+    lock_watch
+    require_phone "${2:-}"
+    load_config
+    kept=
+    found=false
+    for phone in $PHONES; do
+      if [ "$phone" = "$2" ]; then found=true; else kept="${kept:+$kept }$phone"; fi
+    done
+    if [ "$found" = false ]; then echo "aicc: 手机号不存在" >&2; exit 1; fi
+    save_config "$ENABLED" "$kept"
+    echo "已删除通知手机号: $2"
+    ;;
+  -t)
+    lock_watch
+    case "${2:-}" in
+      enable) load_config; save_config true "$PHONES"; rm -f "$WATCH_STATE"; echo "主 FS 监听已打开" ;;
+      disable) load_config; save_config false "$PHONES"; echo "主 FS 监听已关闭" ;;
+      *) echo "aicc: 用法: aicc -t enable|disable" >&2; usage >&2; exit 2 ;;
+    esac
     ;;
   *)
     echo "aicc: 未知参数: $1" >&2

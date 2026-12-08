@@ -71,3 +71,43 @@ switch fails to take them. The full runbook is
 - There is a short gap between stopping one switch and the other binding.
 - Agent phones lose registration and re-register when the main switch returns.
 - Calls handled by the alert switch have no CDR, recording, queue or webhook.
+
+## Main-switch SMS monitor
+
+The monitor is a systemd timer, not a daemon. It sends at most one SMS per
+recipient per cooldown window (default 30 minutes), suppresses while the
+upgrade-alert switch is running, and does nothing while monitoring is disabled.
+
+Host configuration is root-only:
+
+```text
+/etc/aicc/fs-watch.env    managed by aicc: ENABLED and PHONES
+/etc/aicc-sms.env         SMS_API_KEY, SMS_API_SECRET, SMS_CONTENT_TEMPLATE
+```
+
+Install the timer after the SMS account has approved the content and signature:
+
+```bash
+install -d -m 755 /etc/aicc
+install -m 600 /dev/null /etc/aicc/fs-watch.env
+printf 'ENABLED=true\nPHONES=""\n' > /etc/aicc/fs-watch.env
+install -m 600 deploy/upgrade-alert/sms.env.example /etc/aicc-sms.env
+install -m 644 deploy/upgrade-alert/fs-watch.service /etc/systemd/system/aicc-fs-watch.service
+install -m 644 deploy/upgrade-alert/fs-watch.timer /etc/systemd/system/aicc-fs-watch.timer
+systemctl daemon-reload
+systemctl enable --now aicc-fs-watch.timer
+```
+
+Complete `/etc/aicc-sms.env` before enabling the timer, then configure phones:
+
+```bash
+aicc -a 13800138000
+aicc -l
+aicc -t enable
+```
+
+The main FS is considered reachable when the container is running, 5072 and
+5080 are listening, and (if AICC's `/readyz` is reachable) it says
+`switch: up`. A down switch with the alert switch running is treated as a
+planned cutover and sends nothing. The monitor does not replace SIP/RTP probe
+or an actual test call.

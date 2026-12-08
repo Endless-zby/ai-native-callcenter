@@ -1,0 +1,9 @@
+[Unit]
+Description=AICC main FreeSWITCH availability monitor
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/aicc-sms.env
+ExecStart=/opt/aicc/deploy/upgrade-alert/fs-watch.sh
