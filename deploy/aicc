@@ -11,6 +11,7 @@ WATCH_CONFIG="${AICC_WATCH_CONFIG:-/etc/aicc/fs-watch.env}"
 WATCH_STATE="${AICC_WATCH_STATE:-/var/lib/aicc/fs-watch.state}"
 WATCH_LOCK="${AICC_WATCH_LOCK:-/run/aicc-fs-watch.lock}"
 SMS_ENV="${AICC_SMS_ENV:-/etc/aicc-sms.env}"
+SMS_LOG="${AICC_SMS_LOG:-/var/log/aicc/sms.log}"
 
 usage() {
   cat <<'TXT'
@@ -29,6 +30,7 @@ aicc — FreeSWITCH 升级切换与告警工具
   短信账号:
   aicc -c 'username|password'
                         配置短信服务账号
+  aicc -log             查看最近 10 条短信发送日志
 
   监听开关:
   aicc -t enable        打开主 FS 监听
@@ -150,6 +152,13 @@ case "${1:-}" in
     done
     save_config "$ENABLED" "${PHONES:+$PHONES }$2"
     echo "已添加通知手机号: $2"
+    ;;
+  -log)
+    if [ -s "$SMS_LOG" ]; then
+      tail -n 10 "$SMS_LOG"
+    else
+      echo "暂无短信发送日志"
+    fi
     ;;
   -l)
     load_config

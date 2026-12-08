@@ -12,6 +12,7 @@ STATE="${AICC_WATCH_STATE:-/var/lib/aicc/fs-watch.state}"
 LOCK="${AICC_WATCH_LOCK:-/run/aicc-fs-watch.lock}"
 SMS_ENV="${AICC_SMS_ENV:-/etc/aicc-sms.env}"
 COOLDOWN="${AICC_WATCH_COOLDOWN_SEC:-1800}"
+SMS_LOG="${AICC_SMS_LOG:-/var/log/aicc/sms.log}"
 MAIN_CONTAINER="${AICC_MAIN_FS_CONTAINER:-aicc-freeswitch-1}"
 ALERT_CONTAINER="${AICC_ALERT_FS_CONTAINER:-aicc-upgrade-alert-fs}"
 
@@ -83,10 +84,15 @@ attempted=0
 for phone in $PHONES; do
   attempted=1
   if SMS_PHONE="$phone" SMS_CONTENT="$content" python3 "$ROOT/upgrade-alert/sms-send.py" >/dev/null; then
-    logger -t aicc-fs-watch "main FreeSWITCH down; SMS accepted for ...${phone: -4}"
+    result=accepted
   else
-    logger -t aicc-fs-watch "main FreeSWITCH down; SMS attempt failed for ...${phone: -4}"
+    result=failed
   fi
+  mkdir -p "$(dirname "$SMS_LOG")"
+  chmod 700 "$(dirname "$SMS_LOG")" 2>/dev/null || true
+  printf '%s phone=...%s result=%s\n' "$(date '+%F %T %z')" "${phone: -4}" "$result" >> "$SMS_LOG"
+  chmod 600 "$SMS_LOG" 2>/dev/null || true
+  logger -t aicc-fs-watch "main FreeSWITCH down; SMS $result for ...${phone: -4}"
 done
 
 # The provider says a timeout may already have been accepted; do not retry

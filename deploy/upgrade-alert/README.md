@@ -115,6 +115,7 @@ aicc -c 'username|password'
 aicc -a 13800138000
 aicc -l
 aicc -t enable
+aicc -log
 ```
 
 The main FS is considered reachable when the container is running, 5072 and
