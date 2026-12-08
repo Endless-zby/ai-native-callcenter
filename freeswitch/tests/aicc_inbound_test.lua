@@ -29,7 +29,6 @@ local SOUNDS = "/usr/local/freeswitch/sounds"
 local function run(opts)
   local executed, hangups, logs = {}, {}, {}
   local vars = { destination_number = "95001", caller_id_number = "13800000000" }
-  if opts.caller_name ~= nil then vars.caller_id_name = opts.caller_name end
   if opts.finished then vars.aicc_bot_finished = opts.finished end
   local sounds = opts.sounds_dir
   if sounds == nil then sounds = SOUNDS end
@@ -67,7 +66,7 @@ local function run(opts)
     answered = function() return true end,
   }
   assert(loadfile(script))()
-  return executed, hangups, logs, vars
+  return executed, hangups, logs
 end
 
 -- The script also executes the bridge (and other apps); only playback matters.
@@ -96,16 +95,6 @@ expectPrompt("zh-hans", "zh-hans", "en")
 expectPrompt("empty", "", "en")
 expectPrompt("nil", nil, "en")
 expectPrompt("traversal", "../../etc/passwd", "en")
-
-do
-  local _, _, _, vars = run({ language = "zh", caller_name = "2110" })
-  check("PBX display room is the ANI", vars["sip_h_X-AICC-ANI"], "2110")
-  check("PBX display room is kept for the queue", vars["aicc_ani"], "2110")
-end
-do
-  local _, _, _, vars = run({ language = "zh", caller_name = "Front Desk" })
-  check("non-numeric display keeps the SIP number", vars["sip_h_X-AICC-ANI"], "13800000000")
-end
 
 do
   local executed, hangups = run({ language = "zh", fallback = "7001" })

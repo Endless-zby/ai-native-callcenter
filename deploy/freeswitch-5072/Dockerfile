@@ -24,9 +24,3 @@ USER root
 RUN sed -i 's/internal_sip_port=5060/internal_sip_port=5072/' /usr/local/freeswitch/conf/vars.xml
 COPY --chown=freeswitch:freeswitch conf/dialplan/public/05_aicc.xml /usr/local/freeswitch/conf/dialplan/public/05_aicc.xml
 COPY --chown=freeswitch:freeswitch conf/dialplan/aicc.xml /usr/local/freeswitch/conf/dialplan/aicc.xml
-
-# PBX room-number ANI fix (scripts/aicc_inbound.lua and aicc_queue.lua). The
-# base image still has the older behavior until it is rebuilt, so overlay the
-# two Lua files here; the build context is the `freeswitch` directory.
-COPY --chown=freeswitch:freeswitch scripts/aicc_inbound.lua /usr/local/freeswitch/scripts/aicc_inbound.lua
-COPY --chown=freeswitch:freeswitch scripts/aicc_queue.lua /usr/local/freeswitch/scripts/aicc_queue.lua
