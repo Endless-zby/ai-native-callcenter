@@ -49,20 +49,21 @@ aicc-freeswitch:upgrade-alert
 
 ## Upgrade window
 
+The server command is installed as `/usr/local/bin/aicc`:
+
 ```bash
-cd /opt/aicc/deploy
-./upgrade-alert/to-alert.sh
+aicc             # usage
+aicc -update     # stop main FS, start the alert switch
+aicc -main       # stop the alert switch, start the main FS
 ```
 
 The caller now hears the alert prompt once and is hung up. Upgrade the main
 FreeSWITCH image while this runs.
 
-```bash
-./upgrade-alert/to-main.sh
-```
-
-Both scripts check that 5072/5080 are actually bound by the new process and
-roll back if the other switch fails to take them.
+The underlying scripts are `to-alert.sh` and `to-main.sh`. Both check that
+5072/5080 are actually bound by the new process and roll back if the other
+switch fails to take them. The full runbook is
+[docs/fs-upgrade-failover.md](../../docs/fs-upgrade-failover.md).
 
 ## Expected limitations
 
