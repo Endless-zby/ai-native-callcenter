@@ -346,6 +346,19 @@ try {
   assert.equal(await offline.locator('#content').textContent(), 'The complete answer\nSecond line');
   await offline.locator('#close').click();
   await offline.locator('#reset').click();
+  const toolRows = [
+    { event: 'TOOL_CALL_REQUESTED', tool: 'take_message', callId: 'tool-display', toolCallId: 'tool-display-id' },
+    { event: 'TOOL_CALL_HANDLED', tool: 'take_message', callId: 'tool-display', toolCallId: 'tool-display-id', isOk: true, durationMs: 42 },
+    { event: 'TOOL_CALL_HANDLED', tool: 'transfer_to_agent', callId: 'tool-display', toolCallId: 'tool-display-refused', isGuardRefusal: true, durationMs: 3 },
+  ];
+  await offline.locator('#files').setInputFiles({ name: 'tool-display.log', mimeType: 'text/plain', buffer: Buffer.from(toolRows.map(item => JSON.stringify(item)).join('\n') + '\n') });
+  await offline.locator('#callId').fill('tool-display');
+  await offline.waitForFunction(() => document.querySelectorAll('#rows tr').length === 3);
+  const toolContent = await offline.locator('#rows td:nth-child(6)').allTextContents();
+  assert.deepEqual(toolContent, ['transfer_to_agent / 被拦截 / 3 ms', 'take_message / 成功 / 42 ms', 'take_message / 已请求 / —']);
+  await offline.locator('#reset').click();
+  await offline.locator('#files').setInputFiles(modelLog);
+  await offline.waitForFunction(() => document.querySelectorAll('#rows tr').length === 5);
   await offline.locator('#callId').fill('missing-call');
   await offline.waitForFunction(() => document.querySelectorAll('#rows tr').length === 1);
   await offline.locator('.event-button').click();

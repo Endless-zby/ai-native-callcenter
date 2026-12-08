@@ -251,6 +251,20 @@
       let historyRequest, historyTimer, historyCursor = null, mode = 'live';
       let historyResolvedCallId = null;
       const stringify = value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+      function messageContent(record) {
+        if (record.event === 'TOOL_CALL_REQUESTED' || record.event === 'TOOL_CALL_HANDLED') {
+          let result = record.event === 'TOOL_CALL_REQUESTED' ? '已请求' : '结果未记录';
+          if (record.event === 'TOOL_CALL_HANDLED') {
+            if (record.isGuardRefusal === true) result = '被拦截';
+            else if (record.isOk === true) result = '成功';
+            else if (record.isOk === false) result = '失败';
+          }
+          const duration = typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) && record.durationMs >= 0
+            ? `${record.durationMs} ms` : '—';
+          return `${stringify(record.tool) || '工具名称未记录'} / ${result} / ${duration}`;
+        }
+        return stringify(record.content ?? record.msg ?? record.message ?? '');
+      }
       const notice = message => { select('notice').textContent = message; select('notice').hidden = !message; };
       const connection = (message, connected = false) => { select('status').textContent = message; select('connection').classList.toggle('connected', connected); };
       const showLogPath = path => {
@@ -365,7 +379,7 @@
           if (record.callId) { const content = document.createElement('div'); content.className = 'call-id-content'; content.append(...idCell.childNodes); const entry = globalThis.AiccCallTrace.button(record); if (entry) content.append(entry); idCell.append(content); }
           row.append(idCell);
           const messageCell = document.createElement('td'), message = document.createElement('span');
-          message.className = 'cell'; message.textContent = stringify(record.content ?? record.msg ?? record.message ?? ''); message.title = message.textContent; messageCell.append(message); row.append(messageCell);
+          message.className = 'cell'; message.textContent = messageContent(record); message.title = message.textContent; messageCell.append(message); row.append(messageCell);
           row.append(globalThis.AiccCallbacks.cell(record));
           fragment.append(row);
         }
