@@ -63,8 +63,8 @@ WHERE call_id = sqlc.arg('call_id') AND status = 'RUNNING'
 
 -- name: FailCallbackReconcile :execrows
 UPDATE callback_reconcile_jobs
-SET status = sqlc.arg('status'), worker_id = '', claim_token = NULL, lease_until = NULL,
+SET status = sqlc.arg('status')::varchar(16), worker_id = '', claim_token = NULL, lease_until = NULL,
     next_attempt_at = sqlc.arg('next_attempt_at'), last_error = sqlc.arg('last_error'),
-    completed_at = CASE WHEN sqlc.arg('status') = 'FAILED' THEN now() ELSE NULL END
+    completed_at = CASE WHEN sqlc.arg('status')::varchar(16) = 'FAILED'::varchar(16) THEN now() ELSE NULL END
 WHERE call_id = sqlc.arg('call_id') AND status = 'RUNNING'
   AND claim_token = sqlc.arg('claim_token');

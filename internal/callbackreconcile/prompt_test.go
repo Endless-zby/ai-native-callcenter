@@ -64,6 +64,23 @@ func TestPromptKeepsBusinessPolicyAndDropsHTTPConfiguration(t *testing.T) {
 	}
 }
 
+func TestPromptFitsAPublishedHotelFlowLargerThanTheOldBudget(t *testing.T) {
+	instruction := strings.Repeat("酒店配送规则。", 3000)
+	raw, err := json.Marshal(map[string]any{
+		"id": "hotel", "entry": "hotel", "initialNode": "welcome",
+		"global": map[string]any{"persona": map[string]string{"zh": "酒店前台"}},
+		"nodes": map[string]any{"welcome": map[string]any{
+			"instruction": map[string]string{"zh": instruction}, "tools": []string{"take_message"},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildPrompt(store.CDR{}, raw, nil, nil, defaultBudgetChars); err != nil {
+		t.Fatalf("the reconciliation budget refused a large published hotel flow: %v", err)
+	}
+}
+
 func TestCallbackNumberUsesTheFarEnd(t *testing.T) {
 	for _, tc := range []struct {
 		callType, from, to, want string

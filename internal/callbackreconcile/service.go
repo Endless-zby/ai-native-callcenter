@@ -30,11 +30,15 @@ import (
 )
 
 const (
-	PromptVersion       = "CALLBACK_RECONCILE_V1"
-	textModelEndpoint   = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-	textModelName       = "qwen-plus"
-	defaultTimeout      = 20 * time.Second
-	defaultBudgetChars  = 24000
+	PromptVersion     = "CALLBACK_RECONCILE_V1"
+	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+	textModelName     = "qwen-plus"
+	defaultTimeout    = 20 * time.Second
+	// A published hotel flow can exceed 30k characters before the call's small
+	// transcript is added. Qwen Plus has ample context for this bounded prompt;
+	// the renderer still drops the oldest transcript lines if the total exceeds
+	// this ceiling.
+	defaultBudgetChars  = 64000
 	defaultPollInterval = 5 * time.Second
 	defaultSettle       = 2 * time.Second
 	defaultMaxAttempts  = 3

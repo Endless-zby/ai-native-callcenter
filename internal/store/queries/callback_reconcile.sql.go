@@ -84,9 +84,9 @@ func (q *Queries) EnqueueCallbackReconcile(ctx context.Context, callID uuid.UUID
 
 const failCallbackReconcile = `-- name: FailCallbackReconcile :execrows
 UPDATE callback_reconcile_jobs
-SET status = $1, worker_id = '', claim_token = NULL, lease_until = NULL,
+SET status = $1::varchar(16), worker_id = '', claim_token = NULL, lease_until = NULL,
     next_attempt_at = $2, last_error = $3,
-    completed_at = CASE WHEN $1 = 'FAILED' THEN now() ELSE NULL END
+    completed_at = CASE WHEN $1::varchar(16) = 'FAILED'::varchar(16) THEN now() ELSE NULL END
 WHERE call_id = $4 AND status = 'RUNNING'
   AND claim_token = $5
 `
