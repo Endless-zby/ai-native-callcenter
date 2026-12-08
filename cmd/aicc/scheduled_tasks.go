@@ -79,5 +79,13 @@ func newScheduledTasks(cfg config.Config, db *store.Store, catalogSvc *catalog.S
 			channels[scheduledtask.ChannelWebhook] = sender
 		}
 	}
+	if cfg.ScheduledTaskDSHMCPURL != "" || cfg.ScheduledTaskDSHMCPToken != "" {
+		sender, err := tasknotify.NewDSH(cfg.ScheduledTaskDSHMCPURL, cfg.ScheduledTaskDSHMCPToken)
+		if err != nil {
+			log.Warn("scheduled task DSH workbench is not configured", "error", err)
+		} else {
+			channels[scheduledtask.ChannelDSHWorkbench] = sender
+		}
+	}
 	return scheduledtask.New(db.ScheduledTasks(), catalogSvc, agentSvc, channels, history)
 }

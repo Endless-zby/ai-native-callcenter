@@ -490,6 +490,7 @@ type ScheduledTask struct {
 	FlowID              *uuid.UUID         `json:"flowId"`
 	QueueIds            []uuid.UUID        `json:"queueIds"`
 	SmsContent          string             `json:"smsContent"`
+	DshNotification     []byte             `json:"dshNotification"`
 }
 
 type ScheduledTaskDelivery struct {
@@ -512,6 +513,7 @@ type ScheduledTaskDelivery struct {
 	ProviderMessageID  string             `json:"providerMessageId"`
 	LastError          string             `json:"lastError"`
 	SmsContent         string             `json:"smsContent"`
+	DshNotification    []byte             `json:"dshNotification"`
 }
 
 type SeqBlock struct {

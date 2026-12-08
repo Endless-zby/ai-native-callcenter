@@ -51,7 +51,7 @@ WHERE delivery.id = (
     LIMIT 1
     FOR UPDATE OF task, pending SKIP LOCKED
 )
-RETURNING delivery.id, delivery.scheduled_task_id, delivery.channel, delivery.recipient, delivery.task_name, delivery.did_number, delivery.queue_name, delivery.threshold_sec, delivery.unavailable_since_at, delivery.is_test, delivery.is_retry_cancelled, delivery.status, delivery.attempts, delivery.created_at, delivery.updated_at, delivery.next_attempt_at, delivery.provider_message_id, delivery.last_error, delivery.sms_content
+RETURNING delivery.id, delivery.scheduled_task_id, delivery.channel, delivery.recipient, delivery.task_name, delivery.did_number, delivery.queue_name, delivery.threshold_sec, delivery.unavailable_since_at, delivery.is_test, delivery.is_retry_cancelled, delivery.status, delivery.attempts, delivery.created_at, delivery.updated_at, delivery.next_attempt_at, delivery.provider_message_id, delivery.last_error, delivery.sms_content, delivery.dsh_notification
 `
 
 type ClaimScheduledTaskDeliveryParams struct {
@@ -83,6 +83,7 @@ func (q *Queries) ClaimScheduledTaskDelivery(ctx context.Context, arg ClaimSched
 		&i.ProviderMessageID,
 		&i.LastError,
 		&i.SmsContent,
+		&i.DshNotification,
 	)
 	return i, err
 }
@@ -149,25 +150,26 @@ func (q *Queries) FinishScheduledTaskDelivery(ctx context.Context, arg FinishSch
 
 const insertScheduledTask = `-- name: InsertScheduledTask :one
 INSERT INTO scheduled_tasks (id, name, did_id, queue_id, threshold_sec, is_enabled, "window",
-                             channel, recipients, status, flow_id, queue_ids, sms_content)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content
+                             channel, recipients, status, flow_id, queue_ids, sms_content, dsh_notification)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification
 `
 
 type InsertScheduledTaskParams struct {
-	ID           uuid.UUID   `json:"id"`
-	Name         string      `json:"name"`
-	DidID        *uuid.UUID  `json:"didId"`
-	QueueID      uuid.UUID   `json:"queueId"`
-	ThresholdSec int32       `json:"thresholdSec"`
-	IsEnabled    bool        `json:"isEnabled"`
-	Window       []byte      `json:"window"`
-	Channel      string      `json:"channel"`
-	Recipients   []string    `json:"recipients"`
-	Status       string      `json:"status"`
-	FlowID       *uuid.UUID  `json:"flowId"`
-	QueueIds     []uuid.UUID `json:"queueIds"`
-	SmsContent   string      `json:"smsContent"`
+	ID              uuid.UUID   `json:"id"`
+	Name            string      `json:"name"`
+	DidID           *uuid.UUID  `json:"didId"`
+	QueueID         uuid.UUID   `json:"queueId"`
+	ThresholdSec    int32       `json:"thresholdSec"`
+	IsEnabled       bool        `json:"isEnabled"`
+	Window          []byte      `json:"window"`
+	Channel         string      `json:"channel"`
+	Recipients      []string    `json:"recipients"`
+	Status          string      `json:"status"`
+	FlowID          *uuid.UUID  `json:"flowId"`
+	QueueIds        []uuid.UUID `json:"queueIds"`
+	SmsContent      string      `json:"smsContent"`
+	DshNotification []byte      `json:"dshNotification"`
 }
 
 func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTaskParams) (ScheduledTask, error) {
@@ -185,6 +187,7 @@ func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTa
 		arg.FlowID,
 		arg.QueueIds,
 		arg.SmsContent,
+		arg.DshNotification,
 	)
 	var i ScheduledTask
 	err := row.Scan(
@@ -207,6 +210,7 @@ func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTa
 		&i.FlowID,
 		&i.QueueIds,
 		&i.SmsContent,
+		&i.DshNotification,
 	)
 	return i, err
 }
@@ -214,8 +218,8 @@ func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTa
 const insertScheduledTaskDelivery = `-- name: InsertScheduledTaskDelivery :exec
 INSERT INTO scheduled_task_deliveries (
     id, scheduled_task_id, channel, recipient, task_name, did_number, queue_name, threshold_sec,
-    unavailable_since_at, is_test, created_at, updated_at, next_attempt_at, sms_content)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $11, $12)
+    unavailable_since_at, is_test, created_at, updated_at, next_attempt_at, sms_content, dsh_notification)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $11, $12, $13)
 `
 
 type InsertScheduledTaskDeliveryParams struct {
@@ -231,6 +235,7 @@ type InsertScheduledTaskDeliveryParams struct {
 	IsTest             bool               `json:"isTest"`
 	CreatedAt          pgtype.Timestamptz `json:"createdAt"`
 	SmsContent         string             `json:"smsContent"`
+	DshNotification    []byte             `json:"dshNotification"`
 }
 
 func (q *Queries) InsertScheduledTaskDelivery(ctx context.Context, arg InsertScheduledTaskDeliveryParams) error {
@@ -247,12 +252,13 @@ func (q *Queries) InsertScheduledTaskDelivery(ctx context.Context, arg InsertSch
 		arg.IsTest,
 		arg.CreatedAt,
 		arg.SmsContent,
+		arg.DshNotification,
 	)
 	return err
 }
 
 const listScheduledTaskDeliveries = `-- name: ListScheduledTaskDeliveries :many
-SELECT id, scheduled_task_id, channel, recipient, task_name, did_number, queue_name, threshold_sec, unavailable_since_at, is_test, is_retry_cancelled, status, attempts, created_at, updated_at, next_attempt_at, provider_message_id, last_error, sms_content FROM scheduled_task_deliveries
+SELECT id, scheduled_task_id, channel, recipient, task_name, did_number, queue_name, threshold_sec, unavailable_since_at, is_test, is_retry_cancelled, status, attempts, created_at, updated_at, next_attempt_at, provider_message_id, last_error, sms_content, dsh_notification FROM scheduled_task_deliveries
 WHERE scheduled_task_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT 30
@@ -287,6 +293,7 @@ func (q *Queries) ListScheduledTaskDeliveries(ctx context.Context, scheduledTask
 			&i.ProviderMessageID,
 			&i.LastError,
 			&i.SmsContent,
+			&i.DshNotification,
 		); err != nil {
 			return nil, err
 		}
@@ -300,7 +307,7 @@ func (q *Queries) ListScheduledTaskDeliveries(ctx context.Context, scheduledTask
 
 const listScheduledTasks = `-- name: ListScheduledTasks :many
 
-SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content FROM scheduled_tasks ORDER BY name, id
+SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification FROM scheduled_tasks ORDER BY name, id
 `
 
 // SPDX-License-Identifier: Apache-2.0
@@ -333,6 +340,7 @@ func (q *Queries) ListScheduledTasks(ctx context.Context) ([]ScheduledTask, erro
 			&i.FlowID,
 			&i.QueueIds,
 			&i.SmsContent,
+			&i.DshNotification,
 		); err != nil {
 			return nil, err
 		}
@@ -345,7 +353,7 @@ func (q *Queries) ListScheduledTasks(ctx context.Context) ([]ScheduledTask, erro
 }
 
 const lockScheduledTask = `-- name: LockScheduledTask :one
-SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content FROM scheduled_tasks WHERE id = $1 FOR UPDATE
+SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification FROM scheduled_tasks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockScheduledTask(ctx context.Context, id uuid.UUID) (ScheduledTask, error) {
@@ -371,6 +379,7 @@ func (q *Queries) LockScheduledTask(ctx context.Context, id uuid.UUID) (Schedule
 		&i.FlowID,
 		&i.QueueIds,
 		&i.SmsContent,
+		&i.DshNotification,
 	)
 	return i, err
 }
@@ -418,7 +427,7 @@ func (q *Queries) ObserveScheduledTask(ctx context.Context, arg ObserveScheduled
 const renameScheduledTask = `-- name: RenameScheduledTask :one
 UPDATE scheduled_tasks SET name = $2, revision = revision + 1
 WHERE id = $1
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification
 `
 
 type RenameScheduledTaskParams struct {
@@ -449,6 +458,7 @@ func (q *Queries) RenameScheduledTask(ctx context.Context, arg RenameScheduledTa
 		&i.FlowID,
 		&i.QueueIds,
 		&i.SmsContent,
+		&i.DshNotification,
 	)
 	return i, err
 }
@@ -482,26 +492,27 @@ const updateScheduledTask = `-- name: UpdateScheduledTask :one
 UPDATE scheduled_tasks
 SET name = $2, did_id = $3, queue_id = $4, threshold_sec = $5, is_enabled = $6,
     "window" = $7, channel = $8, recipients = $9, status = $10, revision = revision + 1,
-    flow_id = $11, queue_ids = $12, sms_content = $13,
+    flow_id = $11, queue_ids = $12, sms_content = $13, dsh_notification = $14,
     available_agent_count = NULL, unavailable_since_at = NULL, last_checked_at = NULL, has_alerted = false
 WHERE id = $1
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification
 `
 
 type UpdateScheduledTaskParams struct {
-	ID           uuid.UUID   `json:"id"`
-	Name         string      `json:"name"`
-	DidID        *uuid.UUID  `json:"didId"`
-	QueueID      uuid.UUID   `json:"queueId"`
-	ThresholdSec int32       `json:"thresholdSec"`
-	IsEnabled    bool        `json:"isEnabled"`
-	Window       []byte      `json:"window"`
-	Channel      string      `json:"channel"`
-	Recipients   []string    `json:"recipients"`
-	Status       string      `json:"status"`
-	FlowID       *uuid.UUID  `json:"flowId"`
-	QueueIds     []uuid.UUID `json:"queueIds"`
-	SmsContent   string      `json:"smsContent"`
+	ID              uuid.UUID   `json:"id"`
+	Name            string      `json:"name"`
+	DidID           *uuid.UUID  `json:"didId"`
+	QueueID         uuid.UUID   `json:"queueId"`
+	ThresholdSec    int32       `json:"thresholdSec"`
+	IsEnabled       bool        `json:"isEnabled"`
+	Window          []byte      `json:"window"`
+	Channel         string      `json:"channel"`
+	Recipients      []string    `json:"recipients"`
+	Status          string      `json:"status"`
+	FlowID          *uuid.UUID  `json:"flowId"`
+	QueueIds        []uuid.UUID `json:"queueIds"`
+	SmsContent      string      `json:"smsContent"`
+	DshNotification []byte      `json:"dshNotification"`
 }
 
 func (q *Queries) UpdateScheduledTask(ctx context.Context, arg UpdateScheduledTaskParams) (ScheduledTask, error) {
@@ -519,6 +530,7 @@ func (q *Queries) UpdateScheduledTask(ctx context.Context, arg UpdateScheduledTa
 		arg.FlowID,
 		arg.QueueIds,
 		arg.SmsContent,
+		arg.DshNotification,
 	)
 	var i ScheduledTask
 	err := row.Scan(
@@ -541,6 +553,7 @@ func (q *Queries) UpdateScheduledTask(ctx context.Context, arg UpdateScheduledTa
 		&i.FlowID,
 		&i.QueueIds,
 		&i.SmsContent,
+		&i.DshNotification,
 	)
 	return i, err
 }

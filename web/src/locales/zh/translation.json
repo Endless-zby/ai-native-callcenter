@@ -145,6 +145,7 @@
     "rules": {
       "SMS_CONTENT_TOO_LONG": "短信内容与签名合计不能超过 300 个字符。",
       "INVALID_SMS_CONTENT": "短信内容包含不支持的字符。",
+      "INVALID_DSH_NOTIFICATION": "请选择有效通知范围，标题不能超过 200 字，内容不能超过 2000 字，且不能包含不支持的字符。",
       "INVALID_NAME": "请输入不超过 80 个字符的任务名称。",
       "INVALID_TIMEZONE": "请输入 IANA 时区，例如 Asia/Shanghai。",
       "INVALID_WINDOW_TIME": "请填写不同的开始时间和结束时间。",
@@ -898,6 +899,21 @@
     "durationSec": "{{count}} 秒",
     "recipients": "接收人",
     "smsContent": "短信内容",
+    "dshTargetType": "通知范围",
+    "dshDepartments": "接收部门",
+    "dshTitle": "通知标题（选填）",
+    "dshText": "通知内容（选填）",
+    "dshContentHint": "标题最多 200 字，内容最多 2000 字；留空使用默认告警或测试文案。测试通知也会实际发送给所选范围。",
+    "dshAllHint": "将通知当前工作台渠道内除发送人以外的全员，测试通知也会发送给全员。",
+    "dshTargets": {
+      "USER": "指定员工",
+      "DEPARTMENT": "指定部门",
+      "ALL": "渠道全员"
+    },
+    "dshRecipientHints": {
+      "USER": "最多 10 个 dsh 工作台用户 ID，以逗号分隔；请向工作台管理员确认 ID，勿填手机号或姓名。",
+      "DEPARTMENT": "最多 10 个部门全名，以逗号分隔。包含子部门，不含发送人；避免选择上下级等范围重叠的部门。"
+    },
     "smsContentHint": "留空使用默认内容。自动告警和测试通知均使用已保存的内容。长度上限包含短信签名（当前 {{used}}/{{limit}}，不含签名）。",
     "limitHours": "限制检查时段（默认全天）",
     "timezone": "时区",
@@ -917,7 +933,8 @@
     "unconfiguredChannel": "{{channel}}（未配置）",
     "channelSetup": {
       "SMS": "需在服务器配置短信账号、密钥和平台审核通过的签名。",
-      "WEBHOOK": "需在服务器配置通知网关地址。"
+      "WEBHOOK": "需在服务器配置通知网关地址。",
+      "DSH_WORKBENCH": "需在服务器配置 dsh 工作台 MCP 地址和具有 voice_notify 权限的凭证。"
     },
     "history": "发送记录",
     "historyFor": "{{name}}的发送记录",
@@ -930,7 +947,8 @@
     "attempts_other": "尝试 {{count}} 次",
     "channels": {
       "SMS": "短信",
-      "WEBHOOK": "Webhook"
+      "WEBHOOK": "Webhook",
+      "DSH_WORKBENCH": "dsh工作台"
     },
     "recipientHints": {
       "SMS": "最多填写 10 个中国大陆手机号，以逗号分隔。",

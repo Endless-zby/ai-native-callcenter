@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/store/queries"
+	"github.com/rasonyang/ai-native-callcenter/internal/tasknotify"
 )
 
 type ScheduledTaskStore struct {
@@ -154,7 +155,11 @@ func (s *ScheduledTaskStore) Deliveries(ctx context.Context, id uuid.UUID) ([]sc
 	}
 	deliveries := make([]scheduledtask.Delivery, 0, len(rows))
 	for _, row := range rows {
-		deliveries = append(deliveries, scheduledTaskDeliveryFrom(row))
+		delivery, err := scheduledTaskDeliveryFrom(row)
+		if err != nil {
+			return nil, err
+		}
+		deliveries = append(deliveries, delivery)
 	}
 	return deliveries, nil
 }
@@ -193,7 +198,7 @@ func (s *ScheduledTaskStore) Claim(ctx context.Context, now time.Time, alertTask
 	if err != nil {
 		return scheduledtask.Delivery{}, err
 	}
-	return scheduledTaskDeliveryFrom(row), nil
+	return scheduledTaskDeliveryFrom(row)
 }
 
 func (s *ScheduledTaskStore) Finish(ctx context.Context, delivery scheduledtask.Delivery) error {
@@ -226,12 +231,17 @@ func lockScheduledTask(ctx context.Context, transaction *queries.Queries, id uui
 
 func insertScheduledTaskDeliveries(ctx context.Context, transaction *queries.Queries, deliveries []scheduledtask.Delivery) error {
 	for _, delivery := range deliveries {
-		err := transaction.InsertScheduledTaskDelivery(ctx, queries.InsertScheduledTaskDeliveryParams{
+		options, err := json.Marshal(delivery.DSHNotification)
+		if err != nil {
+			return fmt.Errorf("encode scheduled delivery DSH notification: %w", err)
+		}
+		err = transaction.InsertScheduledTaskDelivery(ctx, queries.InsertScheduledTaskDeliveryParams{
 			ID:                 delivery.ID,
 			ScheduledTaskID:    delivery.TaskID,
 			Channel:            string(delivery.Channel),
 			Recipient:          delivery.Recipient,
 			SmsContent:         delivery.SMSContent,
+			DshNotification:    options,
 			TaskName:           delivery.TaskName,
 			DidNumber:          delivery.DIDNumber,
 			QueueName:          delivery.QueueName,
@@ -248,24 +258,29 @@ func insertScheduledTaskDeliveries(ctx context.Context, transaction *queries.Que
 }
 
 func scheduledTaskParams(task scheduledtask.Task) (queries.InsertScheduledTaskParams, error) {
+	options, err := json.Marshal(task.DSHNotification)
+	if err != nil {
+		return queries.InsertScheduledTaskParams{}, fmt.Errorf("encode scheduled task DSH notification: %w", err)
+	}
 	window, err := json.Marshal(task.Window)
 	if err != nil {
 		return queries.InsertScheduledTaskParams{}, fmt.Errorf("encode scheduled task window: %w", err)
 	}
 	return queries.InsertScheduledTaskParams{
-		ID:           task.ID,
-		Name:         task.Name,
-		DidID:        scheduledTaskUUID(task.DIDID),
-		FlowID:       scheduledTaskUUID(task.FlowID),
-		QueueID:      task.QueueID,
-		QueueIds:     scheduledTaskQueueIDs(task.QueueIDs),
-		ThresholdSec: int32(task.ThresholdSec),
-		IsEnabled:    task.IsEnabled,
-		Window:       window,
-		Channel:      string(task.Channel),
-		Recipients:   task.Recipients,
-		SmsContent:   task.SMSContent,
-		Status:       string(task.Status),
+		ID:              task.ID,
+		Name:            task.Name,
+		DidID:           scheduledTaskUUID(task.DIDID),
+		FlowID:          scheduledTaskUUID(task.FlowID),
+		QueueID:         task.QueueID,
+		QueueIds:        scheduledTaskQueueIDs(task.QueueIDs),
+		ThresholdSec:    int32(task.ThresholdSec),
+		IsEnabled:       task.IsEnabled,
+		Window:          window,
+		Channel:         string(task.Channel),
+		Recipients:      task.Recipients,
+		SmsContent:      task.SMSContent,
+		DshNotification: options,
+		Status:          string(task.Status),
 	}, nil
 }
 
@@ -275,11 +290,15 @@ func sameScheduledTaskConfig(previous, next scheduledtask.Task) bool {
 	return sameWindow && previous.IsEnabled == next.IsEnabled && previous.DIDID == next.DIDID &&
 		previous.FlowID == next.FlowID && previous.QueueID == next.QueueID &&
 		slices.Equal(previous.QueueIDs, next.QueueIDs) && previous.ThresholdSec == next.ThresholdSec &&
-		previous.Channel == next.Channel && previous.SMSContent == next.SMSContent &&
+		previous.Channel == next.Channel && previous.SMSContent == next.SMSContent && previous.DSHNotification == next.DSHNotification &&
 		slices.Equal(previous.Recipients, next.Recipients)
 }
 
 func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
+	var options tasknotify.DSHNotification
+	if err := json.Unmarshal(row.DshNotification, &options); err != nil {
+		return scheduledtask.Task{}, fmt.Errorf("decode scheduled task DSH notification: %w", err)
+	}
 	var window *scheduledtask.Window
 	if err := json.Unmarshal(row.Window, &window); err != nil {
 		return scheduledtask.Task{}, fmt.Errorf("decode scheduled task window: %w", err)
@@ -301,6 +320,7 @@ func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
 		Channel:             scheduledtask.Channel(row.Channel),
 		Recipients:          row.Recipients,
 		SMSContent:          row.SmsContent,
+		DSHNotification:     options,
 		Status:              scheduledtask.Status(row.Status),
 		AvailableAgentCount: available,
 		UnavailableSinceAt:  timeOrNil(row.UnavailableSinceAt),
@@ -316,13 +336,18 @@ func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
 	return task, nil
 }
 
-func scheduledTaskDeliveryFrom(row queries.ScheduledTaskDelivery) scheduledtask.Delivery {
+func scheduledTaskDeliveryFrom(row queries.ScheduledTaskDelivery) (scheduledtask.Delivery, error) {
+	var options tasknotify.DSHNotification
+	if err := json.Unmarshal(row.DshNotification, &options); err != nil {
+		return scheduledtask.Delivery{}, fmt.Errorf("decode scheduled delivery DSH notification: %w", err)
+	}
 	return scheduledtask.Delivery{
 		ID:                 row.ID,
 		TaskID:             row.ScheduledTaskID,
 		Channel:            scheduledtask.Channel(row.Channel),
 		Recipient:          row.Recipient,
 		SMSContent:         row.SmsContent,
+		DSHNotification:    options,
 		TaskName:           row.TaskName,
 		DIDNumber:          row.DidNumber,
 		QueueName:          row.QueueName,
@@ -336,7 +361,7 @@ func scheduledTaskDeliveryFrom(row queries.ScheduledTaskDelivery) scheduledtask.
 		NextAttemptAt:      row.NextAttemptAt.Time,
 		ProviderMessageID:  row.ProviderMessageID,
 		LastError:          row.LastError,
-	}
+	}, nil
 }
 
 func scheduledTaskStamp(at *time.Time) pgtype.Timestamptz {

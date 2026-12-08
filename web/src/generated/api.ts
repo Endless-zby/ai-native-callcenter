@@ -2284,10 +2284,22 @@ export interface components {
          */
         ScheduledTaskType: "BOT_QUEUE_UNAVAILABLE";
         /**
-         * @description SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint.
+         * @description SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
          * @enum {string}
          */
-        ScheduledTaskChannel: "SMS" | "WEBHOOK";
+        ScheduledTaskChannel: "SMS" | "WEBHOOK" | "DSH_WORKBENCH";
+        /** @description DSH workbench notification options. Used only with DSH_WORKBENCH. The MCP credential determines the sender and channel; it is never exposed through this API. */
+        ScheduledTaskDshNotification: {
+            /**
+             * @description USER sends to workbench user IDs. DEPARTMENT sends to exact department names including descendants, excluding the sender. ALL sends to everyone in the credential's channel except the sender and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
+             * @enum {string}
+             */
+            targetType: "USER" | "DEPARTMENT" | "ALL";
+            /** @description Optional notification title. Empty uses the task name with an alert or test prefix. */
+            title?: string;
+            /** @description Optional literal notification body for alerts and tests. Empty uses the default queue availability message. */
+            text?: string;
+        };
         /**
          * @description The latest observation of a scheduled task.
          * @enum {string}
@@ -2343,7 +2355,8 @@ export interface components {
             channel: components["schemas"]["ScheduledTaskChannel"];
             /** @description Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters. */
             smsContent?: string;
-            /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. */
+            dshNotification?: components["schemas"]["ScheduledTaskDshNotification"];
+            /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are user IDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH defaults to USER when dshNotification is omitted. */
             recipients: string[];
         };
         /** @description Configured task and its latest observation. */
@@ -2378,7 +2391,8 @@ export interface components {
             channel: components["schemas"]["ScheduledTaskChannel"];
             /** @description The custom SMS body, when configured. */
             smsContent?: string;
-            /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. */
+            dshNotification?: components["schemas"]["ScheduledTaskDshNotification"];
+            /** @description SMS mobile numbers, webhook destination identifiers, DSH workbench user IDs, exact department names, or [ALL], according to the channel and dshNotification.targetType. */
             recipients: string[];
             /**
              * Format: uuid

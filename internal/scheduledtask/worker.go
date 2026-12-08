@@ -315,7 +315,8 @@ func (s *Service) send(ctx context.Context, delivery Delivery) (string, error) {
 	return sender.Send(ctx, tasknotify.Notice{
 		DeliveryID: delivery.ID, TaskID: delivery.TaskID, Recipient: delivery.Recipient,
 		TaskName: delivery.TaskName, DIDNumber: delivery.DIDNumber, QueueName: delivery.QueueName,
-		SMSContent:   delivery.SMSContent,
-		ThresholdSec: delivery.ThresholdSec, UnavailableSinceAt: delivery.UnavailableSinceAt, IsTest: delivery.IsTest,
+		SMSContent:      delivery.SMSContent,
+		DSHNotification: delivery.DSHNotification,
+		ThresholdSec:    delivery.ThresholdSec, UnavailableSinceAt: delivery.UnavailableSinceAt, IsTest: delivery.IsTest,
 	})
 }

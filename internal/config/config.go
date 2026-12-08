@@ -399,6 +399,8 @@ type Config struct {
 	ScheduledTaskSMSSign      string
 	ScheduledTaskWebhookURL   string
 	ScheduledTaskWebhookToken string
+	ScheduledTaskDSHMCPURL    string
+	ScheduledTaskDSHMCPToken  string
 
 	Seed string // "" | "demo" | "fresh"
 	// SeedPassword is what the demo seed gives the accounts and the static
@@ -648,6 +650,8 @@ func Load() (Config, error) {
 		ScheduledTaskSMSSign:          env("AICC_SCHEDULED_TASK_SMS_SIGN", ""),
 		ScheduledTaskWebhookURL:       env("AICC_SCHEDULED_TASK_WEBHOOK_URL", ""),
 		ScheduledTaskWebhookToken:     env("AICC_SCHEDULED_TASK_WEBHOOK_TOKEN", ""),
+		ScheduledTaskDSHMCPURL:        env("AICC_SCHEDULED_TASK_DSH_MCP_URL", ""),
+		ScheduledTaskDSHMCPToken:      env("AICC_SCHEDULED_TASK_DSH_MCP_TOKEN", ""),
 		Seed:                          env("AICC_SEED", ""),
 		SeedPassword:                  env("AICC_SEED_PASSWORD", "aicc@123"),
 	}

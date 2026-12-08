@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
+	"github.com/rasonyang/ai-native-callcenter/internal/tasknotify"
 )
 
 func (s *Server) ListScheduledTasks(w http.ResponseWriter, r *http.Request) {
@@ -143,6 +144,19 @@ func decodeScheduledTask(w http.ResponseWriter, r *http.Request) (scheduledtask.
 	if body.SMSContent != nil {
 		task.SMSContent = *body.SMSContent
 	}
+	if body.DSHNotification != nil {
+		if !body.DSHNotification.TargetType.Valid() {
+			writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "dshNotification", Rule: "INVALID_DSH_NOTIFICATION"})
+			return scheduledtask.Task{}, false
+		}
+		task.DSHNotification.TargetType = tasknotify.DSHTarget(body.DSHNotification.TargetType)
+		if body.DSHNotification.Title != nil {
+			task.DSHNotification.Title = *body.DSHNotification.Title
+		}
+		if body.DSHNotification.Text != nil {
+			task.DSHNotification.Text = *body.DSHNotification.Text
+		}
+	}
 	if body.Window != nil {
 		task.Window = &scheduledtask.Window{
 			Timezone: body.Window.Timezone, StartTime: body.Window.StartTime, EndTime: body.Window.EndTime,
@@ -170,6 +184,20 @@ func apiScheduledTask(task scheduledtask.Task) api.ScheduledTask {
 	}
 	if task.SMSContent != "" {
 		out.SMSContent = &task.SMSContent
+	}
+	if task.Channel == scheduledtask.ChannelDSHWorkbench {
+		out.DSHNotification = &api.ScheduledTaskDSHNotification{
+			TargetType: api.ScheduledTaskDSHNotificationTargetType(task.DSHNotification.TargetType),
+		}
+		if task.DSHNotification.TargetType == "" {
+			out.DSHNotification.TargetType = api.ScheduledTaskDSHNotificationTargetTypeUSER
+		}
+		if task.DSHNotification.Title != "" {
+			out.DSHNotification.Title = &task.DSHNotification.Title
+		}
+		if task.DSHNotification.Text != "" {
+			out.DSHNotification.Text = &task.DSHNotification.Text
+		}
 	}
 	if task.Window != nil {
 		out.Window = &api.ScheduledTaskWindow{

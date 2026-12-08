@@ -25,8 +25,9 @@ const DefaultThresholdSec = 1800
 type Channel string
 
 const (
-	ChannelSMS     Channel = "SMS"
-	ChannelWebhook Channel = "WEBHOOK"
+	ChannelSMS          Channel = "SMS"
+	ChannelWebhook      Channel = "WEBHOOK"
+	ChannelDSHWorkbench Channel = "DSH_WORKBENCH"
 )
 
 type Status string
@@ -76,6 +77,7 @@ type Task struct {
 	Channel             Channel
 	Recipients          []string
 	SMSContent          string
+	DSHNotification     tasknotify.DSHNotification
 	Status              Status
 	AvailableAgentCount *int
 	UnavailableSinceAt  *time.Time
@@ -107,6 +109,7 @@ type Delivery struct {
 	NextAttemptAt      time.Time
 	ProviderMessageID  string
 	SMSContent         string
+	DSHNotification    tasknotify.DSHNotification
 	LastError          string
 }
 
@@ -246,7 +249,7 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 			return err
 		}
 	}
-	if task.Channel != ChannelSMS && task.Channel != ChannelWebhook {
+	if task.Channel != ChannelSMS && task.Channel != ChannelWebhook && task.Channel != ChannelDSHWorkbench {
 		return &ValidationError{Field: "channel", Rule: "INVALID_CHANNEL"}
 	}
 	if task.Channel == ChannelSMS {
@@ -261,6 +264,23 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 		}
 	} else {
 		task.SMSContent = ""
+	}
+	if task.Channel == ChannelDSHWorkbench {
+		options := &task.DSHNotification
+		if options.TargetType == "" {
+			options.TargetType = tasknotify.DSHTargetUser
+		}
+		options.Title, options.Text = strings.TrimSpace(options.Title), strings.TrimSpace(options.Text)
+		if options.TargetType != tasknotify.DSHTargetUser && options.TargetType != tasknotify.DSHTargetDepartment && options.TargetType != tasknotify.DSHTargetAll ||
+			utf8.RuneCountInString(options.Title) > 200 || utf8.RuneCountInString(options.Text) > 2000 ||
+			strings.ContainsRune(options.Title, 0) || strings.ContainsRune(options.Text, 0) {
+			return &ValidationError{Field: "dshNotification", Rule: "INVALID_DSH_NOTIFICATION"}
+		}
+		if options.TargetType == tasknotify.DSHTargetAll && (len(task.Recipients) != 1 || task.Recipients[0] != "ALL") {
+			return &ValidationError{Field: "recipients", Rule: "INVALID_RECIPIENTS"}
+		}
+	} else {
+		task.DSHNotification = tasknotify.DSHNotification{}
 	}
 	if task.IsEnabled && s.channels[task.Channel] == nil {
 		return &ValidationError{Field: "channel", Rule: "CHANNEL_NOT_CONFIGURED"}
@@ -415,8 +435,9 @@ func newDeliveries(task Task, queues []catalog.Queue, at time.Time, isTest bool)
 		delivery := Delivery{
 			ID: uuid.Must(uuid.NewV7()), TaskID: task.ID, Channel: task.Channel, Recipient: recipient,
 			TaskName: task.Name, QueueName: queueLabel,
-			SMSContent:   task.SMSContent,
-			ThresholdSec: task.ThresholdSec, IsTest: isTest, Status: DeliveryStatusPending,
+			SMSContent:      task.SMSContent,
+			DSHNotification: task.DSHNotification,
+			ThresholdSec:    task.ThresholdSec, IsTest: isTest, Status: DeliveryStatusPending,
 			CreatedAt: at, UpdatedAt: at, NextAttemptAt: at,
 		}
 		if !isTest {
