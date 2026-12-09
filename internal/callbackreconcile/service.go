@@ -33,7 +33,7 @@ import (
 const (
 	PromptVersion     = "CALLBACK_RECONCILE_V4"
 	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-	textModelName     = "qwen-plus"
+	textModelName     = "deepseek-v4.1-flash"
 	defaultTimeout    = 20 * time.Second
 	// V2 sends only the deliverable list from the flow. Keep a conservative
 	// ceiling for long calls; the renderer drops the oldest transcript lines
