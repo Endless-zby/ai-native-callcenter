@@ -7353,6 +7353,8 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["CallbackReconciliationStatus"];
                 callId?: string;
+                /** @description True returns jobs that created at least one callback; false returns jobs that created none. */
+                hasCreatedCallbacks?: boolean;
                 /** @description Include jobs created at or after this instant. */
                 from?: string;
                 /** @description Include jobs created before this instant. */

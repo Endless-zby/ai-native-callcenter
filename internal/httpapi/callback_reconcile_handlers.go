@@ -16,9 +16,10 @@ import (
 // ListCallbackReconciliations pages the durable post-call reconciliation jobs.
 func (s *Server) ListCallbackReconciliations(w http.ResponseWriter, r *http.Request, params api.ListCallbackReconciliationsParams) {
 	filter := store.CallbackReconciliationFilter{
-		CallID: params.CallID,
-		Limit:  intOr(params.Limit, 50),
-		Offset: intOr(params.Offset, 0),
+		CallID:              params.CallID,
+		HasCreatedCallbacks: params.HasCreatedCallbacks,
+		Limit:               intOr(params.Limit, 50),
+		Offset:              intOr(params.Offset, 0),
 	}
 	if params.Status != nil {
 		filter.Status = string(*params.Status)

@@ -5295,6 +5295,12 @@
             "schema": {"type": "string", "format": "uuid"}
           },
           {
+            "name": "hasCreatedCallbacks",
+            "in": "query",
+            "description": "True returns jobs that created at least one callback; false returns jobs that created none.",
+            "schema": {"type": "boolean"}
+          },
+          {
             "name": "from",
             "in": "query",
             "description": "Include jobs created at or after this instant.",

@@ -8,6 +8,9 @@ SELECT *
 FROM callback_reconcile_jobs
 WHERE (sqlc.arg('status')::text = '' OR status = sqlc.arg('status'))
   AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'))
+  AND (sqlc.narg('has_created_callbacks')::boolean IS NULL
+       OR (sqlc.narg('has_created_callbacks')::boolean AND created_count > 0)
+       OR (NOT sqlc.narg('has_created_callbacks')::boolean AND created_count = 0))
   AND created_at >= coalesce(sqlc.narg('from_at')::timestamptz, '-infinity'::timestamptz)
   AND created_at <  coalesce(sqlc.narg('to_at')::timestamptz,   'infinity'::timestamptz)
 ORDER BY created_at DESC, call_id DESC
@@ -18,6 +21,9 @@ SELECT count(*)
 FROM callback_reconcile_jobs
 WHERE (sqlc.arg('status')::text = '' OR status = sqlc.arg('status'))
   AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'))
+  AND (sqlc.narg('has_created_callbacks')::boolean IS NULL
+       OR (sqlc.narg('has_created_callbacks')::boolean AND created_count > 0)
+       OR (NOT sqlc.narg('has_created_callbacks')::boolean AND created_count = 0))
   AND created_at >= coalesce(sqlc.narg('from_at')::timestamptz, '-infinity'::timestamptz)
   AND created_at <  coalesce(sqlc.narg('to_at')::timestamptz,   'infinity'::timestamptz);
 

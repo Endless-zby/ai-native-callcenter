@@ -745,6 +745,12 @@
     "to": "结束时间",
     "invalidRange": "开始时间不能晚于结束时间。",
     "allStatuses": "全部状态",
+    "creationResult": "补录结果",
+    "allCreationResults": "全部补录结果",
+    "creationResults": {
+      "CREATED": "已补录",
+      "NOT_CREATED": "未补录"
+    },
     "noRows": "没有补录记录符合当前条件。",
     "detailTitle": "补录详情",
     "notFound": "未找到补录记录",

@@ -747,6 +747,12 @@
     "to": "End time",
     "invalidRange": "Start time cannot be later than end time.",
     "allStatuses": "All statuses",
+    "creationResult": "Backfill result",
+    "allCreationResults": "All backfill results",
+    "creationResults": {
+      "CREATED": "Backfilled",
+      "NOT_CREATED": "Not backfilled"
+    },
     "noRows": "No reconciliation records match these filters.",
     "detailTitle": "Reconciliation detail",
     "notFound": "Reconciliation record not found",

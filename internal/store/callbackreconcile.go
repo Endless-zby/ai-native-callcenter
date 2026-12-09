@@ -65,12 +65,13 @@ type CallbackReconciliation struct {
 }
 
 type CallbackReconciliationFilter struct {
-	Status string
-	CallID *uuid.UUID
-	From   time.Time
-	To     time.Time
-	Limit  int
-	Offset int
+	Status              string
+	CallID              *uuid.UUID
+	HasCreatedCallbacks *bool
+	From                time.Time
+	To                  time.Time
+	Limit               int
+	Offset              int
 }
 
 func (l *LedgerStore) ListCallbackReconciliations(ctx context.Context, filter CallbackReconciliationFilter) ([]CallbackReconciliation, int64, error) {
@@ -81,13 +82,15 @@ func (l *LedgerStore) ListCallbackReconciliations(ctx context.Context, filter Ca
 		filter.Offset = 0
 	}
 	count, err := l.q.CountCallbackReconciliations(ctx, queries.CountCallbackReconciliationsParams{
-		Status: filter.Status, CallID: filter.CallID, FromAt: stampOrNull(filter.From), ToAt: stampOrNull(filter.To),
+		Status: filter.Status, CallID: filter.CallID, HasCreatedCallbacks: filter.HasCreatedCallbacks,
+		FromAt: stampOrNull(filter.From), ToAt: stampOrNull(filter.To),
 	})
 	if err != nil {
 		return nil, 0, err
 	}
 	rows, err := l.q.ListCallbackReconciliations(ctx, queries.ListCallbackReconciliationsParams{
-		Status: filter.Status, CallID: filter.CallID, FromAt: stampOrNull(filter.From), ToAt: stampOrNull(filter.To),
+		Status: filter.Status, CallID: filter.CallID, HasCreatedCallbacks: filter.HasCreatedCallbacks,
+		FromAt: stampOrNull(filter.From), ToAt: stampOrNull(filter.To),
 		PageLimit: int32(filter.Limit), PageOffset: int32(filter.Offset),
 	})
 	if err != nil {

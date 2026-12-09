@@ -4442,6 +4442,9 @@ type ListCallbackReconciliationsParams struct {
 	Status *CallbackReconciliationStatus `form:"status,omitempty" json:"status,omitempty"`
 	CallID *openapi_types.UUID           `form:"callId,omitempty" json:"callId,omitempty"`
 
+	// HasCreatedCallbacks True returns jobs that created at least one callback; false returns jobs that created none.
+	HasCreatedCallbacks *bool `form:"hasCreatedCallbacks,omitempty" json:"hasCreatedCallbacks,omitempty"`
+
 	// From Include jobs created at or after this instant.
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
 
@@ -6719,6 +6722,19 @@ func (siw *ServerInterfaceWrapper) ListCallbackReconciliations(w http.ResponseWr
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hasCreatedCallbacks" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hasCreatedCallbacks", r.URL.Query(), &params.HasCreatedCallbacks, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hasCreatedCallbacks"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hasCreatedCallbacks", Err: err})
 		}
 		return
 	}

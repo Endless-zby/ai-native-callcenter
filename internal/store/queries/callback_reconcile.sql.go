@@ -77,21 +77,26 @@ SELECT count(*)
 FROM callback_reconcile_jobs
 WHERE ($1::text = '' OR status = $1)
   AND ($2::uuid IS NULL OR call_id = $2)
-  AND created_at >= coalesce($3::timestamptz, '-infinity'::timestamptz)
-  AND created_at <  coalesce($4::timestamptz,   'infinity'::timestamptz)
+  AND ($3::boolean IS NULL
+       OR ($3::boolean AND created_count > 0)
+       OR (NOT $3::boolean AND created_count = 0))
+  AND created_at >= coalesce($4::timestamptz, '-infinity'::timestamptz)
+  AND created_at <  coalesce($5::timestamptz,   'infinity'::timestamptz)
 `
 
 type CountCallbackReconciliationsParams struct {
-	Status string             `json:"status"`
-	CallID *uuid.UUID         `json:"callId"`
-	FromAt pgtype.Timestamptz `json:"fromAt"`
-	ToAt   pgtype.Timestamptz `json:"toAt"`
+	Status              string             `json:"status"`
+	CallID              *uuid.UUID         `json:"callId"`
+	HasCreatedCallbacks *bool              `json:"hasCreatedCallbacks"`
+	FromAt              pgtype.Timestamptz `json:"fromAt"`
+	ToAt                pgtype.Timestamptz `json:"toAt"`
 }
 
 func (q *Queries) CountCallbackReconciliations(ctx context.Context, arg CountCallbackReconciliationsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countCallbackReconciliations,
 		arg.Status,
 		arg.CallID,
+		arg.HasCreatedCallbacks,
 		arg.FromAt,
 		arg.ToAt,
 	)
@@ -243,25 +248,30 @@ SELECT call_id, status, attempts, next_attempt_at, worker_id, claim_token, lease
 FROM callback_reconcile_jobs
 WHERE ($1::text = '' OR status = $1)
   AND ($2::uuid IS NULL OR call_id = $2)
-  AND created_at >= coalesce($3::timestamptz, '-infinity'::timestamptz)
-  AND created_at <  coalesce($4::timestamptz,   'infinity'::timestamptz)
+  AND ($3::boolean IS NULL
+       OR ($3::boolean AND created_count > 0)
+       OR (NOT $3::boolean AND created_count = 0))
+  AND created_at >= coalesce($4::timestamptz, '-infinity'::timestamptz)
+  AND created_at <  coalesce($5::timestamptz,   'infinity'::timestamptz)
 ORDER BY created_at DESC, call_id DESC
-LIMIT $6 OFFSET $5
+LIMIT $7 OFFSET $6
 `
 
 type ListCallbackReconciliationsParams struct {
-	Status     string             `json:"status"`
-	CallID     *uuid.UUID         `json:"callId"`
-	FromAt     pgtype.Timestamptz `json:"fromAt"`
-	ToAt       pgtype.Timestamptz `json:"toAt"`
-	PageOffset int32              `json:"pageOffset"`
-	PageLimit  int32              `json:"pageLimit"`
+	Status              string             `json:"status"`
+	CallID              *uuid.UUID         `json:"callId"`
+	HasCreatedCallbacks *bool              `json:"hasCreatedCallbacks"`
+	FromAt              pgtype.Timestamptz `json:"fromAt"`
+	ToAt                pgtype.Timestamptz `json:"toAt"`
+	PageOffset          int32              `json:"pageOffset"`
+	PageLimit           int32              `json:"pageLimit"`
 }
 
 func (q *Queries) ListCallbackReconciliations(ctx context.Context, arg ListCallbackReconciliationsParams) ([]CallbackReconcileJob, error) {
 	rows, err := q.db.Query(ctx, listCallbackReconciliations,
 		arg.Status,
 		arg.CallID,
+		arg.HasCreatedCallbacks,
 		arg.FromAt,
 		arg.ToAt,
 		arg.PageOffset,

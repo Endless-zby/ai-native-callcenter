@@ -23,11 +23,14 @@ const PAGE_SIZE = 50
 const STATUSES: Array<CallbackReconciliationStatus | ''> = [
   '', 'PENDING', 'RUNNING', 'RETRY', 'DONE', 'FAILED',
 ]
+const CREATION_RESULTS = ['', 'CREATED', 'NOT_CREATED'] as const
+type CreationResult = typeof CREATION_RESULTS[number]
 
 function CallbackReconciliationListPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const [status, setStatus] = useState<CallbackReconciliationStatus | ''>('')
+  const [creationResult, setCreationResult] = useState<CreationResult>('')
   const [callId, setCallId] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -40,6 +43,7 @@ function CallbackReconciliationListPage() {
     {
       status: status || undefined,
       callId: trimmedCallId || undefined,
+      hasCreatedCallbacks: creationResult === '' ? undefined : creationResult === 'CREATED',
       from: from ? new Date(from).toISOString() : undefined,
       to: to ? new Date(new Date(to).getTime() + 60_000).toISOString() : undefined,
       limit: PAGE_SIZE,
@@ -63,7 +67,7 @@ function CallbackReconciliationListPage() {
         description={t('callbackReconciliations.hint')}
       />
 
-      <div className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_180px_220px_220px]">
+      <div className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_160px_160px_220px_220px]">
         <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
           <span>{t('callbackReconciliations.callId')}</span>
             <Input
@@ -75,6 +79,23 @@ function CallbackReconciliationListPage() {
                 setPage(0)
               }}
             />
+        </label>
+        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+          <span>{t('callbackReconciliations.creationResult')}</span>
+          <Select
+            value={creationResult}
+            ariaLabel={t('callbackReconciliations.creationResult')}
+            onChange={(next) => {
+              setCreationResult(next as CreationResult)
+              setPage(0)
+            }}
+            options={CREATION_RESULTS.map((value) => ({
+              value,
+              label: value === ''
+                ? t('callbackReconciliations.allCreationResults')
+                : t(`callbackReconciliations.creationResults.${value}`),
+            }))}
+          />
         </label>
         <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
           <span>{t('callbackReconciliations.status')}</span>

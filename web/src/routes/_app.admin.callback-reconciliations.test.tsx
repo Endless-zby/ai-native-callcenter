@@ -46,7 +46,7 @@ describe('callback reconciliation list', () => {
     expect(await screen.findByText('qwen-plus')).toBeInTheDocument()
     expect(screen.getByText('2 / 1 / 1')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'FAILED' } })
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'FAILED' } })
     await waitFor(() => expect(app.backend.requests.at(-1)?.path).toContain('status=FAILED'))
 
     await app.user.click(screen.getByText(callId))
@@ -84,6 +84,27 @@ describe('callback reconciliation list', () => {
       const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
       expect(url.searchParams.get('from')).toBe(expectedFrom)
       expect(url.searchParams.get('to')).toBe(expectedTo)
+    })
+  })
+
+  it('filters by whether the reconciliation created callbacks', async () => {
+    const app = renderApp('/admin/callback-reconciliations', {
+      handle: ({ path }) => path.startsWith('/callback-reconciliations')
+        ? { items: [summary], total: 1 }
+        : undefined,
+    })
+    await screen.findByText('qwen-plus')
+
+    fireEvent.change(screen.getByLabelText('Backfill result'), { target: { value: 'CREATED' } })
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.searchParams.get('hasCreatedCallbacks')).toBe('true')
+    })
+
+    fireEvent.change(screen.getByLabelText('Backfill result'), { target: { value: 'NOT_CREATED' } })
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.searchParams.get('hasCreatedCallbacks')).toBe('false')
     })
   })
 })
