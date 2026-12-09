@@ -50,38 +50,65 @@ func TestAValidMissingCallbackIsNotRejectedForAnIncorrectSummaryCount(t *testing
 	}
 }
 
-func TestPromptKeepsBusinessPolicyAndDropsHTTPConfiguration(t *testing.T) {
+func TestPromptKeepsOnlyDeliverableItemsFromTheFlow(t *testing.T) {
 	raw := json.RawMessage(`{
 		"id":"hotel","entry":"hotel","initialNode":"welcome",
 		"global":{"persona":{"zh":"酒店前台"},"rules":{"zh":["配送需要登记"]},"alwaysAllowedTools":["take_message"],"voice":"v"},
-		"nodes":{"welcome":{"instruction":{"zh":"了解需求"},"tools":["order_lookup"],"transitions":[],"announce":{"zh":"欢迎"}}},
+		"nodes":{"welcome":{"instruction":{"zh":"了解需求\n【可送物品】\n矿泉水、成人拖鞋"},"tools":["order_lookup"],"transitions":[],"announce":{"zh":"欢迎"}}},
 		"tools":{"order_lookup":{"http":{"baseUrl":"https://private.example","headers":{"Authorization":"secret"}}}}
 	}`)
 	prompt, err := buildPrompt(store.CDR{CallType: "INBOUND", FromNumber: "913"}, raw, nil, nil, 24000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"酒店前台", "配送需要登记", "take_message", "了解需求"} {
+	for _, want := range []string{`"trustedCallerNumber":"913"`, `"deliverableItems":["矿泉水","成人拖鞋"]`} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lacks %q: %s", want, prompt)
 		}
 	}
-	for _, forbidden := range []string{"private.example", "Authorization", "secret", `"voice"`, `"announce"`} {
+	for _, forbidden := range []string{
+		"酒店前台", "配送需要登记", "take_message", "了解需求", "order_lookup",
+		"private.example", "Authorization", "secret", `"voice"`, `"announce"`, `"transitions"`,
+	} {
 		if strings.Contains(prompt, forbidden) {
-			t.Errorf("prompt contains technical field %q: %s", forbidden, prompt)
+			t.Errorf("prompt contains non-deliverable flow content %q: %s", forbidden, prompt)
 		}
 	}
 }
 
-func TestPromptRendersTheTrustedCallerIntoFlowPolicy(t *testing.T) {
+func TestPromptCarriesTheTrustedCallerWithoutTheFlowTemplate(t *testing.T) {
 	raw := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
 	prompt, err := buildPrompt(store.CDR{CallType: "INBOUND", FromNumber: "913"}, raw, nil, nil, 24000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(prompt, `"trustedCallerNumber":"913"`) || !strings.Contains(prompt, "message以913房开头") ||
-		strings.Contains(prompt, "{slots.caller}") {
-		t.Fatalf("caller was not rendered into prompt: %s", prompt)
+	if !strings.Contains(prompt, `"trustedCallerNumber":"913"`) || strings.Contains(prompt, "message以") ||
+		strings.Contains(prompt, "slots.caller") {
+		t.Fatalf("prompt leaked the flow template or lost the trusted caller: %s", prompt)
+	}
+}
+
+func TestPromptCompactsTheTranscriptAndExistingCallbacks(t *testing.T) {
+	raw := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"【可送物品】\n矿泉水"}}}}`)
+	lines := []store.TranscriptLine{
+		{Seq: 1, Speaker: store.SpeakerCustomer, Kind: store.TranscriptKindText, Content: map[string]any{"text": "送瓶水"}},
+		{Seq: 2, Speaker: store.SpeakerBot, Kind: store.TranscriptKindText, Content: map[string]any{"text": "好的"}},
+		{Seq: 3, Speaker: store.SpeakerBot, Kind: store.TranscriptKindToolCall, Content: map[string]any{"text": "take_message"}},
+	}
+	callbacks := []store.Callback{{Message: "913房送一瓶矿泉水", Status: "OPEN"}}
+	prompt, err := buildPrompt(store.CDR{CallType: "INBOUND", FromNumber: "913"}, raw, lines, callbacks, 24000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"送瓶水", "好的", "913房送一瓶矿泉水"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lacks %q: %s", want, prompt)
+		}
+	}
+	for _, forbidden := range []string{"take_message", `"status":"OPEN"`, `"toolName"`} {
+		if strings.Contains(prompt, forbidden) {
+			t.Errorf("prompt contains unnecessary transcript or callback data %q: %s", forbidden, prompt)
+		}
 	}
 }
 
@@ -96,6 +123,17 @@ func TestMessageFactsRejectAnInventedRoomAndAcceptTheTrustedRoom(t *testing.T) {
 	good := modelAnswer{MissingCallbacks: []missingCallback{{Message: "913房送瓶水", EvidenceSeqs: []int{3}, PolicyEvidence: "矿泉水"}}}
 	if err := validateMessageFacts(good, lines, flowPolicy, "913"); err != nil {
 		t.Fatalf("the trusted room was refused: %v", err)
+	}
+}
+
+func TestRequiredRoomPrefixIsAppliedOutsideTheModel(t *testing.T) {
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头\n【可送物品】\n矿泉水"}}}}`)
+	answer := modelAnswer{MissingCallbacks: []missingCallback{{
+		Message: "送一瓶矿泉水", EvidenceSeqs: []int{3}, PolicyEvidence: "矿泉水",
+	}}}
+	answer = applyRequiredRoomPrefix(answer, flowPolicy, "913")
+	if got := answer.MissingCallbacks[0].Message; got != "913房送一瓶矿泉水" {
+		t.Fatalf("message = %q", got)
 	}
 }
 
@@ -153,6 +191,19 @@ func TestDeliveryNeedsConcreteEvidenceFromTheDeliverableList(t *testing.T) {
 	}}}
 	if err := validateMessageFacts(mapped, lines, flowPolicy, "913"); err != nil {
 		t.Fatalf("the model's semantic match to a real list item was refused: %v", err)
+	}
+}
+
+func TestAListedItemDoesNotAuthorizeANonDeliveryCallback(t *testing.T) {
+	lines := []store.TranscriptLine{{Seq: 1, Speaker: store.SpeakerCustomer,
+		Kind: store.TranscriptKindText, Content: map[string]any{"text": "矿泉水味道不好，我要投诉"}}}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"【可送物品】\n矿泉水"}}}}`)
+	answer := modelAnswer{MissingCallbacks: []missingCallback{{
+		Message: "投诉矿泉水味道", EvidenceSeqs: []int{1}, PolicyEvidence: "矿泉水",
+	}}}
+	if err := validateMessageFacts(answer, lines, flowPolicy, "913"); err == nil ||
+		!strings.Contains(err.Error(), "not an explicit delivery") {
+		t.Fatalf("non-delivery callback was accepted: %v", err)
 	}
 }
 

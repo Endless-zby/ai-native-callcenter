@@ -11977,6 +11977,7 @@
                 "type": "array",
                 "items": {"type": "string", "format": "uuid"}
               },
+              "modelInput": {"type": "object", "additionalProperties": true},
               "modelOutput": {"type": "object", "additionalProperties": true},
               "startedAt": {"type": "string", "format": "date-time"}
             },

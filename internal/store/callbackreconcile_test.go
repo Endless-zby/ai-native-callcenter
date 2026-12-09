@@ -28,7 +28,8 @@ func TestCallbackReconciliationCreatesCallbacksAndFinishesAtomically(t *testing.
 	revisionID := uuid.Must(uuid.NewV7())
 	created, err := ledger.CompleteCallbackReconcile(ctx, claim, CallbackReconcileResult{
 		FlowRevisionID: revisionID, PromptVersion: "V1", Model: "m", ExpectedCount: 2,
-		ExistingCount: 0, ModelOutput: []byte(`{"expectedCount":2}`), PhoneNumber: "13800138000",
+		ExistingCount: 0, ModelInput: []byte(`{"messages":[{"role":"user","content":"request"}]}`),
+		ModelOutput: []byte(`{"expectedCount":2}`), PhoneNumber: "13800138000",
 		MissingMessages: []string{"送一双拖鞋", "送一双拖鞋", "送两瓶水"},
 	})
 	if err != nil {
@@ -40,10 +41,10 @@ func TestCallbackReconciliationCreatesCallbacksAndFinishesAtomically(t *testing.
 	if _, err := ledger.CompleteCallbackReconcile(ctx, claim, CallbackReconcileResult{}); !errors.Is(err, ErrCallbackReconcileClaimLost) {
 		t.Fatalf("repeat completion error = %v, want claim lost", err)
 	}
-	var status string
+	var status, input string
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT status, created_count FROM callback_reconcile_jobs WHERE call_id=$1`, callID).
-		Scan(&status, &count); err != nil || status != "DONE" || count != 2 {
-		t.Fatalf("job = %s/%d, err %v", status, count, err)
+	if err := pool.QueryRow(ctx, `SELECT status, created_count, model_input::text FROM callback_reconcile_jobs WHERE call_id=$1`, callID).
+		Scan(&status, &count, &input); err != nil || status != "DONE" || count != 2 || input == "" {
+		t.Fatalf("job = %s/%d input=%q, err %v", status, count, input, err)
 	}
 }

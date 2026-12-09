@@ -29,6 +29,7 @@ const detail: CallbackReconciliationDetail = {
   workerId: 'worker-a',
   promptVersion: 'callback-reconcile-v1',
   createdCallbackIds: ['0199f3a2-7c41-7d22-9b1e-000000000002'],
+  modelInput: { model: 'qwen-plus', messages: [{ role: 'user', content: '{"deliverableItems":["成人拖鞋"]}' }] },
   modelOutput: { expectedCount: 2, missingMessages: ['送一双拖鞋'] },
 }
 
@@ -97,6 +98,7 @@ describe('callback reconciliation detail', () => {
 
     expect(await screen.findByText('worker-a')).toBeInTheDocument()
     expect(screen.getByText('callback-reconcile-v1')).toBeInTheDocument()
+    expect(screen.getByText(/deliverableItems/)).toBeInTheDocument()
     expect(screen.getByText(/送一双拖鞋/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: callId })).toHaveAttribute('href', `/admin/cdr/${callId}`)
   })

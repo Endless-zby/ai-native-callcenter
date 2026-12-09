@@ -2064,6 +2064,7 @@ type CallbackReconciliationDetail struct {
 	LastError          string                       `json:"lastError"`
 	LeaseUntil         *time.Time                   `json:"leaseUntil,omitempty"`
 	Model              string                       `json:"model"`
+	ModelInput         *map[string]interface{}      `json:"modelInput,omitempty"`
 	ModelOutput        *map[string]interface{}      `json:"modelOutput,omitempty"`
 	NextAttemptAt      time.Time                    `json:"nextAttemptAt"`
 	PromptVersion      string                       `json:"promptVersion"`

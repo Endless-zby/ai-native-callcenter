@@ -28,6 +28,7 @@ func TestCallbackReconciliationAPIShapes(t *testing.T) {
 		ExistingCount:      1,
 		CreatedCount:       1,
 		CreatedCallbackIDs: []uuid.UUID{callbackID},
+		ModelInput:         map[string]any{"model": "qwen-plus"},
 		ModelOutput:        map[string]any{"expectedCount": float64(2)},
 		CreatedAt:          now,
 		CompletedAt:        &now,
@@ -38,7 +39,7 @@ func TestCallbackReconciliationAPIShapes(t *testing.T) {
 		t.Fatalf("unexpected summary: %+v", summary)
 	}
 	detail := callbackReconciliationDetailOf(row)
-	if detail.ModelOutput == nil || detail.CompletedAt == nil || len(detail.CreatedCallbackIDs) != 1 {
+	if detail.ModelInput == nil || detail.ModelOutput == nil || detail.CompletedAt == nil || len(detail.CreatedCallbackIDs) != 1 {
 		t.Fatalf("detail lost stored fields: %+v", detail)
 	}
 }

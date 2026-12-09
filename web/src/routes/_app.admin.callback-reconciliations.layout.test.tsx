@@ -37,6 +37,7 @@ function detail(overrides: Partial<CallbackReconciliationDetail> = {}): Callback
     flowRevisionId: '0199f3a2-7c41-7d22-9b1e-000000000003',
     promptVersion: 'callback-reconcile-v1',
     createdCallbackIds: ['0199f3a2-7c41-7d22-9b1e-000000000004'],
+    modelInput: { system: asciiRun(6000, 3), user: nestedJson(12) },
     modelOutput: nestedJson(12) as Record<string, unknown>,
     ...overrides,
   }

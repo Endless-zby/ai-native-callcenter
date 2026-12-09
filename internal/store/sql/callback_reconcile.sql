@@ -70,7 +70,8 @@ SET status = 'DONE', worker_id = '', claim_token = NULL, lease_until = NULL,
     flow_revision_id = sqlc.arg('flow_revision_id'), prompt_version = sqlc.arg('prompt_version'),
     model = sqlc.arg('model'), expected_count = sqlc.arg('expected_count'),
     existing_count = sqlc.arg('existing_count'), created_count = sqlc.arg('created_count'),
-    created_callback_ids = sqlc.arg('created_callback_ids'), model_output = sqlc.arg('model_output'),
+    created_callback_ids = sqlc.arg('created_callback_ids'), model_input = sqlc.arg('model_input'),
+    model_output = sqlc.arg('model_output'),
     last_error = '', completed_at = now()
 WHERE call_id = sqlc.arg('call_id') AND status = 'RUNNING'
   AND claim_token = sqlc.arg('claim_token');

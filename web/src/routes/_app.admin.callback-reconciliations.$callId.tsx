@@ -39,6 +39,7 @@ function CallbackReconciliationDetailPage() {
   }
 
   const formatTime = (value?: string) => value ? dateFormat.format(new Date(value)) : '—'
+  const modelInput = data.modelInput === undefined ? '—' : JSON.stringify(data.modelInput, null, 2)
   const modelOutput = data.modelOutput === undefined ? '—' : JSON.stringify(data.modelOutput, null, 2)
 
   return (
@@ -100,6 +101,12 @@ function CallbackReconciliationDetailPage() {
           )}
         </Section>
       </div>
+
+      <Section title={t('callbackReconciliations.modelInput')} className="mt-4">
+        <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs wrap-anywhere">
+          {modelInput}
+        </pre>
+      </Section>
 
       <Section title={t('callbackReconciliations.modelOutput')} className="mt-4">
         <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs wrap-anywhere">

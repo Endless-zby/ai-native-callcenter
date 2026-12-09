@@ -769,6 +769,7 @@
     "startedAt": "Started",
     "nextAttemptAt": "Next attempt",
     "completedAt": "Completed",
+    "modelInput": "Model input",
     "modelOutput": "Raw model output",
     "noCreatedCallbacks": "This run created no callbacks.",
     "sections": {

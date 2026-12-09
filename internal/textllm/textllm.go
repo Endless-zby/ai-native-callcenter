@@ -97,8 +97,8 @@ type chatResponse struct {
 	} `json:"error"`
 }
 
-// Complete implements Client.
-func (h *HTTP) Complete(ctx context.Context, req Request) (string, error) {
+// RequestJSON returns the exact credential-free body Complete sends.
+func (h *HTTP) RequestJSON(req Request) ([]byte, error) {
 	body := chatRequest{Model: h.cfg.Model, Temperature: 0}
 	if req.System != "" {
 		body.Messages = append(body.Messages, chatMessage{Role: "system", Content: req.System})
@@ -107,7 +107,12 @@ func (h *HTTP) Complete(ctx context.Context, req Request) (string, error) {
 	if req.JSON {
 		body.ResponseFormat = map[string]string{"type": "json_object"}
 	}
-	raw, err := json.Marshal(body)
+	return json.Marshal(body)
+}
+
+// Complete implements Client.
+func (h *HTTP) Complete(ctx context.Context, req Request) (string, error) {
+	raw, err := h.RequestJSON(req)
 	if err != nil {
 		return "", fmt.Errorf("textllm: encode request: %w", err)
 	}

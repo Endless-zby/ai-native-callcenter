@@ -31,15 +31,14 @@ import (
 )
 
 const (
-	PromptVersion     = "CALLBACK_RECONCILE_V1"
+	PromptVersion     = "CALLBACK_RECONCILE_V2"
 	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 	textModelName     = "qwen-plus"
 	defaultTimeout    = 20 * time.Second
-	// A published hotel flow can exceed 30k characters before the call's small
-	// transcript is added. Qwen Plus has ample context for this bounded prompt;
-	// the renderer still drops the oldest transcript lines if the total exceeds
-	// this ceiling.
-	defaultBudgetChars  = 64000
+	// V2 sends only the deliverable list from the flow. Keep a conservative
+	// ceiling for long calls; the renderer drops the oldest transcript lines
+	// while preserving later corrections and cancellations.
+	defaultBudgetChars  = 24000
 	defaultPollInterval = 5 * time.Second
 	defaultSettle       = 2 * time.Second
 	defaultMaxAttempts  = 3
@@ -228,6 +227,13 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return err
 	}
+	deliverables, err := deliverableItemList(rawSpec)
+	if err != nil {
+		return err
+	}
+	if len(deliverables) == 0 {
+		return s.completeSkipped(ctx, j)
+	}
 	callbacks, total, err := s.ledger.ListCallbacks(ctx, "", &j.CallID, 200, 0)
 	if err != nil {
 		return fmt.Errorf("read callbacks: %w", err)
@@ -250,7 +256,8 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return fmt.Errorf("build text model: %w", err)
 	}
-	rawAnswer, err := llm.Complete(ctx, textllm.Request{System: systemPrompt, User: prompt, JSON: true})
+	modelRequest := textllm.Request{System: systemPrompt, User: prompt, JSON: true}
+	rawAnswer, err := llm.Complete(ctx, modelRequest)
 	if err != nil {
 		return fmt.Errorf("text model: %w", err)
 	}
@@ -263,6 +270,7 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 		s.log.WarnContext(ctx, "removed explicitly refused callback requests",
 			"callId", j.CallID, "removedCount", refused)
 	}
+	answer = applyRequiredRoomPrefix(answer, rawSpec, trustedCallerNumber(cdr))
 	if err := validateMessageFacts(answer, lines, rawSpec, trustedCallerNumber(cdr)); err != nil {
 		return err
 	}
@@ -273,6 +281,10 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 		answer.ExpectedCount = correctExpected
 	}
 	modelOutput, _ := json.Marshal(answer)
+	modelInput, err := llm.RequestJSON(modelRequest)
+	if err != nil {
+		return fmt.Errorf("encode successful model input: %w", err)
+	}
 
 	phone, ok := callbackNumber(cdr, s.country, s.dialForm)
 	if !ok && len(answer.MissingCallbacks) > 0 {
@@ -282,7 +294,7 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return fmt.Errorf("read DID fallback queue: %w", err)
 	}
-	created, err := s.commit(ctx, j, revisionID, answer, modelOutput, int(total), phone, queueID)
+	created, err := s.commit(ctx, j, revisionID, answer, modelInput, modelOutput, int(total), phone, queueID)
 	if err != nil {
 		return err
 	}
@@ -320,9 +332,9 @@ func (s *Service) flowRevision(ctx context.Context, j store.CallbackReconcileCla
 			return uuid.Nil, nil, errors.New("flow has no published revision")
 		}
 		revisionID = summary.PublishedRevisionID
-		if err := s.ledger.PinCallbackReconcileFlow(ctx, j, *revisionID, PromptVersion, textModelName); err != nil {
-			return uuid.Nil, nil, err
-		}
+	}
+	if err := s.ledger.PinCallbackReconcileFlow(ctx, j, *revisionID, PromptVersion, textModelName); err != nil {
+		return uuid.Nil, nil, err
 	}
 	revision, err := s.flows.Revision(ctx, flowID, *revisionID)
 	if err != nil {
@@ -420,6 +432,28 @@ func stripFence(raw string) string {
 
 func normalizeMessage(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
+func applyRequiredRoomPrefix(answer modelAnswer, flowPolicy json.RawMessage, trustedCaller string) modelAnswer {
+	if trustedCaller == "" {
+		return answer
+	}
+	policy := string(flowPolicy)
+	prefix := ""
+	if strings.Contains(policy, "{slots.caller}房") {
+		prefix = trustedCaller + "房"
+	} else if strings.Contains(strings.ToLower(policy), "{slots.caller} room") {
+		prefix = trustedCaller + " room "
+	}
+	if prefix == "" {
+		return answer
+	}
+	for i := range answer.MissingCallbacks {
+		if !strings.HasPrefix(strings.ToLower(answer.MissingCallbacks[i].Message), strings.ToLower(prefix)) {
+			answer.MissingCallbacks[i].Message = prefix + strings.TrimSpace(answer.MissingCallbacks[i].Message)
+		}
+	}
+	return answer
+}
+
 var asciiNumber = regexp.MustCompile(`[0-9]+`)
 
 var refusalMarkers = []string{
@@ -451,7 +485,6 @@ func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flow
 	}
 	requiresFixedRoom := strings.Contains(string(flowPolicy), "{slots.caller}房") ||
 		strings.Contains(string(flowPolicy), "{slots.caller} room")
-	policyText := string(flowPolicy)
 	deliverables := deliverableItems(flowPolicy)
 	for _, item := range answer.MissingCallbacks {
 		if requiresFixedRoom && trustedCaller != "" &&
@@ -469,11 +502,11 @@ func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flow
 				return fmt.Errorf("callback evidence seq %d has no customer text", seq)
 			}
 		}
-		if !strings.Contains(policyText, item.PolicyEvidence) {
+		if !deliverables[normalizePolicyItem(item.PolicyEvidence)] {
 			return fmt.Errorf("callback policy evidence is not present in the published flow: %q", item.PolicyEvidence)
 		}
-		if isDeliveryMessage(item.Message) && !deliverables[normalizePolicyItem(item.PolicyEvidence)] {
-			return fmt.Errorf("delivery policy evidence is not a concrete deliverable item: %q", item.PolicyEvidence)
+		if !isDeliveryMessage(item.Message) {
+			return fmt.Errorf("callback message is not an explicit delivery request: %q", item.Message)
 		}
 	}
 	return nil
@@ -486,9 +519,22 @@ var deliverableSections = []*regexp.Regexp{
 
 func deliverableItems(flowPolicy json.RawMessage) map[string]bool {
 	items := map[string]bool{}
-	var policy any
-	if json.Unmarshal(flowPolicy, &policy) != nil {
+	list, err := deliverableItemList(flowPolicy)
+	if err != nil {
 		return items
+	}
+	for _, item := range list {
+		items[normalizePolicyItem(item)] = true
+	}
+	return items
+}
+
+func deliverableItemList(flowPolicy json.RawMessage) ([]string, error) {
+	list := []string{}
+	seen := map[string]bool{}
+	var policy any
+	if err := json.Unmarshal(flowPolicy, &policy); err != nil {
+		return nil, fmt.Errorf("decode published flow policy: %w", err)
 	}
 	walkPolicyStrings(policy, func(text string) {
 		for _, section := range deliverableSections {
@@ -499,14 +545,16 @@ func deliverableItems(flowPolicy json.RawMessage) map[string]bool {
 				for _, item := range strings.FieldsFunc(match[1], func(r rune) bool {
 					return r == ',' || r == '，' || r == '、'
 				}) {
-					if normalized := normalizePolicyItem(item); normalized != "" {
-						items[normalized] = true
+					item = strings.TrimSpace(item)
+					if normalized := normalizePolicyItem(item); normalized != "" && !seen[normalized] {
+						seen[normalized] = true
+						list = append(list, item)
 					}
 				}
 			}
 		}
 	})
-	return items
+	return list, nil
 }
 
 func walkPolicyStrings(value any, visit func(string)) {
@@ -612,14 +660,15 @@ func isHan(r rune) bool {
 }
 
 func (s *Service) commit(ctx context.Context, j store.CallbackReconcileClaim, revisionID uuid.UUID, answer modelAnswer,
-	modelOutput []byte, existingCount int, phone string, queueID *uuid.UUID) ([]store.Callback, error) {
+	modelInput, modelOutput []byte, existingCount int, phone string, queueID *uuid.UUID) ([]store.Callback, error) {
 	messages := make([]string, 0, len(answer.MissingCallbacks))
 	for _, missing := range answer.MissingCallbacks {
 		messages = append(messages, missing.Message)
 	}
 	return s.ledger.CompleteCallbackReconcile(ctx, j, store.CallbackReconcileResult{
 		FlowRevisionID: revisionID, PromptVersion: PromptVersion, Model: textModelName,
-		ExpectedCount: answer.ExpectedCount, ExistingCount: existingCount, ModelOutput: modelOutput,
+		ExpectedCount: answer.ExpectedCount, ExistingCount: existingCount,
+		ModelInput: modelInput, ModelOutput: modelOutput,
 		PhoneNumber: phone, QueueID: queueID, MissingMessages: messages,
 	})
 }

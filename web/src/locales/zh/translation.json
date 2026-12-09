@@ -767,6 +767,7 @@
     "startedAt": "开始时间",
     "nextAttemptAt": "下次尝试时间",
     "completedAt": "完成时间",
+    "modelInput": "模型实际输入",
     "modelOutput": "模型原始结果",
     "noCreatedCallbacks": "本次没有新增回访。",
     "sections": {

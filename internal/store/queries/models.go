@@ -146,6 +146,8 @@ type CallbackReconcileJob struct {
 	StartedAt pgtype.Timestamptz `json:"startedAt"`
 	// 任务最终完成或彻底失败的时间
 	CompletedAt pgtype.Timestamptz `json:"completedAt"`
+	// 成功补录时实际发送给文本模型的请求内容，不包含API密钥和Authorization请求头；失败任务为空
+	ModelInput []byte `json:"modelInput"`
 }
 
 type Campaign struct {

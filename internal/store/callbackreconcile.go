@@ -31,6 +31,7 @@ type CallbackReconcileResult struct {
 	Model           string
 	ExpectedCount   int
 	ExistingCount   int
+	ModelInput      []byte
 	ModelOutput     []byte
 	PhoneNumber     string
 	QueueID         *uuid.UUID
@@ -55,6 +56,7 @@ type CallbackReconciliation struct {
 	ExistingCount      int            `json:"existingCount"`
 	CreatedCount       int            `json:"createdCount"`
 	CreatedCallbackIDs []uuid.UUID    `json:"createdCallbackIds"`
+	ModelInput         map[string]any `json:"modelInput,omitempty"`
 	ModelOutput        map[string]any `json:"modelOutput,omitempty"`
 	LastError          string         `json:"lastError"`
 	CreatedAt          time.Time      `json:"createdAt"`
@@ -117,6 +119,9 @@ func callbackReconciliationFromRow(row queries.CallbackReconcileJob) CallbackRec
 	}
 	if len(row.ModelOutput) > 0 {
 		_ = json.Unmarshal(row.ModelOutput, &out.ModelOutput)
+	}
+	if len(row.ModelInput) > 0 {
+		_ = json.Unmarshal(row.ModelInput, &out.ModelInput)
 	}
 	return out
 }
@@ -220,7 +225,8 @@ func (l *LedgerStore) CompleteCallbackReconcile(ctx context.Context, claim Callb
 	n, err := q.FinishCallbackReconcile(ctx, queries.FinishCallbackReconcileParams{
 		FlowRevisionID: &in.FlowRevisionID, PromptVersion: in.PromptVersion, Model: in.Model,
 		ExpectedCount: int32(in.ExpectedCount), ExistingCount: int32(in.ExistingCount),
-		CreatedCount: int32(len(created)), CreatedCallbackIDs: createdIDs, ModelOutput: in.ModelOutput,
+		CreatedCount: int32(len(created)), CreatedCallbackIDs: createdIDs,
+		ModelInput: in.ModelInput, ModelOutput: in.ModelOutput,
 		CallID: claim.CallID, ClaimToken: &claim.ClaimToken,
 	})
 	if err != nil {

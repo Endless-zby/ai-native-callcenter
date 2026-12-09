@@ -99,5 +99,8 @@ func callbackReconciliationDetailOf(row store.CallbackReconciliation) api.Callba
 	if row.ModelOutput != nil {
 		detail.ModelOutput = &row.ModelOutput
 	}
+	if row.ModelInput != nil {
+		detail.ModelInput = &row.ModelInput
+	}
 	return detail
 }

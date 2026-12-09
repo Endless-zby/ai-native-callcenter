@@ -3532,6 +3532,9 @@ export interface components {
             flowRevisionId?: string;
             promptVersion: string;
             createdCallbackIds: string[];
+            modelInput?: {
+                [key: string]: unknown;
+            };
             modelOutput?: {
                 [key: string]: unknown;
             };

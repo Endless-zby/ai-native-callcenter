@@ -29,7 +29,7 @@ SET status = 'RUNNING', attempts = j.attempts + 1,
     started_at = now(), lease_until = $3, last_error = ''
 FROM candidate
 WHERE j.call_id = candidate.call_id
-RETURNING j.call_id, j.status, j.attempts, j.next_attempt_at, j.worker_id, j.claim_token, j.lease_until, j.flow_revision_id, j.prompt_version, j.model, j.expected_count, j.existing_count, j.created_count, j.created_callback_ids, j.model_output, j.last_error, j.created_at, j.started_at, j.completed_at
+RETURNING j.call_id, j.status, j.attempts, j.next_attempt_at, j.worker_id, j.claim_token, j.lease_until, j.flow_revision_id, j.prompt_version, j.model, j.expected_count, j.existing_count, j.created_count, j.created_callback_ids, j.model_output, j.last_error, j.created_at, j.started_at, j.completed_at, j.model_input
 `
 
 type ClaimCallbackReconcileParams struct {
@@ -67,6 +67,7 @@ func (q *Queries) ClaimCallbackReconcile(ctx context.Context, arg ClaimCallbackR
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.ModelInput,
 	)
 	return i, err
 }
@@ -164,10 +165,11 @@ SET status = 'DONE', worker_id = '', claim_token = NULL, lease_until = NULL,
     flow_revision_id = $1, prompt_version = $2,
     model = $3, expected_count = $4,
     existing_count = $5, created_count = $6,
-    created_callback_ids = $7, model_output = $8,
+    created_callback_ids = $7, model_input = $8,
+    model_output = $9,
     last_error = '', completed_at = now()
-WHERE call_id = $9 AND status = 'RUNNING'
-  AND claim_token = $10
+WHERE call_id = $10 AND status = 'RUNNING'
+  AND claim_token = $11
 `
 
 type FinishCallbackReconcileParams struct {
@@ -178,6 +180,7 @@ type FinishCallbackReconcileParams struct {
 	ExistingCount      int32       `json:"existingCount"`
 	CreatedCount       int32       `json:"createdCount"`
 	CreatedCallbackIDs []uuid.UUID `json:"createdCallbackIds"`
+	ModelInput         []byte      `json:"modelInput"`
 	ModelOutput        []byte      `json:"modelOutput"`
 	CallID             uuid.UUID   `json:"callId"`
 	ClaimToken         *uuid.UUID  `json:"claimToken"`
@@ -192,6 +195,7 @@ func (q *Queries) FinishCallbackReconcile(ctx context.Context, arg FinishCallbac
 		arg.ExistingCount,
 		arg.CreatedCount,
 		arg.CreatedCallbackIDs,
+		arg.ModelInput,
 		arg.ModelOutput,
 		arg.CallID,
 		arg.ClaimToken,
@@ -203,7 +207,7 @@ func (q *Queries) FinishCallbackReconcile(ctx context.Context, arg FinishCallbac
 }
 
 const getCallbackReconciliation = `-- name: GetCallbackReconciliation :one
-SELECT call_id, status, attempts, next_attempt_at, worker_id, claim_token, lease_until, flow_revision_id, prompt_version, model, expected_count, existing_count, created_count, created_callback_ids, model_output, last_error, created_at, started_at, completed_at FROM callback_reconcile_jobs WHERE call_id = $1
+SELECT call_id, status, attempts, next_attempt_at, worker_id, claim_token, lease_until, flow_revision_id, prompt_version, model, expected_count, existing_count, created_count, created_callback_ids, model_output, last_error, created_at, started_at, completed_at, model_input FROM callback_reconcile_jobs WHERE call_id = $1
 `
 
 func (q *Queries) GetCallbackReconciliation(ctx context.Context, callID uuid.UUID) (CallbackReconcileJob, error) {
@@ -229,12 +233,13 @@ func (q *Queries) GetCallbackReconciliation(ctx context.Context, callID uuid.UUI
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.ModelInput,
 	)
 	return i, err
 }
 
 const listCallbackReconciliations = `-- name: ListCallbackReconciliations :many
-SELECT call_id, status, attempts, next_attempt_at, worker_id, claim_token, lease_until, flow_revision_id, prompt_version, model, expected_count, existing_count, created_count, created_callback_ids, model_output, last_error, created_at, started_at, completed_at
+SELECT call_id, status, attempts, next_attempt_at, worker_id, claim_token, lease_until, flow_revision_id, prompt_version, model, expected_count, existing_count, created_count, created_callback_ids, model_output, last_error, created_at, started_at, completed_at, model_input
 FROM callback_reconcile_jobs
 WHERE ($1::text = '' OR status = $1)
   AND ($2::uuid IS NULL OR call_id = $2)
@@ -289,6 +294,7 @@ func (q *Queries) ListCallbackReconciliations(ctx context.Context, arg ListCallb
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.CompletedAt,
+			&i.ModelInput,
 		); err != nil {
 			return nil, err
 		}
