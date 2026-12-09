@@ -47,6 +47,9 @@ const (
 	maxErrorRunes       = 1000
 )
 
+// ModelName is the text model used by reconciliation and startup diagnostics.
+func ModelName() string { return textModelName }
+
 // Ledger is the finished-call data the reconciler reads.
 type Ledger interface {
 	GetCDR(context.Context, uuid.UUID) (store.CDR, error)

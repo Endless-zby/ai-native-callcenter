@@ -1036,7 +1036,7 @@ func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Ser
 	if log == nil {
 		log = slog.Default()
 	}
-	log.Info("callback reconciliation is on", "model", "qwen-plus")
+	log.Info("callback reconciliation is on", "model", callbackreconcile.ModelName())
 	return callbackreconcile.New(st.Ledger(), st.Flows(), numbers, st,
 		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log)
 }
