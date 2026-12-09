@@ -71,6 +71,25 @@ func (q *Queries) ClaimCallbackReconcile(ctx context.Context, arg ClaimCallbackR
 	return i, err
 }
 
+const countCallbackReconciliations = `-- name: CountCallbackReconciliations :one
+SELECT count(*)
+FROM callback_reconcile_jobs
+WHERE ($1::text = '' OR status = $1)
+  AND ($2::uuid IS NULL OR call_id = $2)
+`
+
+type CountCallbackReconciliationsParams struct {
+	Status string     `json:"status"`
+	CallID *uuid.UUID `json:"callId"`
+}
+
+func (q *Queries) CountCallbackReconciliations(ctx context.Context, arg CountCallbackReconciliationsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countCallbackReconciliations, arg.Status, arg.CallID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const enqueueCallbackReconcile = `-- name: EnqueueCallbackReconcile :exec
 INSERT INTO callback_reconcile_jobs (call_id, next_attempt_at)
 VALUES ($1, now())
@@ -172,6 +191,98 @@ func (q *Queries) FinishCallbackReconcile(ctx context.Context, arg FinishCallbac
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getCallbackReconciliation = `-- name: GetCallbackReconciliation :one
+SELECT call_id, status, attempts, next_attempt_at, worker_id, claim_token, lease_until, flow_revision_id, prompt_version, model, expected_count, existing_count, created_count, created_callback_ids, model_output, last_error, created_at, started_at, completed_at FROM callback_reconcile_jobs WHERE call_id = $1
+`
+
+func (q *Queries) GetCallbackReconciliation(ctx context.Context, callID uuid.UUID) (CallbackReconcileJob, error) {
+	row := q.db.QueryRow(ctx, getCallbackReconciliation, callID)
+	var i CallbackReconcileJob
+	err := row.Scan(
+		&i.CallID,
+		&i.Status,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.WorkerID,
+		&i.ClaimToken,
+		&i.LeaseUntil,
+		&i.FlowRevisionID,
+		&i.PromptVersion,
+		&i.Model,
+		&i.ExpectedCount,
+		&i.ExistingCount,
+		&i.CreatedCount,
+		&i.CreatedCallbackIDs,
+		&i.ModelOutput,
+		&i.LastError,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
+const listCallbackReconciliations = `-- name: ListCallbackReconciliations :many
+SELECT call_id, status, attempts, next_attempt_at, worker_id, claim_token, lease_until, flow_revision_id, prompt_version, model, expected_count, existing_count, created_count, created_callback_ids, model_output, last_error, created_at, started_at, completed_at
+FROM callback_reconcile_jobs
+WHERE ($1::text = '' OR status = $1)
+  AND ($2::uuid IS NULL OR call_id = $2)
+ORDER BY created_at DESC, call_id DESC
+LIMIT $4 OFFSET $3
+`
+
+type ListCallbackReconciliationsParams struct {
+	Status     string     `json:"status"`
+	CallID     *uuid.UUID `json:"callId"`
+	PageOffset int32      `json:"pageOffset"`
+	PageLimit  int32      `json:"pageLimit"`
+}
+
+func (q *Queries) ListCallbackReconciliations(ctx context.Context, arg ListCallbackReconciliationsParams) ([]CallbackReconcileJob, error) {
+	rows, err := q.db.Query(ctx, listCallbackReconciliations,
+		arg.Status,
+		arg.CallID,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CallbackReconcileJob{}
+	for rows.Next() {
+		var i CallbackReconcileJob
+		if err := rows.Scan(
+			&i.CallID,
+			&i.Status,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.WorkerID,
+			&i.ClaimToken,
+			&i.LeaseUntil,
+			&i.FlowRevisionID,
+			&i.PromptVersion,
+			&i.Model,
+			&i.ExpectedCount,
+			&i.ExistingCount,
+			&i.CreatedCount,
+			&i.CreatedCallbackIDs,
+			&i.ModelOutput,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockCallbackReconcile = `-- name: LockCallbackReconcile :one

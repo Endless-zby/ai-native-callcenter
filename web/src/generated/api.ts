@@ -1389,6 +1389,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/callback-reconciliations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page callback reconciliation jobs
+         * @description Post-call AI reconciliation jobs, newest first. ADMIN only: rows include model decisions, retry errors and callbacks automatically created from a finished conversation.
+         */
+        get: operations["listCallbackReconciliations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/callback-reconciliations/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One callback reconciliation job
+         * @description The complete durable job record, including its pinned flow revision, worker lease, validated model output and callbacks created. ADMIN only.
+         */
+        get: operations["getCallbackReconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/callbacks/{callbackId}/claim": {
         parameters: {
             query?: never;
@@ -3416,6 +3456,46 @@ export interface components {
         CallbackList: {
             items: components["schemas"]["Callback"][];
             /** @description Total rows matching the status and callId filters, regardless of limit and offset, for paging. */
+            total: number;
+        };
+        /** @enum {string} */
+        CallbackReconciliationStatus: "PENDING" | "RUNNING" | "RETRY" | "DONE" | "FAILED";
+        /** @description One post-call callback reconciliation job as shown in the administrative list. */
+        CallbackReconciliationSummary: {
+            /** Format: uuid */
+            callId: string;
+            status: components["schemas"]["CallbackReconciliationStatus"];
+            attempts: number;
+            model: string;
+            expectedCount: number;
+            existingCount: number;
+            createdCount: number;
+            lastError: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt?: string;
+        };
+        CallbackReconciliationDetail: components["schemas"]["CallbackReconciliationSummary"] & {
+            /** Format: date-time */
+            nextAttemptAt: string;
+            workerId: string;
+            /** Format: uuid */
+            claimToken?: string;
+            /** Format: date-time */
+            leaseUntil?: string;
+            /** Format: uuid */
+            flowRevisionId?: string;
+            promptVersion: string;
+            createdCallbackIds: string[];
+            modelOutput?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            startedAt?: string;
+        };
+        CallbackReconciliationList: {
+            items: components["schemas"]["CallbackReconciliationSummary"][];
             total: number;
         };
         CompleteCallbackRequest: {
@@ -7198,6 +7278,60 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listCallbackReconciliations: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["CallbackReconciliationStatus"];
+                callId?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reconciliation jobs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackReconciliationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCallbackReconciliation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reconciliation job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackReconciliationDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

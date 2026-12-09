@@ -1,0 +1,84 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import type {
+  CallbackReconciliationDetail,
+  CallbackReconciliationSummary,
+} from '@/lib/callback-reconciliations'
+import { renderApp } from '@/test/app'
+
+const callId = '0199f3a2-7c41-7d22-9b1e-000000000001'
+const at = '2026-12-08T11:40:51Z'
+
+const summary: CallbackReconciliationSummary = {
+  callId,
+  status: 'DONE',
+  attempts: 1,
+  model: 'qwen-plus',
+  expectedCount: 2,
+  existingCount: 1,
+  createdCount: 1,
+  lastError: '',
+  createdAt: at,
+  completedAt: at,
+}
+
+const detail: CallbackReconciliationDetail = {
+  ...summary,
+  nextAttemptAt: at,
+  workerId: 'worker-a',
+  promptVersion: 'callback-reconcile-v1',
+  createdCallbackIds: ['0199f3a2-7c41-7d22-9b1e-000000000002'],
+  modelOutput: { expectedCount: 2, missingMessages: ['送一双拖鞋'] },
+}
+
+describe('callback reconciliation list', () => {
+  it('shows the important fields, filters, and opens the detail', async () => {
+    const app = renderApp('/admin/callback-reconciliations', {
+      handle: ({ path, method }) => {
+        if (method !== 'GET' || !path.startsWith('/callback-reconciliations')) return undefined
+        if (path === `/callback-reconciliations/${callId}`) return detail
+        return { items: [summary], total: 1 }
+      },
+    })
+
+    expect(await screen.findByText('qwen-plus')).toBeInTheDocument()
+    expect(screen.getByText('2 / 1 / 1')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'FAILED' } })
+    await waitFor(() => expect(app.backend.requests.at(-1)?.path).toContain('status=FAILED'))
+
+    await app.user.click(screen.getByText(callId))
+    expect(app.router.state.location.pathname).toBe(`/admin/callback-reconciliations/${callId}`)
+  })
+
+  it('does not send a malformed call ID to the server', async () => {
+    const app = renderApp('/admin/callback-reconciliations', {
+      handle: ({ path }) => path.startsWith('/callback-reconciliations')
+        ? { items: [summary], total: 1 }
+        : undefined,
+    })
+    await screen.findByText('qwen-plus')
+    const requestCount = app.backend.requests.length
+    fireEvent.change(screen.getByPlaceholderText('Exact call ID'), { target: { value: 'not-a-call-id' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('valid call ID')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(app.backend.requests).toHaveLength(requestCount)
+  })
+})
+
+describe('callback reconciliation detail', () => {
+  it('shows every result group and formats the model output', async () => {
+    renderApp(`/admin/callback-reconciliations/${callId}`, {
+      handle: ({ path, method }) => method === 'GET' && path === `/callback-reconciliations/${callId}`
+        ? detail
+        : undefined,
+    })
+
+    expect(await screen.findByText('worker-a')).toBeInTheDocument()
+    expect(screen.getByText('callback-reconcile-v1')).toBeInTheDocument()
+    expect(screen.getByText(/送一双拖鞋/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: callId })).toHaveAttribute('href', `/admin/cdr/${callId}`)
+  })
+})
+

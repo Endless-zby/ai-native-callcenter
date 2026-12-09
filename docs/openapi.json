@@ -5277,6 +5277,79 @@
         ]
       }
     },
+    "/callback-reconciliations": {
+      "get": {
+        "operationId": "listCallbackReconciliations",
+        "tags": ["callbacks"],
+        "summary": "Page callback reconciliation jobs",
+        "description": "Post-call AI reconciliation jobs, newest first. ADMIN only: rows include model decisions, retry errors and callbacks automatically created from a finished conversation.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {"$ref": "#/components/schemas/CallbackReconciliationStatus"}
+          },
+          {
+            "name": "callId",
+            "in": "query",
+            "schema": {"type": "string", "format": "uuid"}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {"type": "integer", "default": 50, "minimum": 0, "maximum": 200}
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "default": 0, "minimum": 0}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of reconciliation jobs.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallbackReconciliationList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/InternalError"}
+        },
+        "security": [
+          {"cookieSession": ["audit:read"]},
+          {"apiKeyBearer": ["audit:read"]}
+        ]
+      }
+    },
+    "/callback-reconciliations/{callId}": {
+      "get": {
+        "operationId": "getCallbackReconciliation",
+        "tags": ["callbacks"],
+        "summary": "One callback reconciliation job",
+        "description": "The complete durable job record, including its pinned flow revision, worker lease, validated model output and callbacks created. ADMIN only.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {"type": "string", "format": "uuid"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reconciliation job.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallbackReconciliationDetail"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "500": {"$ref": "#/components/responses/InternalError"}
+        },
+        "security": [
+          {"cookieSession": ["audit:read"]},
+          {"apiKeyBearer": ["audit:read"]}
+        ]
+      }
+    },
     "/callbacks/{callbackId}/claim": {
       "post": {
         "operationId": "claimCallback",
@@ -11684,6 +11757,64 @@
           "items",
           "total"
         ]
+      },
+      "CallbackReconciliationStatus": {
+        "type": "string",
+        "enum": ["PENDING", "RUNNING", "RETRY", "DONE", "FAILED"]
+      },
+      "CallbackReconciliationSummary": {
+        "type": "object",
+        "description": "One post-call callback reconciliation job as shown in the administrative list.",
+        "properties": {
+          "callId": {"type": "string", "format": "uuid"},
+          "status": {"$ref": "#/components/schemas/CallbackReconciliationStatus"},
+          "attempts": {"type": "integer"},
+          "model": {"type": "string"},
+          "expectedCount": {"type": "integer"},
+          "existingCount": {"type": "integer"},
+          "createdCount": {"type": "integer"},
+          "lastError": {"type": "string"},
+          "createdAt": {"type": "string", "format": "date-time"},
+          "completedAt": {"type": "string", "format": "date-time"}
+        },
+        "required": [
+          "callId", "status", "attempts", "model", "expectedCount",
+          "existingCount", "createdCount", "lastError", "createdAt"
+        ]
+      },
+      "CallbackReconciliationDetail": {
+        "allOf": [
+          {"$ref": "#/components/schemas/CallbackReconciliationSummary"},
+          {
+            "type": "object",
+            "properties": {
+              "nextAttemptAt": {"type": "string", "format": "date-time"},
+              "workerId": {"type": "string"},
+              "claimToken": {"type": "string", "format": "uuid"},
+              "leaseUntil": {"type": "string", "format": "date-time"},
+              "flowRevisionId": {"type": "string", "format": "uuid"},
+              "promptVersion": {"type": "string"},
+              "createdCallbackIds": {
+                "type": "array",
+                "items": {"type": "string", "format": "uuid"}
+              },
+              "modelOutput": {"type": "object", "additionalProperties": true},
+              "startedAt": {"type": "string", "format": "date-time"}
+            },
+            "required": ["nextAttemptAt", "workerId", "promptVersion", "createdCallbackIds"]
+          }
+        ]
+      },
+      "CallbackReconciliationList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/CallbackReconciliationSummary"}
+          },
+          "total": {"type": "integer"}
+        },
+        "required": ["items", "total"]
       },
       "CompleteCallbackRequest": {
         "type": "object",

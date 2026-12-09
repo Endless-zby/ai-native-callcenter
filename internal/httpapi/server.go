@@ -396,6 +396,8 @@ func (s *Server) router() chi.Router {
 					private.Get("/reports/daily", op.GetReportDaily)
 
 					private.Get("/callbacks", op.ListCallbacks)
+					private.Get("/callback-reconciliations", op.ListCallbackReconciliations)
+					private.Get("/callback-reconciliations/{callId}", op.GetCallbackReconciliation)
 					private.Post("/callbacks/{callbackId}/claim", op.ClaimCallback)
 					private.Post("/callbacks/{callbackId}/release", op.ReleaseCallback)
 					private.Post("/callbacks/{callbackId}/complete", op.CompleteCallback)

@@ -94,6 +94,7 @@ export const NAV: NavGroup[] = [
       // senior roles look at the same screen: a supervisor reviews the floor's
       // day, an administrator answers for the platform's.
       { to: '/admin/cdr', labelKey: 'nav.cdr', icon: FileClock, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
+      { to: '/admin/callback-reconciliations', labelKey: 'nav.callbackReconciliations', icon: ListChecks, roles: ['ADMIN'], isReady: true },
       { to: '/admin/reports', labelKey: 'nav.reports', icon: BarChart3, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
       // The trail names accounts and carries what their requests contained,
       // which is administration rather than supervision.

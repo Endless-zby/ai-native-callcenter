@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package httpapi
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/rasonyang/ai-native-callcenter/internal/store"
+)
+
+func TestCallbackReconciliationAPIShapes(t *testing.T) {
+	callID := uuid.MustParse("0199f3a2-7c41-7d22-9b1e-000000000001")
+	callbackID := uuid.MustParse("0199f3a2-7c41-7d22-9b1e-000000000002")
+	now := time.Date(2026, 12, 8, 11, 40, 51, 0, time.UTC)
+	row := store.CallbackReconciliation{
+		CallID:             callID,
+		Status:             "DONE",
+		Attempts:           2,
+		NextAttemptAt:      now,
+		PromptVersion:      "callback-reconcile-v1",
+		Model:              "qwen-plus",
+		ExpectedCount:      2,
+		ExistingCount:      1,
+		CreatedCount:       1,
+		CreatedCallbackIDs: []uuid.UUID{callbackID},
+		ModelOutput:        map[string]any{"expectedCount": float64(2)},
+		CreatedAt:          now,
+		CompletedAt:        &now,
+	}
+
+	summary := callbackReconciliationSummaryOf(row)
+	if summary.CallID != callID || summary.Status != "DONE" || summary.CreatedCount != 1 {
+		t.Fatalf("unexpected summary: %+v", summary)
+	}
+	detail := callbackReconciliationDetailOf(row)
+	if detail.ModelOutput == nil || detail.CompletedAt == nil || len(detail.CreatedCallbackIDs) != 1 {
+		t.Fatalf("detail lost stored fields: %+v", detail)
+	}
+}

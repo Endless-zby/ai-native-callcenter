@@ -3,6 +3,23 @@ INSERT INTO callback_reconcile_jobs (call_id, next_attempt_at)
 VALUES ($1, now())
 ON CONFLICT (call_id) DO NOTHING;
 
+-- name: ListCallbackReconciliations :many
+SELECT *
+FROM callback_reconcile_jobs
+WHERE (sqlc.arg('status')::text = '' OR status = sqlc.arg('status'))
+  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'))
+ORDER BY created_at DESC, call_id DESC
+LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
+
+-- name: CountCallbackReconciliations :one
+SELECT count(*)
+FROM callback_reconcile_jobs
+WHERE (sqlc.arg('status')::text = '' OR status = sqlc.arg('status'))
+  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'));
+
+-- name: GetCallbackReconciliation :one
+SELECT * FROM callback_reconcile_jobs WHERE call_id = $1;
+
 -- name: ClaimCallbackReconcile :one
 WITH candidate AS (
     SELECT call_id

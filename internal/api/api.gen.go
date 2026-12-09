@@ -172,6 +172,33 @@ func (e CallType) Valid() bool {
 	}
 }
 
+// Defines values for CallbackReconciliationStatus.
+const (
+	CallbackReconciliationStatusDONE    CallbackReconciliationStatus = "DONE"
+	CallbackReconciliationStatusFAILED  CallbackReconciliationStatus = "FAILED"
+	CallbackReconciliationStatusPENDING CallbackReconciliationStatus = "PENDING"
+	CallbackReconciliationStatusRETRY   CallbackReconciliationStatus = "RETRY"
+	CallbackReconciliationStatusRUNNING CallbackReconciliationStatus = "RUNNING"
+)
+
+// Valid indicates whether the value is a known member of the CallbackReconciliationStatus enum.
+func (e CallbackReconciliationStatus) Valid() bool {
+	switch e {
+	case CallbackReconciliationStatusDONE:
+		return true
+	case CallbackReconciliationStatusFAILED:
+		return true
+	case CallbackReconciliationStatusPENDING:
+		return true
+	case CallbackReconciliationStatusRETRY:
+		return true
+	case CallbackReconciliationStatusRUNNING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CallbackStatus.
 const (
 	CallbackStatusCLAIMED   CallbackStatus = "CLAIMED"
@@ -1994,6 +2021,52 @@ type CallbackList struct {
 
 	// Total Total rows matching the status and callId filters, regardless of limit and offset, for paging.
 	Total int `json:"total"`
+}
+
+// CallbackReconciliationDetail defines model for CallbackReconciliationDetail.
+type CallbackReconciliationDetail struct {
+	Attempts           int                          `json:"attempts"`
+	CallID             openapi_types.UUID           `json:"callId"`
+	ClaimToken         *openapi_types.UUID          `json:"claimToken,omitempty"`
+	CompletedAt        *time.Time                   `json:"completedAt,omitempty"`
+	CreatedAt          time.Time                    `json:"createdAt"`
+	CreatedCallbackIDs []openapi_types.UUID         `json:"createdCallbackIds"`
+	CreatedCount       int                          `json:"createdCount"`
+	ExistingCount      int                          `json:"existingCount"`
+	ExpectedCount      int                          `json:"expectedCount"`
+	FlowRevisionID     *openapi_types.UUID          `json:"flowRevisionId,omitempty"`
+	LastError          string                       `json:"lastError"`
+	LeaseUntil         *time.Time                   `json:"leaseUntil,omitempty"`
+	Model              string                       `json:"model"`
+	ModelOutput        *map[string]interface{}      `json:"modelOutput,omitempty"`
+	NextAttemptAt      time.Time                    `json:"nextAttemptAt"`
+	PromptVersion      string                       `json:"promptVersion"`
+	StartedAt          *time.Time                   `json:"startedAt,omitempty"`
+	Status             CallbackReconciliationStatus `json:"status"`
+	WorkerID           string                       `json:"workerId"`
+}
+
+// CallbackReconciliationList defines model for CallbackReconciliationList.
+type CallbackReconciliationList struct {
+	Items []CallbackReconciliationSummary `json:"items"`
+	Total int                             `json:"total"`
+}
+
+// CallbackReconciliationStatus defines model for CallbackReconciliationStatus.
+type CallbackReconciliationStatus string
+
+// CallbackReconciliationSummary One post-call callback reconciliation job as shown in the administrative list.
+type CallbackReconciliationSummary struct {
+	Attempts      int                          `json:"attempts"`
+	CallID        openapi_types.UUID           `json:"callId"`
+	CompletedAt   *time.Time                   `json:"completedAt,omitempty"`
+	CreatedAt     time.Time                    `json:"createdAt"`
+	CreatedCount  int                          `json:"createdCount"`
+	ExistingCount int                          `json:"existingCount"`
+	ExpectedCount int                          `json:"expectedCount"`
+	LastError     string                       `json:"lastError"`
+	Model         string                       `json:"model"`
+	Status        CallbackReconciliationStatus `json:"status"`
 }
 
 // CallbackStatus defines model for CallbackStatus.
@@ -4337,6 +4410,14 @@ type ListAuditLogsParams struct {
 	Offset *int       `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListCallbackReconciliationsParams defines parameters for ListCallbackReconciliations.
+type ListCallbackReconciliationsParams struct {
+	Status *CallbackReconciliationStatus `form:"status,omitempty" json:"status,omitempty"`
+	CallID *openapi_types.UUID           `form:"callId,omitempty" json:"callId,omitempty"`
+	Limit  *int                          `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                          `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // ListCallbacksParams defines parameters for ListCallbacks.
 type ListCallbacksParams struct {
 	// Status Omitted or empty returns every status.
@@ -4794,6 +4875,12 @@ type ServerInterface interface {
 	// GetMe The signed-in identity
 	// (GET /auth/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListCallbackReconciliations Page callback reconciliation jobs
+	// (GET /callback-reconciliations)
+	ListCallbackReconciliations(w http.ResponseWriter, r *http.Request, params ListCallbackReconciliationsParams)
+	// GetCallbackReconciliation One callback reconciliation job
+	// (GET /callback-reconciliations/{callId})
+	GetCallbackReconciliation(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID)
 	// ListCallbacks Page the promise queue
 	// (GET /callbacks)
 	ListCallbacks(w http.ResponseWriter, r *http.Request, params ListCallbacksParams)
@@ -5280,6 +5367,18 @@ func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request) {
 // GetMe The signed-in identity
 // (GET /auth/me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCallbackReconciliations Page callback reconciliation jobs
+// (GET /callback-reconciliations)
+func (_ Unimplemented) ListCallbackReconciliations(w http.ResponseWriter, r *http.Request, params ListCallbackReconciliationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCallbackReconciliation One callback reconciliation job
+// (GET /callback-reconciliations/{callId})
+func (_ Unimplemented) GetCallbackReconciliation(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6451,6 +6550,104 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCallbackReconciliations operation middleware
+func (siw *ServerInterfaceWrapper) ListCallbackReconciliations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCallbackReconciliationsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCallbackReconciliations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCallbackReconciliation operation middleware
+func (siw *ServerInterfaceWrapper) GetCallbackReconciliation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "callId" -------------
+	var callID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "callId", chi.URLParam(r, "callId"), &callID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCallbackReconciliation(w, r, callID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10248,6 +10445,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/auth/me", wrapper.GetMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/callback-reconciliations", wrapper.ListCallbackReconciliations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/callback-reconciliations/{callId}", wrapper.GetCallbackReconciliation)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/callbacks", wrapper.ListCallbacks)

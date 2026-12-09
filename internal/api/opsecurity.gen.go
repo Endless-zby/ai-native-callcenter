@@ -165,6 +165,16 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{},
 		KeyScopes:     []string{},
 	},
+	"GET /callback-reconciliations": {
+		OperationID:   "listCallbackReconciliations",
+		SessionScopes: []string{"audit:read"},
+		KeyScopes:     []string{"audit:read"},
+	},
+	"GET /callback-reconciliations/{callId}": {
+		OperationID:   "getCallbackReconciliation",
+		SessionScopes: []string{"audit:read"},
+		KeyScopes:     []string{"audit:read"},
+	},
 	"GET /callbacks": {
 		OperationID:   "listCallbacks",
 		SessionScopes: []string{"calls:read:own"},

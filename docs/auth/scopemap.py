@@ -109,6 +109,8 @@ OPS = {
     "claimCallback":            (["calls:control"], N, True),
     "releaseCallback":          (["calls:control"], N, True),
     "completeCallback":         (["calls:control"], N, True),
+    "listCallbackReconciliations": (["audit:read"], A, True),
+    "getCallbackReconciliation":  (["audit:read"], A, True),
 
     # History.
     "listMyCDRs":               (["history:read:own"], A, True),
