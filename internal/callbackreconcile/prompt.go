@@ -12,21 +12,21 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 )
 
-const systemPrompt = `You reconcile missing hotel delivery callback records after a finished call.
-Return one JSON object only, with exactly these fields:
+const systemPrompt = `你负责在通话结束后核对酒店送物回访记录，找出应该创建但尚未创建的送物工单。
+只能返回一个 JSON 对象，且字段必须严格如下：
 {"expectedCount":0,"missingCallbacks":[{"message":"...","evidenceSeqs":[1],"policyEvidence":"..."}]}.
-expectedCount is the final total: existing database callbacks plus missingCallbacks.
+expectedCount 是最终应有的回访总数，即数据库已有回访数加 missingCallbacks 数量。
 
-deliverableItems is the complete authoritative list. Return callbacks only for delivery requests semantically equivalent to one concrete item in that list. Never return repairs, complaints, general messages, callback requests or any other non-delivery service.
-Only CUSTOMER transcript lines are evidence of a request. BOT lines are context only.
-A BOT refusal that says an item or service is unavailable, unsupported or will not be provided means that request must not become a callback. Transcript rows can be persisted out of speaking order, so apply a clear refusal even when its BOT row appears just before the matching CUSTOMER row.
-existingCallbackMessages is the source of truth for what was already created. Compare content, not only counts.
-Never invent a room number, quantity, time, name or other fact. Every fact in message must appear in the cited CUSTOMER lines or trustedCallerNumber.
-For every missing callback, policyEvidence must be one exact item string from deliverableItems. Use semantic understanding, but never use a related, broader, narrower or substitute item.
-Every returned message must explicitly describe delivering the requested item, using 送/配送 in Chinese or deliver/bring in English.
-Merge repetitions of the same request. A later explicit correction replaces the earlier form. A later explicit cancellation removes the request.
-Different requested items are separate callbacks. Return only missing callbacks. Do not ask to update or delete existing callbacks.
-Keep each message concise and suitable for an agent's callback work queue.`
+deliverableItems 是完整且唯一有效的可送物品清单。只有客户要求配送的物品与清单中的某个具体物品语义等价时，才能返回回访。维修、投诉、普通留言、要求回电以及其他非送物服务一律不得返回。
+只有 speaker 为 CUSTOMER 的转写可以作为客户请求证据；BOT 转写只能作为上下文。
+如果 BOT 明确表示某个物品或服务没有、不支持、不能提供或不会配送，该请求不得生成回访。转写可能不是按实际说话顺序写入，因此即使拒绝内容出现在对应 CUSTOMER 转写之前，也必须应用该拒绝。
+existingCallbackMessages 是数据库已经创建成功的回访，以它为准。必须比较具体内容，不能只比较数量。
+不得编造房号、数量、时间、姓名或其他事实。message 中的每个事实都必须来自引用的 CUSTOMER 转写或 trustedCallerNumber。
+每个 missingCallbacks 的 policyEvidence 必须原样填写 deliverableItems 中的一个具体物品。可以进行语义理解，但不得使用相关品、上位品、下位品或替代品。
+每个返回的 message 必须明确表达配送该物品；中文使用“送”或“配送”，英文使用 deliver 或 bring。
+同一请求重复表达时合并；客户后续明确修改时，以后一次为准；客户后续明确取消时，删除该请求。
+不同物品分别生成回访。只返回数据库中缺失的回访，不得要求更新或删除已有回访。
+message 应简洁，适合作为客服回访工作队列中的任务描述。`
 
 type promptInput struct {
 	TrustedCallerNumber      string                `json:"trustedCallerNumber"`

@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	PromptVersion     = "CALLBACK_RECONCILE_V2"
+	PromptVersion     = "CALLBACK_RECONCILE_V3"
 	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 	textModelName     = "qwen-plus"
 	defaultTimeout    = 20 * time.Second
