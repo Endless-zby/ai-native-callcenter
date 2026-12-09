@@ -27,7 +27,6 @@ RUN sed -i 's/internal_sip_port=5060/internal_sip_port=5072/' /usr/local/freeswi
 # being upgraded or is unreachable.
 RUN sed -i \
       -e 's|<load module="mod_pgsql"/>|<!-- upgrade-alert: no database -->|' \
-      -e 's|<load module="mod_lua"/>|<!-- upgrade-alert: no business dialplan -->|' \
       -e 's|<load module="mod_callcenter"/>|<!-- upgrade-alert: no queues -->|' \
       -e 's|<load module="mod_audio_stream"/>|<!-- upgrade-alert: no audio streaming -->|' \
       /usr/local/freeswitch/conf/autoload_configs/modules.conf.xml
