@@ -70,7 +70,7 @@ function AlertPromptsPage() {
             <Th>{t('alertPrompts.file')}</Th>
             <Th>{t('alertPrompts.format')}</Th>
             <Th>{t('alertPrompts.updated')}</Th>
-            <Th align="right">{t('common.actions')}</Th>
+            <Th align="right">{t('alertPrompts.actions')}</Th>
           </Tr>
         </THead>
         <TBody>

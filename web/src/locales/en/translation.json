@@ -1650,6 +1650,7 @@
     "invalid": "Invalid WAV",
     "default": "Default fallback",
     "empty": "No prompts configured.",
-    "delete": "Delete prompt"
+    "delete": "Delete prompt",
+    "actions": "Actions"
   }
 }

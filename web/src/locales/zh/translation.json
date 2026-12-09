@@ -1639,6 +1639,7 @@
     "invalid": "WAV 格式不正确",
     "default": "默认兜底",
     "empty": "还没有配置提示音。",
-    "delete": "删除提示音"
+    "delete": "删除提示音",
+    "actions": "操作"
   }
 }
