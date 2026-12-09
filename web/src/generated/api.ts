@@ -7286,6 +7286,10 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["CallbackReconciliationStatus"];
                 callId?: string;
+                /** @description Include jobs created at or after this instant. */
+                from?: string;
+                /** @description Include jobs created before this instant. */
+                to?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -7304,6 +7308,7 @@ export interface operations {
                     "application/json": components["schemas"]["CallbackReconciliationList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];

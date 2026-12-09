@@ -29,18 +29,23 @@ function CallbackReconciliationListPage() {
   const navigate = useNavigate()
   const [status, setStatus] = useState<CallbackReconciliationStatus | ''>('')
   const [callId, setCallId] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [page, setPage] = useState(0)
   const trimmedCallId = callId.trim()
   const validCallId = trimmedCallId === ''
     || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(trimmedCallId)
+  const validRange = !from || !to || new Date(from).getTime() <= new Date(to).getTime()
   const { data, isPending, isError, error } = useCallbackReconciliations(
     {
       status: status || undefined,
       callId: trimmedCallId || undefined,
+      from: from ? new Date(from).toISOString() : undefined,
+      to: to ? new Date(new Date(to).getTime() + 60_000).toISOString() : undefined,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     },
-    validCallId,
+    validCallId && validRange,
   )
 
   const rows = data?.items ?? []
@@ -56,10 +61,12 @@ function CallbackReconciliationListPage() {
       <PageHeader
         title={t('nav.callbackReconciliations')}
         description={t('callbackReconciliations.hint')}
-        actions={
-          <div className="flex items-center gap-2">
+      />
+
+      <div className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_180px_220px_220px]">
+        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+          <span>{t('callbackReconciliations.callId')}</span>
             <Input
-              className="h-8 w-64"
               placeholder={t('callbackReconciliations.filterCallId')}
               value={callId}
               aria-invalid={!validCallId}
@@ -68,6 +75,9 @@ function CallbackReconciliationListPage() {
                 setPage(0)
               }}
             />
+        </label>
+        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+          <span>{t('callbackReconciliations.status')}</span>
             <Select
               value={status}
               ariaLabel={t('callbackReconciliations.status')}
@@ -82,13 +92,41 @@ function CallbackReconciliationListPage() {
                   : t(`callbackReconciliations.statuses.${value}`),
               }))}
             />
-          </div>
-        }
-      />
+        </label>
+        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+          <span>{t('callbackReconciliations.from')}</span>
+          <Input
+            type="datetime-local"
+            value={from}
+            aria-invalid={!validRange}
+            onChange={(event) => {
+              setFrom(event.target.value)
+              setPage(0)
+            }}
+          />
+        </label>
+        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+          <span>{t('callbackReconciliations.to')}</span>
+          <Input
+            type="datetime-local"
+            value={to}
+            aria-invalid={!validRange}
+            onChange={(event) => {
+              setTo(event.target.value)
+              setPage(0)
+            }}
+          />
+        </label>
+      </div>
 
       {!validCallId && (
         <p className="mb-2 text-xs" role="alert" style={{ color: 'var(--state-breach)' }}>
           {t('callbackReconciliations.invalidCallId')}
+        </p>
+      )}
+      {!validRange && (
+        <p className="mb-2 text-xs" role="alert" style={{ color: 'var(--state-breach)' }}>
+          {t('callbackReconciliations.invalidRange')}
         </p>
       )}
 

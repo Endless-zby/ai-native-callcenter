@@ -5295,6 +5295,18 @@
             "schema": {"type": "string", "format": "uuid"}
           },
           {
+            "name": "from",
+            "in": "query",
+            "description": "Include jobs created at or after this instant.",
+            "schema": {"type": "string", "format": "date-time"}
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Include jobs created before this instant.",
+            "schema": {"type": "string", "format": "date-time"}
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {"type": "integer", "default": 50, "minimum": 0, "maximum": 200}
@@ -5310,6 +5322,7 @@
             "description": "One page of reconciliation jobs.",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallbackReconciliationList"}}}
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/InternalError"}

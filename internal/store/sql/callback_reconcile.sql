@@ -8,6 +8,8 @@ SELECT *
 FROM callback_reconcile_jobs
 WHERE (sqlc.arg('status')::text = '' OR status = sqlc.arg('status'))
   AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'))
+  AND created_at >= coalesce(sqlc.narg('from_at')::timestamptz, '-infinity'::timestamptz)
+  AND created_at <  coalesce(sqlc.narg('to_at')::timestamptz,   'infinity'::timestamptz)
 ORDER BY created_at DESC, call_id DESC
 LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
 
@@ -15,7 +17,9 @@ LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
 SELECT count(*)
 FROM callback_reconcile_jobs
 WHERE (sqlc.arg('status')::text = '' OR status = sqlc.arg('status'))
-  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'));
+  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'))
+  AND created_at >= coalesce(sqlc.narg('from_at')::timestamptz, '-infinity'::timestamptz)
+  AND created_at <  coalesce(sqlc.narg('to_at')::timestamptz,   'infinity'::timestamptz);
 
 -- name: GetCallbackReconciliation :one
 SELECT * FROM callback_reconcile_jobs WHERE call_id = $1;

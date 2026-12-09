@@ -3,11 +3,13 @@
 package httpapi
 
 import (
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 )
 
@@ -38,5 +40,17 @@ func TestCallbackReconciliationAPIShapes(t *testing.T) {
 	detail := callbackReconciliationDetailOf(row)
 	if detail.ModelOutput == nil || detail.CompletedAt == nil || len(detail.CreatedCallbackIDs) != 1 {
 		t.Fatalf("detail lost stored fields: %+v", detail)
+	}
+}
+
+func TestCallbackReconciliationRejectsAnInvertedTimeRange(t *testing.T) {
+	from := time.Date(2026, 12, 8, 11, 40, 0, 0, time.UTC)
+	to := from.Add(-time.Minute)
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/api/v1/callback-reconciliations", nil)
+
+	new(Server).ListCallbackReconciliations(w, r, api.ListCallbackReconciliationsParams{From: &from, To: &to})
+	if w.Code != 400 {
+		t.Fatalf("status = %d, want 400; body = %s", w.Code, w.Body.String())
 	}
 }

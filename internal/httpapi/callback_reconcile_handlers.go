@@ -23,6 +23,16 @@ func (s *Server) ListCallbackReconciliations(w http.ResponseWriter, r *http.Requ
 	if params.Status != nil {
 		filter.Status = string(*params.Status)
 	}
+	if params.From != nil {
+		filter.From = *params.From
+	}
+	if params.To != nil {
+		filter.To = *params.To
+	}
+	if !filter.From.IsZero() && !filter.To.IsZero() && !filter.From.Before(filter.To) {
+		writeError(w, http.StatusBadRequest, CodeValidationFailed, "from must be before to", map[string]any{"field": "from"})
+		return
+	}
 
 	rows, total, err := s.ledger.ListCallbackReconciliations(r.Context(), filter)
 	if err != nil {

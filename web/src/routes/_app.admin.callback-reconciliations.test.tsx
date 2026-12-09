@@ -65,6 +65,26 @@ describe('callback reconciliation list', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(app.backend.requests).toHaveLength(requestCount)
   })
+
+  it('filters by local start and inclusive end minutes', async () => {
+    const app = renderApp('/admin/callback-reconciliations', {
+      handle: ({ path }) => path.startsWith('/callback-reconciliations')
+        ? { items: [summary], total: 1 }
+        : undefined,
+    })
+    await screen.findByText('qwen-plus')
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '2026-12-08T10:15' } })
+    fireEvent.change(screen.getByLabelText('End time'), { target: { value: '2026-12-08T10:30' } })
+
+    const expectedFrom = new Date('2026-12-08T10:15').toISOString()
+    const expectedTo = new Date(new Date('2026-12-08T10:30').getTime() + 60_000).toISOString()
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.searchParams.get('from')).toBe(expectedFrom)
+      expect(url.searchParams.get('to')).toBe(expectedTo)
+    })
+  })
 })
 
 describe('callback reconciliation detail', () => {
