@@ -194,16 +194,15 @@ func TestDeliveryNeedsConcreteEvidenceFromTheDeliverableList(t *testing.T) {
 	}
 }
 
-func TestAListedItemDoesNotAuthorizeANonDeliveryCallback(t *testing.T) {
+func TestAConciseCallbackMessageDoesNotNeedADeliveryKeyword(t *testing.T) {
 	lines := []store.TranscriptLine{{Seq: 1, Speaker: store.SpeakerCustomer,
-		Kind: store.TranscriptKindText, Content: map[string]any{"text": "矿泉水味道不好，我要投诉"}}}
-	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"【可送物品】\n矿泉水"}}}}`)
+		Kind: store.TranscriptKindText, Content: map[string]any{"text": "送一个牙线"}}}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"【可送物品】\n牙线"}}}}`)
 	answer := modelAnswer{MissingCallbacks: []missingCallback{{
-		Message: "投诉矿泉水味道", EvidenceSeqs: []int{1}, PolicyEvidence: "矿泉水",
+		Message: "913房，一个牙线", EvidenceSeqs: []int{1}, PolicyEvidence: "牙线",
 	}}}
-	if err := validateMessageFacts(answer, lines, flowPolicy, "913"); err == nil ||
-		!strings.Contains(err.Error(), "not an explicit delivery") {
-		t.Fatalf("non-delivery callback was accepted: %v", err)
+	if err := validateMessageFacts(answer, lines, flowPolicy, "913"); err != nil {
+		t.Fatalf("concise delivery callback was refused: %v", err)
 	}
 }
 

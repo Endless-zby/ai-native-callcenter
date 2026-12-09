@@ -23,7 +23,7 @@ deliverableItems 是完整且唯一有效的可送物品清单。只有客户要
 existingCallbackMessages 是数据库已经创建成功的回访，以它为准。必须比较具体内容，不能只比较数量。
 不得编造房号、数量、时间、姓名或其他事实。message 中的每个事实都必须来自引用的 CUSTOMER 转写或 trustedCallerNumber。
 每个 missingCallbacks 的 policyEvidence 必须原样填写 deliverableItems 中的一个具体物品。可以进行语义理解，但不得使用相关品、上位品、下位品或替代品。
-每个返回的 message 必须明确表达配送该物品；中文使用“送”或“配送”，英文使用 deliver 或 bring。
+message 可以使用“913房，一个牙线”这类简洁工单描述，不要求包含“送”或“配送”等固定关键词。
 同一请求重复表达时合并；客户后续明确修改时，以后一次为准；客户后续明确取消时，删除该请求。
 不同物品分别生成回访。只返回数据库中缺失的回访，不得要求更新或删除已有回访。
 message 应简洁，适合作为客服回访工作队列中的任务描述。`
