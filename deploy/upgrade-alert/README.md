@@ -123,3 +123,39 @@ The main FS is considered reachable when the container is running, 5072 and
 `switch: up`. A down switch with the alert switch running is treated as a
 planned cutover and sends nothing. The monitor does not replace SIP/RTP probe
 or an actual test call.
+
+## Per-number prompts from the web console
+
+Admins manage prompts at **System → Upgrade prompts**. The files are the only
+source of truth; no database row is involved:
+
+```text
+/data/aicc/alert-prompts/
+  default.wav
+  8888.wav
+  95001.wav
+```
+
+The AICC container mounts this directory read-write at
+`/var/lib/aicc/alert-prompts`; the alert switch mounts it read-only at
+`/usr/local/freeswitch/sounds/aicc-prompts`.
+
+Prepare the host directory once. The application runs as the image's
+`nonroot` user (UID 65532), while the alert switch only needs read access:
+
+```bash
+sudo install -d -o 65532 -g 65532 -m 755 /data/aicc/alert-prompts
+# Optional fallback; leave it absent to use the image's stock prompt.
+sudo cp deploy/upgrade-alert/sounds/upgrade-alert.wav \
+  /data/aicc/alert-prompts/default.wav
+sudo chmod 644 /data/aicc/alert-prompts/default.wav
+```
+
+The alert switch chooses:
+
+```text
+<destination_number>.wav -> default.wav -> stock prompt
+```
+
+On the next call it reads the current file; no restart or `reloadxml` is
+needed after an upload or replacement.
