@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # One monitoring pass. It is a systemd timer rather than a daemon: a pass
-# checks the main switch, suppresses while the alert switch is running, and
-# sends at most one SMS per recipient per cooldown window.
+# checks the main switch container and its two SIP ports, suppresses while the
+# alert switch is running, and sends at most one SMS per recipient per cooldown
+# window. AICC's readyz is deliberately not consulted: during an application
+# restart it can report "switch: down" while the switch itself is healthy.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,14 +40,6 @@ main_up=1
 container_running "$MAIN_CONTAINER" || main_up=0
 port_open 5072 || main_up=0
 port_open 5080 || main_up=0
-# If AICC is reachable, its ESL link is a stronger signal than sockets alone.
-# When AICC itself is down, leave the socket answer in place rather than paging
-# for an application outage that is not a switch outage.
-if [ "$main_up" = 1 ]; then
-  readyz="$(curl -fsS --max-time 3 http://127.0.0.1:9090/readyz 2>/dev/null || true)"
-  case "$readyz" in *"switch: down"*) main_up=0 ;; esac
-fi
-
 if [ "$main_up" = 1 ]; then
   rm -f "$STATE"
   exit 0

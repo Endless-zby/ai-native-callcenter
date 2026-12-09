@@ -118,11 +118,12 @@ aicc -t enable
 aicc -log
 ```
 
-The main FS is considered reachable when the container is running, 5072 and
-5080 are listening, and (if AICC's `/readyz` is reachable) it says
-`switch: up`. A down switch with the alert switch running is treated as a
-planned cutover and sends nothing. The monitor does not replace SIP/RTP probe
-or an actual test call.
+The main FS is considered reachable when its container is running and 5072
+and 5080 are listening. AICC's `/readyz` is deliberately not consulted: during
+an application restart it can report `switch: down` while the switch itself is
+healthy. A down switch with the alert switch running is treated as a planned
+cutover and sends nothing. The monitor does not replace a SIP/RTP probe or an
+actual test call.
 
 ## Per-number prompts from the web console
 
