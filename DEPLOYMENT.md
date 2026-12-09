@@ -257,6 +257,10 @@ docker build \
   freeswitch
 ```
 
+该镜像会把 `freeswitch/conf/sip_profiles/external.xml` 覆盖进基础镜像，
+其中 external profile 的 `aggressive-nat-detection` 为开启状态。它是构建期
+配置，不是 bind mount；修改后必须重新构建并重建 `freeswitch` 容器才生效。
+
 #### 构建升级提醒镜像
 
 ```bash
