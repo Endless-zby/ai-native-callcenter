@@ -65,13 +65,11 @@ function AlertPromptsPage() {
 
       <DataTable>
         <THead>
-          <Tr>
-            <Th>{t('alertPrompts.key')}</Th>
-            <Th>{t('alertPrompts.file')}</Th>
-            <Th>{t('alertPrompts.format')}</Th>
-            <Th>{t('alertPrompts.updated')}</Th>
-            <Th align="right">{t('alertPrompts.actions')}</Th>
-          </Tr>
+          <Th>{t('alertPrompts.key')}</Th>
+          <Th>{t('alertPrompts.file')}</Th>
+          <Th>{t('alertPrompts.format')}</Th>
+          <Th>{t('alertPrompts.updated')}</Th>
+          <Th align="right">{t('alertPrompts.actions')}</Th>
         </THead>
         <TBody>
           {prompts.isPending ? (
