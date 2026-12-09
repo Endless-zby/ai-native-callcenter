@@ -30,22 +30,45 @@ Ubuntu 24.04
 
 启动后：
 
-| 项目 | 默认值 |
-|---|---|
-| Web | `http://<主机IP>:8080` |
-| 内部 SIP | `5072/udp+tcp` |
-| 外部 SIP | `5080/udp+tcp` |
-| SIP WebSocket | `5066/tcp` |
-| SIP WSS | `7443/tcp` |
-| ESL | `127.0.0.1:18021` |
-| PostgreSQL | `127.0.0.1:15432` |
-| 主 FS RTP | `20000-25999/udp` |
-| Bot RTP | `26000-29999/udp` |
-| Bot SIP | `6060/tcp` |
-| 升级提醒 FS | 与主 FS 相同，同一时间只能运行一个 |
+| 项目 | 默认值 | 用途 |
+|---|---|---|
+| Web | `http://<主机IP>:8080` | 管理/坐席界面、REST API、SSE |
+| 内部 SIP | `5072/udp+tcp` | 内部分机、PBX、软电话注册和呼叫 |
+| 外部 SIP | `5080/udp+tcp` | 运营商中继、外部平台呼入/呼出 |
+| SIP WebSocket | `5066/tcp` | 浏览器话机的明文 SIP 信令通道 |
+| SIP WSS | `7443/tcp` | 浏览器话机的 TLS SIP 信令通道 |
+| ESL | `127.0.0.1:18021` | AICC 控制 FreeSWITCH 的事件/命令通道 |
+| PostgreSQL | `127.0.0.1:15432` | 应用和 FreeSWITCH 使用的数据库 |
+| 主 FS RTP | `20000-25999/udp` | FreeSWITCH 的语音媒体 |
+| Bot RTP | `26000-29999/udp` | AI Bot 的语音媒体 |
+| Bot SIP | `6060/tcp` | FreeSWITCH 连接 AI Bot 的 SIP 通道 |
+| 升级提醒 FS | 与主 FS 相同 | 同一时间只能运行一个交换机 |
+
+### 1.1 每个端口具体做什么
+
+| 端口 | 协议 | 谁使用 | 说明 | 是否应对公网开放 |
+|---|---|---|---|---|
+| `8080` | TCP | 浏览器、运维、集成系统 | Web 页面、REST API、SSE 事件流 | 通过 HTTPS 反向代理/防火墙开放 |
+| `5072` | UDP/TCP | 内部 SIP 话机、PBX、软电话 | FreeSWITCH internal profile；本 fork 用它替代 5060，避开边缘 SIP ALG | 内网；如需外部话机，由边缘 SBC 映射 |
+| `5080` | UDP/TCP | 运营商中继、外部平台 | FreeSWITCH external profile；外部呼叫进出 | 仅对运营商/SBC 开放 |
+| `5066` | TCP | 浏览器话机扩展 | `ws://` SIP over WebSocket；只传 SIP 信令，不传语音 | 页面为 HTTP 时使用；不建议裸露公网 |
+| `7443` | TCP | 浏览器话机扩展 | `wss://` SIP over WebSocket + TLS；HTTPS 页面必须用它 | 使用 HTTPS 话机时开放，需可信证书 |
+| `20000-25999` | UDP | FreeSWITCH 与 SIP 对端 | 主交换机 RTP/RTCP 媒体端口 | 对需要通话的 SIP 对端开放 |
+| `26000-29999` | UDP | AICC Bot 与 FreeSWITCH | AI 语音链路的 RTP/RTCP 媒体端口 | 仅交换机所在主机/内网访问 |
+| `6060` | TCP | FreeSWITCH → AICC Bot | Bot 内置 SIP UAS；`aicc_bot` gateway 的目标 | 仅内网/本机访问 |
+| `18021` | TCP | AICC 应用、`fs_cli` | FreeSWITCH ESL；发送命令、订阅呼叫事件 | **只允许 loopback，绝不能公网开放** |
+| `15432` | TCP | AICC、`lua-role`、运维 | PostgreSQL；宿主机映射到容器 5432 | **只允许 loopback** |
+| `9090` | TCP | 监控脚本、`aicc doctor` | 应用 metrics、`/healthz`、`/readyz` | **只允许 loopback** |
+| `8090` | TCP | FreeSWITCH 音频流接入 | 转写/音频流 ingest | **只允许 loopback** |
 
 > 5072 是本 fork 的派生交换机端口，不是 FreeSWITCH 默认的 5060。新机器必须使用
 > 派生镜像 `aicc-freeswitch:5072`，否则公网 SIP ALG 会改坏媒体。
+
+> `5066`/`7443` 只承载浏览器话机的 SIP 信令。语音仍走 WebRTC 的 RTP/DTLS-SRTP，
+> 不要把它们当成媒体端口。
+
+> `18021` 是控制通道，不是 SIP，也不是 HTTP。它能执行 FreeSWITCH 命令，
+> 只能绑定在 `127.0.0.1`。
 
 ---
 
@@ -120,32 +143,37 @@ sudo chmod 644 /data/aicc/alert-prompts/default.wav
 
 ### 2.4 防火墙/端口
 
-Linux host 网络模式下至少放行：
+按暴露范围划分：
+
+#### 公网/边缘开放
 
 ```text
-8080/tcp      Web/API
-5072/udp     内部 SIP
-5072/tcp     内部 SIP TCP
-5080/udp     外部 SIP
-5080/tcp     外部 SIP TCP
-5066/tcp     WebSocket SIP
-7443/tcp     WSS（如启用）
-20000-25999/udp  主 FS RTP
-26000-29999/udp  应用 Bot RTP
-6060/tcp     Bot SIP（只需交换机所在主机访问）
+8080/tcp          Web/API（建议放在 HTTPS 反向代理后）
+5080/udp+tcp      外部 SIP，只对运营商/SBC
+20000-25999/udp   主 FS 媒体，对 SIP 对端
+7443/tcp          WSS，仅在浏览器话机通过 HTTPS 访问时需要
 ```
 
-不要对公网开放：
+#### 内网开放
 
 ```text
-15432/tcp    PostgreSQL
-18021/tcp    FreeSWITCH ESL
-9090/tcp     应用 metrics
-8090/tcp     音频流入
+5072/udp+tcp      内部 SIP
+5066/tcp          浏览器明文 WebSocket（页面为 HTTP 时）
+6060/tcp          AICC Bot SIP，仅交换机所在主机
+26000-29999/udp   AICC Bot RTP，仅交换机所在主机
 ```
 
-生产环境如需公网访问 SIP，应由边缘 SBC/防火墙只映射 `5072`（本 fork 的端口），
-不要再映射 5060。
+#### 只允许本机（loopback）
+
+```text
+15432/tcp   PostgreSQL
+18021/tcp   FreeSWITCH ESL
+9090/tcp    应用 metrics / health / ready
+8090/tcp    音频流接入
+```
+
+生产环境如需公网访问 SIP，应由边缘 SBC/防火墙映射 `5072`（本 fork 的内部端口）
+或 `5080`（外部中继端口），不要再映射 5060。
 
 ---
 
