@@ -3,7 +3,9 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/alertprompts"
@@ -39,7 +41,7 @@ func (s *Server) SaveAlertPrompt(w http.ResponseWriter, r *http.Request, key str
 		return
 	}
 	var in api.AlertPromptWrite
-	if err := decodeModelJSON(w, r, &in); err != nil {
+	if err := decodeAlertPromptJSON(w, r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, CodeValidationFailed, "invalid alert prompt", nil)
 		return
 	}
@@ -62,6 +64,20 @@ func (s *Server) SaveAlertPrompt(w http.ResponseWriter, r *http.Request, key str
 		UpdatedAt: prompt.UpdatedAt, SampleRateHz: prompt.SampleRateHz,
 		Channels: prompt.Channels, IsValid: prompt.IsValid,
 	})
+}
+
+// decodeAlertPromptJSON allows one prompt-sized body while retaining the
+// model decoder's strict unknown-field rule.
+func decodeAlertPromptJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 24<<20))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(v); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); err != nil && err != io.EOF {
+		return err
+	}
+	return nil
 }
 
 func (s *Server) DeleteAlertPrompt(w http.ResponseWriter, r *http.Request, key string) {
