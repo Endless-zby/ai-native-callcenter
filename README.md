@@ -12,7 +12,7 @@ do lands in one call record.
 It is **one Go binary** — REST API, event stream and the whole web interface
 inside it — plus PostgreSQL and FreeSWITCH.
 
-[简体中文](README.zh-CN.md) · [Deploying](deploy/README.md) · [Fresh-host startup](DEPLOYMENT.md) ·
+[简体中文](README.zh-CN.md) · [Deploying](deploy/README.md) · [Project structure](PROJECT_STRUCTURE.md) · [Fresh-host startup](DEPLOYMENT.md) ·
 [Design](docs/design/00-overview.md)
 
 <!-- Recorded from the agent desktop prototype (ui-test / CallDesk): an inbound
