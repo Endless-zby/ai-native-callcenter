@@ -1,4 +1,4 @@
-import { describe } from 'vitest'
+import { describe, expect } from 'vitest'
 import { waitFor } from '@testing-library/react'
 
 import type {
