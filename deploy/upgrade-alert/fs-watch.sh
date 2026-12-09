@@ -60,7 +60,7 @@ check_fs() {
 
 check_postgres() {
   container_running "$POSTGRES_CONTAINER" || return 1
-  docker exec -T "$POSTGRES_CONTAINER" pg_isready -U aicc -d aicc >/dev/null 2>&1
+  docker exec "$POSTGRES_CONTAINER" pg_isready -U aicc -d aicc >/dev/null 2>&1
 }
 
 check_aicc() {
