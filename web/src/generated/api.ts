@@ -2279,6 +2279,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/alert-prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List upgrade-alert prompts
+         * @description The prompt files the upgrade-alert FreeSWITCH reads from local disk. No database is involved: the alert switch must keep playing prompts while PostgreSQL is unavailable.
+         */
+        get: operations["listAlertPrompts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-prompts/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or replace an upgrade-alert prompt
+         * @description The key is a dialled number or default. The WAV is written atomically under the host-mounted prompt directory and is visible to the alert switch on the next call; no database row is written.
+         */
+        put: operations["saveAlertPrompt"];
+        post?: never;
+        /**
+         * Delete an upgrade-alert prompt
+         * @description Deletes the local WAV; the next call for this key falls back to default.
+         */
+        delete: operations["deleteAlertPrompt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     cdrDelivery: {
@@ -4780,6 +4824,26 @@ export interface components {
             status: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        AlertPrompt: {
+            /** @description Dialled number, or default for the fallback. */
+            key: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            updatedAt: string;
+            sampleRateHz: number;
+            channels: number;
+            /** @description Whether the file is a mono 16-bit PCM WAV at 8, 16, or 24 kHz. */
+            isValid: boolean;
+        };
+        AlertPromptList: {
+            items: components["schemas"]["AlertPrompt"][];
+        };
+        AlertPromptWrite: {
+            /** @description Base64-encoded mono 16-bit PCM WAV, at most 16 MiB after decoding. */
+            audioBase64: string;
         };
     };
     responses: {
@@ -8895,6 +8959,87 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listAlertPrompts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every configured prompt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertPromptList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    saveAlertPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A dialled number (digits only) or default. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertPromptWrite"];
+            };
+        };
+        responses: {
+            /** @description The stored prompt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertPrompt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteAlertPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A dialled number (digits only) or default. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     cdrDelivery: {

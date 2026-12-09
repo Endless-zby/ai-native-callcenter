@@ -62,7 +62,8 @@
     "dnc": "免打扰名单",
     "testNumbers": "测试号码",
     "switch": "SIP 交换",
-    "modelAccounts": "模型账户"
+    "modelAccounts": "模型账户",
+    "upgradePrompts": "升级提醒"
   },
   "roles": {
     "AGENT": "坐席",
@@ -1626,5 +1627,18 @@
     "reasonAccountLimit": "账户 TPM 达到上限",
     "pageOf": "第 {{page}} / {{pages}} 页",
     "tpmEventsEmpty": "还没有 TPM 限额触发记录。"
+  },
+  "alertPrompts": {
+    "title": "升级提醒语音",
+    "description": "升级提醒 FreeSWITCH 按被叫号码播放的提示音。文件保存在主机本地，不依赖数据库。",
+    "key": "被叫号码",
+    "file": "WAV 文件",
+    "upload": "上传",
+    "format": "格式",
+    "updated": "更新时间",
+    "invalid": "WAV 格式不正确",
+    "default": "默认兜底",
+    "empty": "还没有配置提示音。",
+    "delete": "删除提示音"
   }
 }

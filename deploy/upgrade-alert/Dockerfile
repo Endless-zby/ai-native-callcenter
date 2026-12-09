@@ -37,6 +37,7 @@ RUN sed -i \
 COPY conf/dialplan/aicc.xml /usr/local/freeswitch/conf/dialplan/aicc.xml
 COPY conf/dialplan/public.xml /usr/local/freeswitch/conf/dialplan/public.xml
 COPY conf/dialplan/default.xml /usr/local/freeswitch/conf/dialplan/default.xml
+COPY scripts/aicc_alert.lua /usr/local/freeswitch/scripts/aicc_alert.lua
 COPY docker-entrypoint.sh /usr/local/bin/upgrade-alert-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/upgrade-alert-entrypoint.sh \
     && chown -R freeswitch:freeswitch /usr/local/freeswitch/conf

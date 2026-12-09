@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
+	"github.com/rasonyang/ai-native-callcenter/internal/alertprompts"
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
@@ -107,6 +108,7 @@ type Server struct {
 	auditor        Auditor
 	outbound       OutboundService
 	webhooks       WebhookService
+	alertPrompts   *alertprompts.Store
 	scheduledTasks *scheduledtask.Service
 	keys           KeyService
 	sipSessions    SIPSessionService
@@ -200,6 +202,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		auditor:        deps.Auditor,
 		outbound:       deps.Outbound,
 		webhooks:       deps.Webhooks,
+		alertPrompts:   alertprompts.New(cfg.AlertPromptsDir),
 		scheduledTasks: deps.ScheduledTasks,
 		keys:           deps.Keys,
 		sipSessions:    deps.SIPSessions,
@@ -447,6 +450,10 @@ func (s *Server) router() chi.Router {
 				// the contract could not state it, and it is now config:write
 				// like the rest.
 				if s.webhooks != nil {
+					private.Get("/alert-prompts", op.ListAlertPrompts)
+					private.Put("/alert-prompts/{key}", op.SaveAlertPrompt)
+					private.Delete("/alert-prompts/{key}", op.DeleteAlertPrompt)
+
 					private.Get("/webhook-subscriptions", op.ListWebhookSubscriptions)
 					private.Post("/webhook-subscriptions", op.CreateWebhookSubscription)
 					private.Get("/webhook-subscriptions/{subscriptionId}", op.GetWebhookSubscription)

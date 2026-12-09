@@ -8777,6 +8777,172 @@
           }
         }
       }
+    },
+    "/alert-prompts": {
+      "get": {
+        "operationId": "listAlertPrompts",
+        "tags": [
+          "alerts"
+        ],
+        "summary": "List upgrade-alert prompts",
+        "description": "The prompt files the upgrade-alert FreeSWITCH reads from local disk. No database is involved: the alert switch must keep playing prompts while PostgreSQL is unavailable.",
+        "responses": {
+          "200": {
+            "description": "Every configured prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPromptList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/alert-prompts/{key}": {
+      "put": {
+        "operationId": "saveAlertPrompt",
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Create or replace an upgrade-alert prompt",
+        "description": "The key is a dialled number or default. The WAV is written atomically under the host-mounted prompt directory and is visible to the alert switch on the next call; no database row is written.",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A dialled number (digits only) or default."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertPromptWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPrompt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAlertPrompt",
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Delete an upgrade-alert prompt",
+        "description": "Deletes the local WAV; the next call for this key falls back to default.",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A dialled number (digits only) or default."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -15530,6 +15696,71 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "AlertPrompt": {
+        "type": "object",
+        "required": [
+          "key",
+          "fileName",
+          "sizeBytes",
+          "updatedAt",
+          "sampleRateHz",
+          "channels",
+          "isValid"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Dialled number, or default for the fallback."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sampleRateHz": {
+            "type": "integer"
+          },
+          "channels": {
+            "type": "integer"
+          },
+          "isValid": {
+            "type": "boolean",
+            "description": "Whether the file is a mono 16-bit PCM WAV at 8, 16, or 24 kHz."
+          }
+        }
+      },
+      "AlertPromptList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertPrompt"
+            }
+          }
+        }
+      },
+      "AlertPromptWrite": {
+        "type": "object",
+        "required": [
+          "audioBase64"
+        ],
+        "properties": {
+          "audioBase64": {
+            "type": "string",
+            "description": "Base64-encoded mono 16-bit PCM WAV, at most 16 MiB after decoding."
           }
         }
       }

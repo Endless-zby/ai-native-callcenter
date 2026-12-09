@@ -1787,6 +1787,32 @@ type AgentWrite struct {
 	UserID *openapi_types.UUID `json:"userId,omitempty"`
 }
 
+// AlertPrompt defines model for AlertPrompt.
+type AlertPrompt struct {
+	Channels int    `json:"channels"`
+	FileName string `json:"fileName"`
+
+	// IsValid Whether the file is a mono 16-bit PCM WAV at 8, 16, or 24 kHz.
+	IsValid bool `json:"isValid"`
+
+	// Key Dialled number, or default for the fallback.
+	Key          string    `json:"key"`
+	SampleRateHz int       `json:"sampleRateHz"`
+	SizeBytes    int64     `json:"sizeBytes"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+// AlertPromptList defines model for AlertPromptList.
+type AlertPromptList struct {
+	Items []AlertPrompt `json:"items"`
+}
+
+// AlertPromptWrite defines model for AlertPromptWrite.
+type AlertPromptWrite struct {
+	// AudioBase64 Base64-encoded mono 16-bit PCM WAV, at most 16 MiB after decoding.
+	AudioBase64 string `json:"audioBase64"`
+}
+
 // AuditEntry One recorded change: who did what to which thing, and from where.
 type AuditEntry struct {
 	// Action The method and the route template that matched, e.g. "PUT /api/v1/queues/{queueId}". The route template rather than the path, so the value is stable and greppable and cannot drift from the routing table.
@@ -4693,6 +4719,9 @@ type CreateAgentJSONRequestBody = AgentWrite
 // UpdateAgentJSONRequestBody defines body for UpdateAgent for application/json ContentType.
 type UpdateAgentJSONRequestBody = AgentWrite
 
+// SaveAlertPromptJSONRequestBody defines body for SaveAlertPrompt for application/json ContentType.
+type SaveAlertPromptJSONRequestBody = AlertPromptWrite
+
 // CreateAPIKeyJSONRequestBody defines body for CreateAPIKey for application/json ContentType.
 type CreateAPIKeyJSONRequestBody = APIKeyWrite
 
@@ -4854,6 +4883,15 @@ type ServerInterface interface {
 	// ForceLogoutAgent Sign somebody else out
 	// (POST /agents/{agentId}/force-logout)
 	ForceLogoutAgent(w http.ResponseWriter, r *http.Request, agentID openapi_types.UUID)
+	// ListAlertPrompts List upgrade-alert prompts
+	// (GET /alert-prompts)
+	ListAlertPrompts(w http.ResponseWriter, r *http.Request)
+	// DeleteAlertPrompt Delete an upgrade-alert prompt
+	// (DELETE /alert-prompts/{key})
+	DeleteAlertPrompt(w http.ResponseWriter, r *http.Request, key string)
+	// SaveAlertPrompt Create or replace an upgrade-alert prompt
+	// (PUT /alert-prompts/{key})
+	SaveAlertPrompt(w http.ResponseWriter, r *http.Request, key string)
 	// ListAPIKeys All API keys
 	// (GET /api-keys)
 	ListAPIKeys(w http.ResponseWriter, r *http.Request)
@@ -5319,6 +5357,24 @@ func (_ Unimplemented) UpdateAgent(w http.ResponseWriter, r *http.Request, agent
 // ForceLogoutAgent Sign somebody else out
 // (POST /agents/{agentId}/force-logout)
 func (_ Unimplemented) ForceLogoutAgent(w http.ResponseWriter, r *http.Request, agentID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListAlertPrompts List upgrade-alert prompts
+// (GET /alert-prompts)
+func (_ Unimplemented) ListAlertPrompts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteAlertPrompt Delete an upgrade-alert prompt
+// (DELETE /alert-prompts/{key})
+func (_ Unimplemented) DeleteAlertPrompt(w http.ResponseWriter, r *http.Request, key string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveAlertPrompt Create or replace an upgrade-alert prompt
+// (PUT /alert-prompts/{key})
+func (_ Unimplemented) SaveAlertPrompt(w http.ResponseWriter, r *http.Request, key string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6310,6 +6366,72 @@ func (siw *ServerInterfaceWrapper) ForceLogoutAgent(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ForceLogoutAgent(w, r, agentID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAlertPrompts operation middleware
+func (siw *ServerInterfaceWrapper) ListAlertPrompts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAlertPrompts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAlertPrompt operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAlertPrompt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAlertPrompt(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveAlertPrompt operation middleware
+func (siw *ServerInterfaceWrapper) SaveAlertPrompt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveAlertPrompt(w, r, key)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10450,6 +10572,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/agents/{agentId}/force-logout", wrapper.ForceLogoutAgent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/alert-prompts", wrapper.ListAlertPrompts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/alert-prompts/{key}", wrapper.DeleteAlertPrompt)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/alert-prompts/{key}", wrapper.SaveAlertPrompt)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api-keys", wrapper.ListAPIKeys)

@@ -178,6 +178,9 @@ OPS = {
     "deleteAgent":              (["config:write"], D, True),
     "createWebhookSubscription":(["config:write"], D, True),   # P5 lifted
     "updateWebhookSubscription":(["config:write"], D, True),
+    "listAlertPrompts":        (["config:read"], D, False),
+    "saveAlertPrompt":         (["config:write"], D, True),
+    "deleteAlertPrompt":       (["config:write"], D, True),
     "deleteWebhookSubscription":(["config:write"], D, True),
 
     # Do-not-call list: a compliance control, supervisors and above.

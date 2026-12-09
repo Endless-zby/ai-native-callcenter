@@ -64,6 +64,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"DELETE /alert-prompts/{key}": {
+		OperationID:   "deleteAlertPrompt",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"DELETE /campaigns/{campaignId}": {
 		OperationID:   "deleteCampaign",
 		SessionScopes: []string{"campaigns:write"},
@@ -144,6 +150,11 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "listAgents",
 		SessionScopes: []string{"agent:manage"},
 		KeyScopes:     []string{"agent:manage"},
+	},
+	"GET /alert-prompts": {
+		OperationID:   "listAlertPrompts",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
 	},
 	"GET /api-keys": {
 		OperationID:   "listAPIKeys",
@@ -772,6 +783,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 	},
 	"PUT /agents/{agentId}": {
 		OperationID:   "updateAgent",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"PUT /alert-prompts/{key}": {
+		OperationID:   "saveAlertPrompt",
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,

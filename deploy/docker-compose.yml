@@ -147,6 +147,9 @@ services:
     volumes:
       - recordings:/recordings:ro
       - app-logs:/var/log/aicc
+      # Upgrade-alert prompts are host-local files, not database rows: the
+      # alert switch must be able to read them while PostgreSQL is down.
+      - /data/aicc/alert-prompts:/var/lib/aicc/alert-prompts
       # Read-only view of the switch's dialplan, for the SIP screen. The
       # deployment's own aicc/*.xml files are mounted over the included
       # directory, exactly as the switch sees them; the application never

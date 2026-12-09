@@ -333,11 +333,15 @@ type Config struct {
 	// S3 uploads them to any S3-compatible store and clears the local spool.
 	RecordingBackend string
 	RecordingDir     string
-	S3Endpoint       string
-	S3AccessKey      string
-	S3SecretKey      string
-	S3Bucket         string
-	S3IsSSL          bool
+	// AlertPromptsDir is the host-mounted directory the upgrade-alert switch
+	// reads. It is filesystem-backed on purpose: the alert switch must not
+	// depend on PostgreSQL.
+	AlertPromptsDir string
+	S3Endpoint      string
+	S3AccessKey     string
+	S3SecretKey     string
+	S3Bucket        string
+	S3IsSSL         bool
 
 	SessionTTL    time.Duration
 	SessionCookie string
@@ -624,6 +628,7 @@ func Load() (Config, error) {
 		outboundDialFormErr:           dialFormErr,
 		RecordingBackend:              env("AICC_RECORDING_BACKEND", "FS"),
 		RecordingDir:                  env("AICC_RECORDING_DIR", ""),
+		AlertPromptsDir:               env("AICC_ALERT_PROMPTS_DIR", "/var/lib/aicc/alert-prompts"),
 		S3Endpoint:                    env("AICC_S3_ENDPOINT", ""),
 		S3AccessKey:                   env("AICC_S3_ACCESS_KEY", ""),
 		S3SecretKey:                   env("AICC_S3_SECRET_KEY", ""),

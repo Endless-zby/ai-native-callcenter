@@ -62,7 +62,8 @@
     "dnc": "Do not call",
     "testNumbers": "Test numbers",
     "switch": "SIP switch",
-    "modelAccounts": "Model accounts"
+    "modelAccounts": "Model accounts",
+    "upgradePrompts": "Upgrade prompts"
   },
   "roles": {
     "AGENT": "Agent",
@@ -1637,5 +1638,18 @@
     "reasonAccountLimit": "Account TPM limit crossed",
     "pageOf": "Page {{page}} of {{pages}}",
     "tpmEventsEmpty": "No TPM limit events yet."
+  },
+  "alertPrompts": {
+    "title": "Upgrade prompts",
+    "description": "Per-called-number prompts used by the upgrade-alert FreeSWITCH. Files live on the host and do not depend on the database.",
+    "key": "Called number",
+    "file": "WAV file",
+    "upload": "Upload",
+    "format": "Format",
+    "updated": "Updated",
+    "invalid": "Invalid WAV",
+    "default": "Default fallback",
+    "empty": "No prompts configured.",
+    "delete": "Delete prompt"
   }
 }
