@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	PromptVersion     = "CALLBACK_RECONCILE_V3"
+	PromptVersion     = "CALLBACK_RECONCILE_V4"
 	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 	textModelName     = "qwen-plus"
 	defaultTimeout    = 20 * time.Second
@@ -505,9 +505,6 @@ func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flow
 		if !deliverables[normalizePolicyItem(item.PolicyEvidence)] {
 			return fmt.Errorf("callback policy evidence is not present in the published flow: %q", item.PolicyEvidence)
 		}
-		if !isDeliveryMessage(item.Message) {
-			return fmt.Errorf("callback message is not an explicit delivery request: %q", item.Message)
-		}
 	}
 	return nil
 }
@@ -574,12 +571,6 @@ func walkPolicyStrings(value any, visit func(string)) {
 
 func normalizePolicyItem(item string) string {
 	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item)), " "))
-}
-
-func isDeliveryMessage(message string) bool {
-	lower := strings.ToLower(message)
-	return strings.Contains(lower, "送") || strings.Contains(lower, "配送") ||
-		strings.Contains(lower, "deliver") || strings.Contains(lower, "bring")
 }
 
 func filterRefusedCallbacks(answer modelAnswer, lines []store.TranscriptLine, trustedCaller string) (modelAnswer, int) {

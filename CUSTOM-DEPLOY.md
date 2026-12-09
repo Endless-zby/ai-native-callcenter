@@ -1,8 +1,9 @@
 # 二次开发与生产部署（本 fork 专用）
 
 > 本文件是本仓库（`Endless-zby/ai-native-callcenter`）的运维约定，上游
-> `rasonyang/ai-native-callcenter` 没有它。上游的构建/部署文档仍以
-> `deploy/README.md` 为准。
+> `rasonyang/ai-native-callcenter` 没有它。上游仅保留为只读参考；
+> `main` 不再是上游镜像，也不再自动或手工接收上游改动。
+> 上游的构建/部署文档只作参考，当前启动参数以 `DEPLOYMENT.md` 为准。
 >
 > **日常改动上线流程**（本地提交 → 生产机构建 → 重启验证）见
 > [`CUSTOM-WORKFLOW.md`](CUSTOM-WORKFLOW.md)；流程有变化时更新那份文档。
@@ -15,25 +16,39 @@
 
 | 分支 | 用途 | 规则 |
 |---|---|---|
-| `main` | 上游镜像 | 只做 fast-forward，永远与 `upstream/main` 相同 |
-| `custom` | 我们的二次开发 | 生产部署的分支；定期把 `main` 合并进来 |
+| `main` | fork 主线/发布基线 | 不直接开发；只接受从 `custom` 有意合并的发布基线；不再与 `upstream/main` 同步 |
+| `custom` | 我们的开发 + 生产分支 | 所有日常开发、提交、推送和生产部署都在这里；生产机拉取 `origin/custom` |
+| `upstream/main` | 只读参考 | 仅用于查看上游历史；不合并、不快进、不覆盖 `main` 或 `custom` |
 
-首次建立（已完成）：
+首次合并（已完成）：
+
+```sh
+# 2026-12-09
+# previous main: ddd5961a
+# custom at merge: 3b4e3080
+# merge commit: df41c5cd
+```
+
+远程地址：
 
 ```sh
 git remote -v
 # origin   git@github.com:Endless-zby/ai-native-callcenter.git
-# upstream https://github.com/rasonyang/ai-native-callcenter.git
+# upstream https://github.com/rasonyang/ai-native-callcenter.git  # 只读参考
 ```
 
-## 同步上游改动
+## 上游改动策略
 
-```sh
-scripts/fork-sync.sh            # fetch upstream -> main 快进 -> 合并进 custom -> 推送两个分支
-```
+上游 `upstream/main` 的更新**不再进入本仓库的 `main` 或 `custom`**。
 
-冲突只可能出现在 `custom` 合并 `main` 时（上游改了我们改过的同一处）；
-按语义解冲突、`go build ./...` + `cd web && npm run build` 通过后再推送。
+- 不要运行 `scripts/fork-sync.sh`；该脚本已删除。
+- 不要执行 `git merge upstream/main`。
+- 需要查看上游实现时，只使用 `git fetch upstream` 和 `git log/show` 阅读，
+  不要把结果合并进当前分支。
+- `custom` 是唯一开发和部署来源；`main` 只保留 fork 的发布基线。
+
+如果将来确实要建立新的上游基线，必须单独开分支和单独评审，不能改动
+`main` 或 `custom`。
 
 ## 生产环境
 
