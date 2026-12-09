@@ -75,12 +75,13 @@ func (q *Queries) DeleteWebhookSubscription(ctx context.Context, subscriptionID 
 }
 
 const enabledWebhookSubscriptions = `-- name: EnabledWebhookSubscriptions :many
-SELECT subscription_id, filter FROM webhook_subscriptions WHERE is_enabled
+SELECT subscription_id, filter, body_template FROM webhook_subscriptions WHERE is_enabled
 `
 
 type EnabledWebhookSubscriptionsRow struct {
 	SubscriptionID uuid.UUID `json:"subscriptionId"`
 	Filter         []byte    `json:"filter"`
+	BodyTemplate   string    `json:"bodyTemplate"`
 }
 
 // EnabledWebhookSubscriptions is what the enqueue consults on every finished
@@ -94,7 +95,7 @@ func (q *Queries) EnabledWebhookSubscriptions(ctx context.Context) ([]EnabledWeb
 	items := []EnabledWebhookSubscriptionsRow{}
 	for rows.Next() {
 		var i EnabledWebhookSubscriptionsRow
-		if err := rows.Scan(&i.SubscriptionID, &i.Filter); err != nil {
+		if err := rows.Scan(&i.SubscriptionID, &i.Filter, &i.BodyTemplate); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -154,7 +155,7 @@ func (q *Queries) EnqueueWebhookDelivery(ctx context.Context, arg EnqueueWebhook
 }
 
 const getWebhookSubscription = `-- name: GetWebhookSubscription :one
-SELECT subscription_id, name, url, filter, auth_token, is_enabled, created_at, updated_at FROM webhook_subscriptions WHERE subscription_id = $1
+SELECT subscription_id, name, url, filter, auth_token, is_enabled, created_at, updated_at, body_template FROM webhook_subscriptions WHERE subscription_id = $1
 `
 
 func (q *Queries) GetWebhookSubscription(ctx context.Context, subscriptionID uuid.UUID) (WebhookSubscription, error) {
@@ -169,6 +170,7 @@ func (q *Queries) GetWebhookSubscription(ctx context.Context, subscriptionID uui
 		&i.IsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BodyTemplate,
 	)
 	return i, err
 }
@@ -176,9 +178,9 @@ func (q *Queries) GetWebhookSubscription(ctx context.Context, subscriptionID uui
 const insertWebhookSubscription = `-- name: InsertWebhookSubscription :one
 
 
-INSERT INTO webhook_subscriptions (subscription_id, name, url, filter, auth_token, is_enabled)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING subscription_id, name, url, filter, auth_token, is_enabled, created_at, updated_at
+INSERT INTO webhook_subscriptions (subscription_id, name, url, filter, auth_token, is_enabled, body_template)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING subscription_id, name, url, filter, auth_token, is_enabled, created_at, updated_at, body_template
 `
 
 type InsertWebhookSubscriptionParams struct {
@@ -188,6 +190,7 @@ type InsertWebhookSubscriptionParams struct {
 	Filter         []byte    `json:"filter"`
 	AuthToken      string    `json:"authToken"`
 	IsEnabled      bool      `json:"isEnabled"`
+	BodyTemplate   string    `json:"bodyTemplate"`
 }
 
 // SPDX-License-Identifier: Apache-2.0
@@ -201,6 +204,7 @@ func (q *Queries) InsertWebhookSubscription(ctx context.Context, arg InsertWebho
 		arg.Filter,
 		arg.AuthToken,
 		arg.IsEnabled,
+		arg.BodyTemplate,
 	)
 	var i WebhookSubscription
 	err := row.Scan(
@@ -212,6 +216,7 @@ func (q *Queries) InsertWebhookSubscription(ctx context.Context, arg InsertWebho
 		&i.IsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BodyTemplate,
 	)
 	return i, err
 }
@@ -262,7 +267,7 @@ func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeli
 }
 
 const listWebhookSubscriptions = `-- name: ListWebhookSubscriptions :many
-SELECT subscription_id, name, url, filter, auth_token, is_enabled, created_at, updated_at FROM webhook_subscriptions ORDER BY created_at
+SELECT subscription_id, name, url, filter, auth_token, is_enabled, created_at, updated_at, body_template FROM webhook_subscriptions ORDER BY created_at
 `
 
 func (q *Queries) ListWebhookSubscriptions(ctx context.Context) ([]WebhookSubscription, error) {
@@ -283,6 +288,7 @@ func (q *Queries) ListWebhookSubscriptions(ctx context.Context) ([]WebhookSubscr
 			&i.IsEnabled,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BodyTemplate,
 		); err != nil {
 			return nil, err
 		}
@@ -445,10 +451,11 @@ func (q *Queries) SweepWebhookDeliveries(ctx context.Context, arg SweepWebhookDe
 const updateWebhookSubscription = `-- name: UpdateWebhookSubscription :one
 UPDATE webhook_subscriptions
 SET name = $2, url = $3, filter = $4, is_enabled = $5,
-    auth_token = coalesce($6, auth_token),
+    auth_token = coalesce($7, auth_token),
+    body_template = $6,
     updated_at = now()
 WHERE subscription_id = $1
-RETURNING subscription_id, name, url, filter, auth_token, is_enabled, created_at, updated_at
+RETURNING subscription_id, name, url, filter, auth_token, is_enabled, created_at, updated_at, body_template
 `
 
 type UpdateWebhookSubscriptionParams struct {
@@ -457,6 +464,7 @@ type UpdateWebhookSubscriptionParams struct {
 	URL            string    `json:"url"`
 	Filter         []byte    `json:"filter"`
 	IsEnabled      bool      `json:"isEnabled"`
+	BodyTemplate   string    `json:"bodyTemplate"`
 	AuthToken      *string   `json:"authToken"`
 }
 
@@ -472,6 +480,7 @@ func (q *Queries) UpdateWebhookSubscription(ctx context.Context, arg UpdateWebho
 		arg.URL,
 		arg.Filter,
 		arg.IsEnabled,
+		arg.BodyTemplate,
 		arg.AuthToken,
 	)
 	var i WebhookSubscription
@@ -484,22 +493,24 @@ func (q *Queries) UpdateWebhookSubscription(ctx context.Context, arg UpdateWebho
 		&i.IsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BodyTemplate,
 	)
 	return i, err
 }
 
 const webhookSubscriptionURLAndToken = `-- name: WebhookSubscriptionURLAndToken :one
-SELECT url, auth_token FROM webhook_subscriptions WHERE subscription_id = $1
+SELECT url, auth_token, body_template FROM webhook_subscriptions WHERE subscription_id = $1
 `
 
 type WebhookSubscriptionURLAndTokenRow struct {
-	URL       string `json:"url"`
-	AuthToken string `json:"authToken"`
+	URL          string `json:"url"`
+	AuthToken    string `json:"authToken"`
+	BodyTemplate string `json:"bodyTemplate"`
 }
 
 func (q *Queries) WebhookSubscriptionURLAndToken(ctx context.Context, subscriptionID uuid.UUID) (WebhookSubscriptionURLAndTokenRow, error) {
 	row := q.db.QueryRow(ctx, webhookSubscriptionURLAndToken, subscriptionID)
 	var i WebhookSubscriptionURLAndTokenRow
-	err := row.Scan(&i.URL, &i.AuthToken)
+	err := row.Scan(&i.URL, &i.AuthToken, &i.BodyTemplate)
 	return i, err
 }

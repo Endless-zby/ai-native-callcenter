@@ -10,7 +10,7 @@ Chrome 扩展持有。两条路径做过的事，最后落成同一份通话记�
 整个产品是**一个 Go 可执行文件**——REST API、事件流和全部 Web 界面都在里面——外加
 PostgreSQL 和 FreeSWITCH。
 
-[English](README.md) · [部署](deploy/README.md) ·
+[English](README.md) · [部署](deploy/README.md) · [新机器部署](DEPLOYMENT.md) ·
 [设计文档](docs/design/00-overview.md)
 
 <!-- 录自坐席工作台原型（ui-test / CallDesk）：接听来电、实时转写逐行出现、话后处理。 -->

@@ -54,6 +54,29 @@ func TestCompleteReportsAnErrorStatus(t *testing.T) {
 	}
 }
 
+func TestRequestJSONIsTheExactCredentialFreeBody(t *testing.T) {
+	c, err := New(Config{Endpoint: "https://example.test/v1", Model: "qwen-plus", APIKey: "secret"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := c.RequestJSON(Request{System: "sys", User: `{"deliverableItems":["矿泉水"]}`, JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got chatRequest
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "qwen-plus" || len(got.Messages) != 2 || got.Messages[0].Content != "sys" ||
+		got.Messages[1].Content != `{"deliverableItems":["矿泉水"]}` ||
+		got.ResponseFormat["type"] != "json_object" {
+		t.Fatalf("request = %+v", got)
+	}
+	if strings.Contains(string(raw), "secret") || strings.Contains(string(raw), "Authorization") {
+		t.Fatalf("credential leaked into request body: %s", raw)
+	}
+}
+
 func TestNewRefusesAnIncompleteConfiguration(t *testing.T) {
 	for _, cfg := range []Config{{}, {Endpoint: "http://x", Model: "m"}, {Endpoint: "ftp://x", Model: "m", APIKey: "k"}} {
 		if _, err := New(cfg, nil); err == nil {

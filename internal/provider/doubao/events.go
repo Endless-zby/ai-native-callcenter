@@ -28,6 +28,7 @@ func (s *Session) readLoop() {
 	for {
 		event, raw, err := s.receive()
 		if err != nil {
+			s.flushContentText("CONNECTION_CLOSED")
 			// The socket is gone: no turn is open any more, and the watchdog
 			// must not emit into the channel this goroutine is about to
 			// close. Stop waits for a stall in progress.
@@ -46,6 +47,7 @@ func (s *Session) readLoop() {
 			s.log.Debug("ignored non-text frame", "bytes", len(raw))
 			continue
 		}
+		s.logInboundContent(event, raw)
 		s.handle(event)
 	}
 }

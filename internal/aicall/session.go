@@ -1291,20 +1291,31 @@ func (s *Session) handleModelEvent(event provider.Event) {
 			// greeting, and then the opening is owed once more.
 			s.noteUnqueuedOpeningCut(turn)
 		}
+		s.log.Info("model response interrupted", "event", "MODEL_RESPONSE_INTERRUPTED",
+			"turn", turn, "reason", event.InterruptedBy, "isCurrent", isCurrent)
 		s.emit(Event{Type: EventTypeTurnDone, Turn: turn, IsInterrupted: true, IsAside: isAside,
 			soFar: responseSoFar{text: s.turnWords()}})
 
 	case provider.EventTypeResponseStarted:
 		s.beginTurn(event.IsSpokenLine, event.IsLineAskedAgain)
+		s.log.Info("model response started", "event", "MODEL_RESPONSE_STARTED",
+			"turn", s.currentTurn(), "isSpokenLine", event.IsSpokenLine)
 		s.onReplyStartedForReplay()
 
 	case provider.EventTypeResponseDone:
 		hasAudio := s.finishTurn(event.IsAbandoned)
 		turn, isAside := s.turnState()
+		s.log.Info("model response finished", "event", "MODEL_RESPONSE_FINISHED",
+			"turn", turn, "hasAudio", hasAudio, "isAbandoned", event.IsAbandoned,
+			"isAside", isAside)
 		s.emit(Event{Type: EventTypeTurnDone, Turn: turn, HasAudio: hasAudio, IsAside: isAside,
 			soFar: responseSoFar{text: s.turnWords()}})
 
 	case provider.EventTypeInputTranscript:
+		if event.IsFinal {
+			obs.ModelContent(s.log, "MODEL_CALLER_TRANSCRIPT", event.Text,
+				slog.String("itemId", event.ItemID), slog.Bool("isFinal", true), slog.String("contentFormat", "TEXT"))
+		}
 		s.onInputTranscript(event)
 
 	case provider.EventTypeOutputTranscript:
@@ -1314,6 +1325,11 @@ func (s *Session) handleModelEvent(event provider.Event) {
 		// The turn rides along so the line can be judged with the tool calls
 		// of its own response (claimWatch).
 		turn, isAside := s.turnState()
+		if event.IsFinal {
+			obs.ModelContent(s.log, "MODEL_BOT_TRANSCRIPT", event.Text,
+				slog.Int("turn", turn), slog.Bool("isFinal", true), slog.Bool("isAside", isAside),
+				slog.Bool("isMuted", s.isMutedTurn(turn)), slog.String("contentFormat", "TEXT"))
+		}
 		s.emit(Event{Type: EventTypeBotSaid, Text: event.Text, IsFinal: event.IsFinal,
 			Turn: turn, IsAside: isAside})
 
@@ -1889,6 +1905,8 @@ func (s *Session) watchPlayback() {
 			continue
 		}
 		s.noteOpeningHeard(marker.turn, marker.hasAudio)
+		s.log.Info("model playback drained", "event", "MODEL_PLAYBACK_DRAINED",
+			"turn", marker.turn, "hasAudio", marker.hasAudio, "isAside", marker.isAside)
 		s.emit(Event{Type: EventTypePlaybackDone, Turn: marker.turn, HasAudio: marker.hasAudio,
 			IsAside: marker.isAside})
 		if s.afterPlaybackDone != nil {

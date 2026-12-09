@@ -165,6 +165,23 @@ func (s *Spec) validate() error {
 	if t := s.Global.Temperature; t != nil && (math.IsNaN(*t) || *t < 0 || *t >= MaxTemperatureExclusive) {
 		report("global.temperature is %v; it is a sampling temperature from 0 up to but not including %v", *t, MaxTemperatureExclusive)
 	}
+	if turn := s.Global.TurnDetection; turn != nil {
+		switch turn.Type {
+		case TurnServerVAD, TurnSmart, TurnSmartV2:
+		default:
+			report("global.turnDetection.type is %q; it is %q, %q or %q", turn.Type, TurnServerVAD, TurnSmart, TurnSmartV2)
+		}
+		if turn.Threshold != nil && (math.IsNaN(*turn.Threshold) || *turn.Threshold < -1 || *turn.Threshold > 1) {
+			report("global.turnDetection.threshold is %v; it is from -1 to 1", *turn.Threshold)
+		}
+		if turn.SilenceMs != nil {
+			if turn.Type != TurnServerVAD {
+				report("global.turnDetection.silenceMs is only meaningful for type %q", TurnServerVAD)
+			} else if *turn.SilenceMs < 200 || *turn.SilenceMs > 6000 {
+				report("global.turnDetection.silenceMs is %d; it is from 200 to 6000", *turn.SilenceMs)
+			}
+		}
+	}
 
 	// Every tool a phase names must exist, or the model will be offered
 	// something that cannot run.

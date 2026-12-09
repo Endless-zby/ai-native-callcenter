@@ -23,6 +23,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/esl"
 	"github.com/rasonyang/ai-native-callcenter/internal/media"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/recording"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -204,6 +205,14 @@ type migrationReader interface {
 }
 
 // switchReader is what doctor asks the switch.
+// modelAccountReader is the part of the store doctor uses to find a key and
+// defaults the page now owns. Nil/unsupported means fall back to the environment
+// credential, which keeps an older database usable during an upgrade.
+type modelAccountReader interface {
+	SelectAccount(ctx context.Context) (modelconfig.Account, error)
+	Settings(ctx context.Context) (modelconfig.Settings, error)
+}
+
 type switchReader interface {
 	Profiles() ([]telephony.SwitchProfile, error)
 	GatewayUp(name string) (bool, error)
@@ -1061,7 +1070,31 @@ func checkProvider(ctx context.Context, d doctorDeps, opts doctorOptions) []doct
 	}
 
 	discard := slog.New(slog.DiscardHandler)
-	if reportMissingProviderKey(discard, profile, d.getenv) {
+	hasAccount := false
+	if reader, closeStore, err := d.openStore(ctx); err == nil {
+		if closeStore != nil {
+			defer closeStore()
+		}
+		if accounts, ok := reader.(modelAccountReader); ok {
+			if account, err := accounts.SelectAccount(ctx); err == nil {
+				hasAccount = true
+				profile.APIKey = account.APIKey
+				if account.Endpoint != "" {
+					profile.Endpoint = account.Endpoint
+				}
+				if account.TPMLimit > 0 {
+					profile.TokenLimit = account.TPMLimit
+				}
+				if account.SessionLimit > 0 {
+					profile.SessionLimit = account.SessionLimit
+				}
+				if settings, err := accounts.Settings(ctx); err == nil && settings.Model != "" {
+					profile.Model = settings.Model
+				}
+			}
+		}
+	}
+	if !hasAccount && reportMissingProviderKey(discard, profile, d.getenv) {
 		return []doctorResult{
 			fail(DoctorCheckProviderKey, profile.APIKeyEnv+" is not set for provider "+profile.Name,
 				"set "+profile.APIKeyEnv+" in deploy/.env and `docker compose up -d` (restart does not re-read .env)"),

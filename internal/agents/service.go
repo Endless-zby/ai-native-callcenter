@@ -24,6 +24,7 @@ type Store interface {
 	LogStateChange(ctx context.Context, agentID uuid.UUID, p Presence) error
 	AgentProfile(ctx context.Context, agentID uuid.UUID) (Profile, error)
 	Roster(ctx context.Context) ([]RosterEntry, error)
+	ReadyAgentStates(ctx context.Context, agentIDs []uuid.UUID) (map[uuid.UUID]Presence, error)
 	// AgentBoundTo is the agent the configuration binds an extension to; ok is
 	// false for an extension bound to nobody.
 	AgentBoundTo(ctx context.Context, extensionNumber string) (agentID uuid.UUID, ok bool, err error)
@@ -165,7 +166,8 @@ type Service struct {
 	// timer ran out while they were still typing the note has not lost the
 	// right to file it, and the call it belongs to is this one until the
 	// next wrap-up begins.
-	lastWrapUpCall map[uuid.UUID]uuid.UUID
+	lastWrapUpCall   map[uuid.UUID]uuid.UUID
+	automaticWrapUps map[automaticWrapUpKey]*automaticWrapUpJob
 
 	now func() time.Time
 
@@ -217,14 +219,15 @@ type deviceState struct {
 // NewService builds a Service.
 func NewService(store Store, switchCtl SwitchControl, pub Publisher) *Service {
 	return &Service{
-		store:          store,
-		switchCtl:      switchCtl,
-		pub:            pub,
-		live:           make(map[uuid.UUID]*Presence),
-		devices:        make(map[string]deviceState),
-		announced:      make(map[string]deviceState),
-		lastWrapUpCall: make(map[uuid.UUID]uuid.UUID),
-		now:            func() time.Time { return time.Now().UTC() },
+		store:            store,
+		switchCtl:        switchCtl,
+		pub:              pub,
+		live:             make(map[uuid.UUID]*Presence),
+		devices:          make(map[string]deviceState),
+		announced:        make(map[string]deviceState),
+		lastWrapUpCall:   make(map[uuid.UUID]uuid.UUID),
+		automaticWrapUps: make(map[automaticWrapUpKey]*automaticWrapUpJob),
+		now:              func() time.Time { return time.Now().UTC() },
 	}
 }
 
@@ -384,18 +387,10 @@ func (s *Service) startWrapUp(ctx context.Context, agentID, callID, partyID uuid
 	return p, nil
 }
 
-// BeginAfterCallWork starts an agent's wrap-up for a call whose agent leg has
-// just ended.
-//
-// The fire-and-forget form of StartWrapUp, for the switch path: a call is over
-// whether or not presence could be recorded, and there is nobody on that path
-// to hand a failure to. An agent who is not signed in — the leg outlived their
-// session — is not an error either, which is why this reports nothing.
-func (s *Service) BeginAfterCallWork(ctx context.Context, agentID, callID, partyID uuid.UUID) {
-	if _, err := s.startWrapUp(ctx, agentID, callID, partyID); err != nil {
-		slog.WarnContext(ctx, "after-call work not started",
-			"agentId", agentID, "callId", callID, "error", err)
-	}
+// BeginAfterCallWork automatically records the defaults for a finished customer
+// call. The agent never has to fill in or confirm a note.
+func (s *Service) BeginAfterCallWork(ctx context.Context, agentID, callID, _ uuid.UUID) {
+	s.beginAutomaticWrapUp(ctx, agentID, callID)
 }
 
 // WrapUpCall reports the call the agent most recently began after-call work
@@ -905,6 +900,30 @@ func (s *Service) mirrorConfig(ctx context.Context, agentID uuid.UUID) {
 		p.ExtensionNumber = profile.ExtensionNumber
 	}
 	s.mirrorRegistration(profile, p)
+}
+
+func (s *Service) AvailableAgentIDs(ctx context.Context, agentIDs []uuid.UUID) ([]uuid.UUID, error) {
+	if len(agentIDs) == 0 {
+		return nil, nil
+	}
+	states, err := s.store.ReadyAgentStates(ctx, agentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrStorage, err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	available := make([]uuid.UUID, 0, len(states))
+	for id, presence := range states {
+		if live := s.live[id]; live != nil {
+			presence.IsOnCall = live.IsOnCall
+		}
+		s.applyDeviceLocked(&presence)
+		if presence.Availability() == AvailReady {
+			available = append(available, id)
+		}
+	}
+	return available, nil
 }
 
 func (s *Service) Roster(ctx context.Context) ([]RosterEntry, error) {

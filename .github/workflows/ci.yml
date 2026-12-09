@@ -18,7 +18,7 @@ on:
       - '**'
       - '!**/*.md'
   push:
-    branches: [main]
+    branches: [main, custom]
     paths:
       - '**'
       - '!**/*.md'
@@ -106,6 +106,9 @@ jobs:
 
       - name: Test
         run: go test -race ./...
+
+      - name: Logging diagnostics stress
+        run: make test-stress PKG='./internal/httpapi ./internal/telephony ./internal/aicall' RUN='TestAccessLog|TestCallOperationLog|TestSwitchDiagnostics|TestStateDiagnostics|TestResponseDiagnostics'
 
       # The per-frame paths must not allocate. A regression here is invisible
       # at one call and fatal at two hundred.

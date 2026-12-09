@@ -4,6 +4,208 @@
  */
 
 export interface paths {
+    "/scheduled-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List scheduled tasks */
+        get: operations["listScheduledTasks"];
+        put?: never;
+        /** Create a scheduled task */
+        post: operations["createScheduledTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a scheduled task */
+        put: operations["updateScheduledTask"];
+        post?: never;
+        /** Delete a scheduled task */
+        delete: operations["deleteScheduledTask"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/{taskId}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        /** List recent notification deliveries */
+        get: operations["listScheduledTaskDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/{taskId}/test-notification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enqueue a test notification
+         * @description Enqueue one test per configured recipient. This works with a disabled task and is limited to one test per task per minute.
+         */
+        post: operations["testScheduledTaskNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/viewer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the system log viewer
+         * @description The existing read-only viewer document. Its resources and data use the same authorization.
+         */
+        get: operations["getSystemLogViewer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/{asset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a system log viewer script
+         * @description Serves one of the scripts used by the viewer.
+         */
+        get: operations["getSystemLogViewerAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream application logs
+         * @description The viewer's server-sent events carry log records as JSON and use opaque resume IDs. Reconnect with Last-Event-ID to recheck authorization and resume.
+         */
+        get: operations["streamSystemLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Query retained application logs
+         * @description Returns one page of native log records and an optional cursor. The viewer bounds each scan.
+         */
+        get: operations["getSystemLogHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/call-trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a call trace
+         * @description Looks up application, FreeSWITCH and SIP records for a call ID or its SIP Call-ID where available.
+         */
+        get: operations["getSystemLogCallTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-logs/callback-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a call's callback tasks
+         * @description Reads the callback tasks filed by a call using the viewer's existing lookup.
+         */
+        get: operations["getSystemLogCallbackTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -169,8 +371,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The after-call work waiting on the caller
-         * @description The record opened for the call this agent just finished, whether or not they have confirmed it. 204 when there is nothing to confirm. Requires the AGENT role.
+         * The agent's latest after-call record
+         * @description The record saved automatically for the call this agent just finished, whether or not it has been explicitly confirmed through the API. Automatic records do not require confirmation before returning to READY. 204 when no record is available. Requires the AGENT role.
          */
         get: operations["getAgentWrapUp"];
         put?: never;
@@ -1176,9 +1378,49 @@ export interface paths {
         };
         /**
          * Page the promise queue
-         * @description Any signed-in role sees the same queue.
+         * @description An agent sees callbacks for the queues they staff; a supervisor sees every assigned callback; only an administrator also sees a callback with no queue (filed on a number with no fallback queue). An API key is a system credential and sees the whole pool unless it acts as an agent.
          */
         get: operations["listCallbacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/callback-reconciliations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page callback reconciliation jobs
+         * @description Post-call AI reconciliation jobs, newest first. ADMIN only: rows include model decisions, retry errors and callbacks automatically created from a finished conversation.
+         */
+        get: operations["listCallbackReconciliations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/callback-reconciliations/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One callback reconciliation job
+         * @description The complete durable job record, including its pinned flow revision, worker lease, validated model output and callbacks created. ADMIN only.
+         */
+        get: operations["getCallbackReconciliation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1906,6 +2148,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the switch SIP view
+         * @description Registrations, gateways and the static dialplan the switch loads. Read-only; the dialplan is parsed from the read-only AICC_DIALPLAN_DIR mount.
+         */
+        get: operations["getSwitch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/switch/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a number against the dialplan
+         * @description Evaluates a number against aicc or public, optionally following a transfer into the other context. Lua conditions that need call state are reported as dynamic, never guessed.
+         */
+        post: operations["matchSwitchNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List model accounts */
+        get: operations["ListModelAccounts"];
+        put?: never;
+        /** Add a model account */
+        post: operations["CreateModelAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a model account */
+        delete: operations["DeleteModelAccount"];
+        options?: never;
+        head?: never;
+        /** Update a model account */
+        patch: operations["UpdateModelAccount"];
+        trace?: never;
+    };
+    "/model-accounts/{accountId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a model account connection */
+        post: operations["TestModelAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read model defaults */
+        get: operations["GetModelSettings"];
+        /** Update model defaults */
+        put: operations["UpdateModelSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-tpm-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List TPM limit events
+         * @description Newest first, ten per page. Rows never contain an API key.
+         */
+        get: operations["ListModelTpmEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List upgrade-alert prompts
+         * @description The prompt files the upgrade-alert FreeSWITCH reads from local disk. No database is involved: the alert switch must keep playing prompts while PostgreSQL is unavailable.
+         */
+        get: operations["listAlertPrompts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-prompts/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or replace an upgrade-alert prompt
+         * @description The key is a dialled number or default. The WAV is written atomically under the host-mounted prompt directory and is visible to the alert switch on the next call; no database row is written.
+         */
+        put: operations["saveAlertPrompt"];
+        post?: never;
+        /**
+         * Delete an upgrade-alert prompt
+         * @description Deletes the local WAV; the next call for this key falls back to default.
+         */
+        delete: operations["deleteAlertPrompt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     cdrDelivery: {
@@ -1945,6 +2362,185 @@ export interface webhooks {
 }
 export interface components {
     schemas: {
+        /**
+         * @description The condition the task monitors.
+         * @enum {string}
+         */
+        ScheduledTaskType: "BOT_QUEUE_UNAVAILABLE";
+        /**
+         * @description SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
+         * @enum {string}
+         */
+        ScheduledTaskChannel: "SMS" | "WEBHOOK" | "DSH_WORKBENCH";
+        /** @description DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server. */
+        ScheduledTaskDshNotification: {
+            /**
+             * @description USER sends to raw numeric employee UIDs, rendered as uid_hotel_channelCode at the MCP boundary. DEPARTMENT sends to exact department names including descendants. ALL sends to everyone in the selected hotel channel and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
+             * @enum {string}
+             */
+            targetType: "USER" | "DEPARTMENT" | "ALL";
+            /** @description Hotel channel number supplied by the caller, for example 10190. Required to save or test DSH tasks. Kept as a string to preserve leading zeros. Missing on legacy tasks that need configuration. */
+            channelCode?: string;
+            /** @description Optional notification title. Empty uses the task name with an alert or test prefix. */
+            title?: string;
+            /** @description Optional literal notification body for alerts and tests. Empty uses the default queue availability message. */
+            text?: string;
+        };
+        /**
+         * @description The latest observation of a scheduled task.
+         * @enum {string}
+         */
+        ScheduledTaskStatus: "DISABLED" | "OUTSIDE_HOURS" | "UNKNOWN" | "AVAILABLE" | "UNAVAILABLE";
+        /**
+         * @description The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+         * @enum {string}
+         */
+        ScheduledTaskDeliveryStatus: "PENDING" | "SENDING" | "ACCEPTED" | "FAILED" | "UNKNOWN" | "CANCELLED";
+        /** @description An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage. */
+        ScheduledTaskWindow: {
+            /** @description IANA time zone, for example Asia/Shanghai. */
+            timezone: string;
+            /** @description Inclusive local start in HH:mm. */
+            startTime: string;
+            /** @description Exclusive local end in HH:mm, different from startTime. */
+            endTime: string;
+        };
+        /** @description Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients. */
+        ScheduledTaskWrite: {
+            /** @description Task name. */
+            name: string;
+            type: components["schemas"]["ScheduledTaskType"];
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description Legacy bot selector. The task still monitors all eligible queues of the DID's flow.
+             */
+            didId?: string;
+            /**
+             * Format: uuid
+             * @description The bot flow to monitor across all enabled inbound numbers.
+             */
+            flowId?: string;
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description Legacy compatibility field. If supplied it must be a queue in the bot's fallback queue set and does not narrow monitoring.
+             */
+            queueId?: string;
+            /**
+             * @description How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
+             * @default 1800
+             */
+            thresholdSec?: number;
+            /**
+             * @description Whether monitoring is enabled. Omit to create a disabled task.
+             * @default false
+             */
+            isEnabled?: boolean;
+            window?: components["schemas"]["ScheduledTaskWindow"];
+            channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters. */
+            smsContent?: string;
+            dshNotification?: components["schemas"]["ScheduledTaskDshNotification"];
+            /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool. */
+            recipients: string[];
+        };
+        /** @description Configured task and its latest observation. */
+        ScheduledTask: {
+            /** @description Task name. */
+            name: string;
+            type: components["schemas"]["ScheduledTaskType"];
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description The entry number used by an older client to configure this task, when present.
+             */
+            didId?: string;
+            /**
+             * Format: uuid
+             * @description The bot flow monitored by this task. Absent if a legacy task's number could not be mapped to a bot.
+             */
+            flowId?: string;
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description The first queue in the monitored set, retained for older clients.
+             */
+            queueId: string;
+            /** @description Distinct fallback queue IDs in the task's latest stored observation or configuration. */
+            queueIds: string[];
+            /** @description Seconds without available agents required before alerting. */
+            thresholdSec: number;
+            /** @description Whether monitoring is enabled. */
+            isEnabled: boolean;
+            window?: components["schemas"]["ScheduledTaskWindow"];
+            channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description The custom SMS body, when configured. */
+            smsContent?: string;
+            dshNotification?: components["schemas"]["ScheduledTaskDshNotification"];
+            /** @description SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType. */
+            recipients: string[];
+            /**
+             * Format: uuid
+             * @description Scheduled task identifier.
+             */
+            taskId: string;
+            status: components["schemas"]["ScheduledTaskStatus"];
+            /** @description Number of currently available agents, when known. */
+            availableAgentCount?: number;
+            /**
+             * Format: date-time
+             * @description Start of the current confirmed period without available agents.
+             */
+            unavailableSinceAt?: string;
+            /**
+             * Format: date-time
+             * @description When the task was last checked.
+             */
+            lastCheckedAt?: string;
+        };
+        /** @description Configured tasks and channels this deployment can use. */
+        ScheduledTaskList: {
+            /** @description Scheduled tasks. */
+            items: components["schemas"]["ScheduledTask"][];
+            /** @description Channels configured for sending. */
+            availableChannels: components["schemas"]["ScheduledTaskChannel"][];
+        };
+        /** @description The latest outcome for one recipient of a scheduled notification. */
+        ScheduledTaskDelivery: {
+            /**
+             * Format: uuid
+             * @description Delivery identifier.
+             */
+            deliveryId: string;
+            channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description Notification destination. */
+            recipient: string;
+            /** @description Whether the delivery was requested as a test. */
+            isTest: boolean;
+            status: components["schemas"]["ScheduledTaskDeliveryStatus"];
+            /** @description Number of send attempts. */
+            attempts: number;
+            /**
+             * Format: date-time
+             * @description When delivery was enqueued.
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When delivery was last updated.
+             */
+            updatedAt: string;
+            /** @description Gateway record identifier when available. */
+            providerMessageId?: string;
+            /** @description A stable failure code with an optional provider return code. */
+            lastError?: string;
+        };
+        /** @description Recent task deliveries, newest first. */
+        ScheduledTaskDeliveryList: {
+            /** @description Notification deliveries. */
+            items: components["schemas"]["ScheduledTaskDelivery"][];
+        };
         /** @description The body of a CDR webhook delivery (webhooks.cdrDelivery): the finished call wrapped in a delivery header. The CDR is the one the ledger holds, as GET /cdrs/{callId} serves it in CDRDetail.cdr; transcript and recordings are not part of a delivery. */
         WebhookCdrDelivery: {
             /**
@@ -1962,6 +2558,8 @@ export interface components {
             /** @description Which attempt this is for this delivery, from 1; at most 7. */
             attempt: number;
             cdr: components["schemas"]["CDR"];
+            /** @description AI-recorded callback tasks (take_message) filed during the call, newest first. */
+            tasks?: components["schemas"]["WebhookTask"][];
         };
         /**
          * @description Machine-readable, translatable failure identifier. The frontend renders errors.<CODE>; the backend never localizes.
@@ -2021,7 +2619,7 @@ export interface components {
          * @enum {string}
          */
         Availability: "LOGGED_OUT" | "ON_CALL" | "WRAP_UP" | "NOT_READY" | "DEVICE_UNREACHABLE" | "READY";
-        /** @description One agent's presence. enteredAt is when this state began, which for WRAP_UP is when the call ended — after-call work has no deadline, it ends when the agent files it. */
+        /** @description One agent's presence. enteredAt is when this state began. WRAP_UP holds routing only while the platform automatically saves the default after-call record, including storage retries. No agent confirmation is required; a break, sign-out, new call or missing phone is never overridden by automatic completion. */
         Presence: {
             /**
              * Format: uuid
@@ -2785,7 +3383,7 @@ export interface components {
              */
             campaignId?: string;
         };
-        /** @description One agent's after-call work for one call. The platform opens it when the call ends — a default disposition, an empty note — and the agent confirms it; isConfirmed is what separates a record somebody looked at from one nobody has. The label is captured at filing time so the record survives later edits to the vocabulary. */
+        /** @description One agent's after-call record for one call. The platform saves the default disposition and an empty note automatically when the call ends, then releases after-call work without requiring agent confirmation. isConfirmed remains false for automatic records; true means an agent explicitly confirmed the record through the API. The label is captured at filing time so the record survives later edits to the vocabulary. */
         WrapUp: {
             /** Format: uuid */
             agentId: string;
@@ -2902,6 +3500,49 @@ export interface components {
         CallbackList: {
             items: components["schemas"]["Callback"][];
             /** @description Total rows matching the status and callId filters, regardless of limit and offset, for paging. */
+            total: number;
+        };
+        /** @enum {string} */
+        CallbackReconciliationStatus: "PENDING" | "RUNNING" | "RETRY" | "DONE" | "FAILED";
+        /** @description One post-call callback reconciliation job as shown in the administrative list. */
+        CallbackReconciliationSummary: {
+            /** Format: uuid */
+            callId: string;
+            status: components["schemas"]["CallbackReconciliationStatus"];
+            attempts: number;
+            model: string;
+            expectedCount: number;
+            existingCount: number;
+            createdCount: number;
+            lastError: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt?: string;
+        };
+        CallbackReconciliationDetail: components["schemas"]["CallbackReconciliationSummary"] & {
+            /** Format: date-time */
+            nextAttemptAt: string;
+            workerId: string;
+            /** Format: uuid */
+            claimToken?: string;
+            /** Format: date-time */
+            leaseUntil?: string;
+            /** Format: uuid */
+            flowRevisionId?: string;
+            promptVersion: string;
+            createdCallbackIds: string[];
+            modelInput?: {
+                [key: string]: unknown;
+            };
+            modelOutput?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            startedAt?: string;
+        };
+        CallbackReconciliationList: {
+            items: components["schemas"]["CallbackReconciliationSummary"][];
             total: number;
         };
         CompleteCallbackRequest: {
@@ -3061,7 +3702,7 @@ export interface components {
          * @description Every event name on the stream. PARTY_* are leg-scoped, CALL_* call-scoped, CAMPAIGN_* describe an outbound campaign (supervision only). SYSTEM_* stream-control. DEVICE_* report a phone on two independent axes and name one transition each: REGISTERED/UNREGISTERED say whether a SIP registration exists, REACHABLE/UNREACHABLE whether the registered phone still answers the switch's OPTIONS ping. A registered phone that stops answering is the agent-side failure that matters most — it looks exactly like a working one — so it has a name of its own rather than borrowing UNREGISTERED.
          * @enum {string}
          */
-        SseEventType: "PARTY_DIALING" | "PARTY_RINGING" | "PARTY_ESTABLISHED" | "PARTY_HELD" | "PARTY_RETRIEVED" | "PARTY_RELEASED" | "PARTY_CHANGED" | "PARTY_DTMF" | "CALL_USER_DATA" | "CALL_RECORDING_STARTED" | "CALL_RECORDING_STOPPED" | "CALL_CDR" | "CALL_TRANSCRIPT" | "CALL_TRANSCRIPTION_STATE" | "QUEUE_JOINED" | "QUEUE_LEFT" | "QUEUE_COUNT" | "QUEUE_AGENT_OFFERED" | "AGENT_LOGGED_IN" | "AGENT_LOGGED_OUT" | "AGENT_READY" | "AGENT_NOT_READY" | "AGENT_AVAILABILITY" | "AGENT_WRAP_UP_DRAFTED" | "DEVICE_REGISTERED" | "DEVICE_UNREGISTERED" | "DEVICE_REACHABLE" | "DEVICE_UNREACHABLE" | "BOT_SESSION_STARTED" | "CALLBACK_CREATED" | "CALLBACK_UPDATED" | "CAMPAIGN_UPDATED" | "SYSTEM_LINK" | "SYSTEM_RESET";
+        SseEventType: "PARTY_DIALING" | "PARTY_RINGING" | "PARTY_ESTABLISHED" | "PARTY_HELD" | "PARTY_RETRIEVED" | "PARTY_RELEASED" | "PARTY_CHANGED" | "PARTY_DTMF" | "CALL_USER_DATA" | "CALL_RECORDING_STARTED" | "CALL_RECORDING_STOPPED" | "CALL_CDR" | "CALL_TRANSCRIPT" | "CALL_TRANSCRIPTION_STATE" | "QUEUE_JOINED" | "QUEUE_LEFT" | "QUEUE_COUNT" | "QUEUE_AGENT_OFFERED" | "AGENT_LOGGED_IN" | "AGENT_LOGGED_OUT" | "AGENT_READY" | "AGENT_NOT_READY" | "AGENT_AVAILABILITY" | "AGENT_WRAP_UP_DRAFTED" | "DEVICE_REGISTERED" | "DEVICE_UNREGISTERED" | "DEVICE_REACHABLE" | "DEVICE_UNREACHABLE" | "BOT_SESSION_STARTED" | "CALLBACK_CREATED" | "CALLBACK_UPDATED" | "CAMPAIGN_UPDATED" | "SYSTEM_LINK" | "MODEL_ACCOUNT_USAGE" | "SYSTEM_RESET";
         /** @description One envelope on the event stream. Call events repeat enough context (callType, userData) for a screen-pop without further requests. In SSE framing the envelope is the data: line, the event: line carries type, and the id: line carries seq. */
         SseEvent: {
             version: number;
@@ -3336,6 +3977,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written. */
+            bodyTemplate: string;
         };
         /** @description Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 §5). */
         WebhookFilter: {
@@ -3361,6 +4004,8 @@ export interface components {
             /** @description The customer's own credential, presented as `Authorization: Bearer <token>` on every delivery. It is theirs, not one of this deployment's own API keys, which point the other way and must never be used here (design 09 §8). */
             authToken?: string;
             isEnabled?: boolean;
+            /** @description Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}), {tasks}, and {taskMessages} (all task messages joined by ｜). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written. */
+            bodyTemplate?: string;
         };
         WebhookSubscriptionList: {
             items: components["schemas"]["WebhookSubscription"][];
@@ -3958,6 +4603,251 @@ export interface components {
                 ringTimeoutSec: components["schemas"]["CampaignIntRange"];
             };
         };
+        SwitchRegistration: {
+            profile: string;
+            extension: string;
+            authUser?: string;
+            agent?: string;
+            contact?: string;
+            host?: string;
+            ip?: string;
+            port?: number;
+            transport?: string;
+            status?: string;
+            expiresAt?: string;
+            pingStatus?: string;
+            isReachable: boolean;
+        };
+        SwitchGateway: {
+            name: string;
+            profile: string;
+            address?: string;
+            state: string;
+            isUp: boolean;
+        };
+        SwitchCondition: {
+            field: string;
+            expression: string;
+            break?: string;
+        };
+        SwitchAction: {
+            application: string;
+            data: string;
+        };
+        SwitchDialplanRule: {
+            id: string;
+            file: string;
+            name: string;
+            conditions: components["schemas"]["SwitchCondition"][];
+            actions: components["schemas"]["SwitchAction"][];
+            /** @enum {string} */
+            targetKind: "USER" | "GATEWAY" | "QUEUE" | "PUBLIC" | "TRANSFER" | "LUA" | "SIP" | "LOOPBACK" | "NONE";
+            target?: string;
+            isDynamic: boolean;
+        };
+        SwitchDialplanContext: {
+            name: string;
+            rules: components["schemas"]["SwitchDialplanRule"][];
+        };
+        SwitchDialplan: {
+            available: boolean;
+            source: string;
+            files?: string[];
+            contexts: components["schemas"]["SwitchDialplanContext"][];
+            warnings: string[];
+        };
+        SwitchSnapshot: {
+            /** Format: date-time */
+            generatedAt: string;
+            registrations: components["schemas"]["SwitchRegistration"][];
+            gateways: components["schemas"]["SwitchGateway"][];
+            dialplan: components["schemas"]["SwitchDialplan"];
+            warnings?: string[];
+        };
+        SwitchMatchRequest: {
+            /** @enum {string} */
+            context: "AICC" | "PUBLIC" | "BOTH";
+            number: string;
+        };
+        SwitchMatchStep: {
+            context: string;
+            ruleName: string;
+            file: string;
+            captures?: string[];
+            /** @enum {string} */
+            targetKind: "USER" | "GATEWAY" | "QUEUE" | "PUBLIC" | "TRANSFER" | "LUA" | "SIP" | "LOOPBACK" | "NONE";
+            target?: string;
+            nextContext?: string;
+            note?: string;
+        };
+        SwitchMatchResult: {
+            number: string;
+            matched: boolean;
+            steps: components["schemas"]["SwitchMatchStep"][];
+            /** @enum {string} */
+            targetKind: "USER" | "GATEWAY" | "QUEUE" | "PUBLIC" | "TRANSFER" | "LUA" | "SIP" | "LOOPBACK" | "NONE";
+            target?: string;
+            note?: string;
+        };
+        ModelTurnDetection: {
+            /** @enum {string} */
+            type: "server_vad" | "smart_turn" | "smart_turn_v2";
+            threshold?: number | null;
+            silenceMs?: number | null;
+        };
+        ModelAccount: {
+            /** Format: uuid */
+            id: string;
+            provider: string;
+            name: string;
+            keyHint: string;
+            endpoint?: string;
+            isEnabled: boolean;
+            weight: number;
+            priority: number;
+            tpmLimit: number;
+            sessionLimit: number;
+            detectedTpmLimit?: number;
+            detectedSessionLimit?: number;
+            /** Format: date-time */
+            lastTestAt?: string | null;
+            lastTestOk: boolean;
+            lastTestLatencyMs?: number;
+            lastTestError?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int64 */
+            tpmUsed?: number;
+            sessionStarts?: number;
+            activeSessions?: number;
+        };
+        ModelAccountList: {
+            items: components["schemas"]["ModelAccount"][];
+        };
+        ModelAccountCreate: {
+            provider?: string;
+            name: string;
+            apiKey: string;
+            endpoint?: string;
+            /** @default true */
+            isEnabled?: boolean;
+            /** @default 1 */
+            weight?: number;
+            /** @default 0 */
+            priority?: number;
+            /** @default 100000 */
+            tpmLimit?: number;
+            /** @default 60 */
+            sessionLimit?: number;
+        };
+        ModelAccountUpdate: {
+            provider?: string;
+            name?: string;
+            apiKey?: string;
+            endpoint?: string;
+            isEnabled?: boolean;
+            weight?: number;
+            priority?: number;
+            tpmLimit?: number;
+            sessionLimit?: number;
+        };
+        ModelAccountTestResult: {
+            ok: boolean;
+            latencyMs: number;
+            model?: string;
+            message?: string;
+        };
+        ModelSettings: {
+            provider: string;
+            model: string;
+            voice: string;
+            turnDetection: components["schemas"]["ModelTurnDetection"];
+            enableSearch: boolean;
+            temperature?: number | null;
+            /** @enum {string} */
+            strategy: "round_robin" | "least_tpm";
+        };
+        ModelSettingsUpdate: {
+            provider: string;
+            model: string;
+            voice: string;
+            turnDetection: components["schemas"]["ModelTurnDetection"];
+            enableSearch: boolean;
+            temperature?: number | null;
+            /** @enum {string} */
+            strategy: "round_robin" | "least_tpm";
+        };
+        SseModelAccountUsagePayload: {
+            /** Format: date-time */
+            sampledAt: string;
+            accounts: {
+                /** Format: uuid */
+                accountId: string;
+                name: string;
+                keyHint: string;
+                /** Format: int64 */
+                tpmUsed: number;
+                tpmLimit: number;
+                activeSessions: number;
+                sessionStarts: number;
+            }[];
+        };
+        ModelTpmEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            accountName: string;
+            keyHint: string;
+            /** Format: uuid */
+            callId?: string | null;
+            flowSlug?: string;
+            did?: string;
+            reason: string;
+            /** Format: int64 */
+            tpmUsed: number;
+            tpmLimit: number;
+            tokens: number;
+        };
+        ModelTpmEventList: {
+            items: components["schemas"]["ModelTpmEvent"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        WebhookTask: {
+            /** Format: uuid */
+            id: string;
+            phoneNumber: string;
+            message: string;
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AlertPrompt: {
+            /** @description Dialled number, or default for the fallback. */
+            key: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            updatedAt: string;
+            sampleRateHz: number;
+            channels: number;
+            /** @description Whether the file is a mono 16-bit PCM WAV at 8, 16, or 24 kHz. */
+            isValid: boolean;
+        };
+        AlertPromptList: {
+            items: components["schemas"]["AlertPrompt"][];
+        };
+        AlertPromptWrite: {
+            /** @description Base64-encoded mono 16-bit PCM WAV, at most 16 MiB after decoding. */
+            audioBase64: string;
+        };
     };
     responses: {
         /** @description The request is malformed: unparseable body or an invalid identifier. Codes VALIDATION_FAILED, USER_DATA_TOO_LARGE. */
@@ -4049,6 +4939,407 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listScheduledTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduled tasks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createScheduledTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledTaskWrite"];
+            };
+        };
+        responses: {
+            /** @description Task created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    updateScheduledTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledTaskWrite"];
+            };
+        };
+        responses: {
+            /** @description Task updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteScheduledTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listScheduledTaskDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The most recent 30 deliveries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskDeliveryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    testScheduledTaskNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier. */
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test accepted. Read deliveries for the outcome. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledTaskDeliveryList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description A test notification was recently requested. Code RATE_LIMITED. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogViewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get the system log viewer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogViewerAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Viewer script name. */
+                asset: "callbacks.js" | "conversation-export.js" | "call-trace.js";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a system log viewer script. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/javascript": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    streamSystemLogs: {
+        parameters: {
+            query?: {
+                /** @description Number of recent records to replay on a new connection. */
+                tail?: number;
+            };
+            header?: {
+                /** @description Opaque resume ID from the last received viewer event. */
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stream application logs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The viewer has reached its concurrency limit. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogHistory: {
+        parameters: {
+            query?: {
+                /** @description Filter or page setting: text. */
+                text?: string;
+                /** @description Filter or page setting: event. */
+                event?: string;
+                /** @description Call ID or SIP Call-ID for a trace, or call ID for a callback lookup. */
+                callId?: string;
+                /** @description Filter or page setting: sipCallId. */
+                sipCallId?: string;
+                /** @description Filter or page setting: requestId. */
+                requestId?: string;
+                /** @description Filter or page setting: channelId. */
+                channelId?: string;
+                /** @description Filter or page setting: level. */
+                level?: string;
+                /** @description Filter or page setting: group. */
+                group?: string;
+                /** @description Inclusive time bound in ISO 8601 with a timezone. */
+                from?: string;
+                /** @description Inclusive time bound in ISO 8601 with a timezone. */
+                to?: string;
+                /** @description Opaque cursor returned by the preceding history page. */
+                cursor?: string;
+                /** @description Exact event names, repeated for multiple selections. */
+                events?: string[];
+                /** @description Filter or page setting: limit. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Query retained application logs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The viewer has reached its concurrency limit. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogCallTrace: {
+        parameters: {
+            query: {
+                /** @description Call ID or SIP Call-ID for a trace, or call ID for a callback lookup. */
+                callId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a call trace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The viewer has reached its concurrency limit. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSystemLogCallbackTasks: {
+        parameters: {
+            query: {
+                /** @description Call ID or SIP Call-ID for a trace, or call ID for a callback lookup. */
+                callId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a call's callback tasks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The viewer has reached its concurrency limit. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -4270,7 +5561,7 @@ export interface operations {
                     "application/json": components["schemas"]["CurrentWrapUp"];
                 };
             };
-            /** @description Nothing to confirm. */
+            /** @description No after-call record is available. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -6057,6 +7348,67 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    listCallbackReconciliations: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["CallbackReconciliationStatus"];
+                callId?: string;
+                /** @description True returns jobs that created at least one callback; false returns jobs that created none. */
+                hasCreatedCallbacks?: boolean;
+                /** @description Include jobs created at or after this instant. */
+                from?: string;
+                /** @description Include jobs created before this instant. */
+                to?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reconciliation jobs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackReconciliationList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCallbackReconciliation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reconciliation job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackReconciliationDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     claimCallback: {
         parameters: {
             query?: never;
@@ -7354,6 +8706,344 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current switch view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwitchSnapshot"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    matchSwitchNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchMatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The route the number takes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwitchMatchResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    ListModelAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccountList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    CreateModelAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelAccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Account */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccount"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    DeleteModelAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    UpdateModelAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelAccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description Account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccount"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    TestModelAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccountTestResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    GetModelSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    UpdateModelSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    ListModelTpmEvents: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of TPM events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTpmEventList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listAlertPrompts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every configured prompt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertPromptList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    saveAlertPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A dialled number (digits only) or default. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertPromptWrite"];
+            };
+        };
+        responses: {
+            /** @description The stored prompt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertPrompt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteAlertPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A dialled number (digits only) or default. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

@@ -230,21 +230,23 @@ func (fixedAgent) QueuesForAgent(*http.Request, uuid.UUID) ([]uuid.UUID, error) 
 	return nil, nil
 }
 
-// A callback is one of the few things that is genuinely everybody's: it
-// appears on every screen that can act on one. Under a default-deny hub that
-// has to be said, and this is what says it — the scope literal at the publish
-// site, not the hub's willingness to deliver.
-func TestACallbackReachesAnAgentWhoIsOnNothing(t *testing.T) {
+// A callback reaches the agents who staff the queue it was filed on, and
+// nobody else. A callback with no queue has no such audience and is not
+// published at all; only administrators read it, through the list.
+func TestACallbackReachesOnlyTheQueueThatOwnsIt(t *testing.T) {
 	t.Parallel()
 	hub := events.NewHub(events.NewSequence(&stubReserver{}, "events"))
 	srv := New(config.Config{SessionCookie: "aicc_session"}, Deps{Hub: hub})
 
+	queueID := uuid.Must(uuid.NewV7())
 	agentID := uuid.Must(uuid.NewV7())
-	sub, _, _ := hub.Subscribe(events.Subscriber{UserID: uuid.Must(uuid.NewV7()), AgentID: &agentID}, 0)
+	sub, _, _ := hub.Subscribe(events.Subscriber{
+		UserID: uuid.Must(uuid.NewV7()), AgentID: &agentID, QueueIDs: []uuid.UUID{queueID},
+	}, 0)
 	defer sub.Close()
 
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
-	srv.publishCallback(r, events.TypeCallbackCreated, store.Callback{})
+	srv.publishCallback(r, events.TypeCallbackCreated, store.Callback{QueueID: &queueID})
 
 	select {
 	case ev := <-sub.C:
@@ -252,7 +254,7 @@ func TestACallbackReachesAnAgentWhoIsOnNothing(t *testing.T) {
 			t.Errorf("received %s, want CALLBACK_CREATED", ev.Type)
 		}
 	case <-time.After(time.Second):
-		t.Error("an agent on no call never saw the callback")
+		t.Error("an agent staffing the callback's queue never saw it")
 	}
 }
 

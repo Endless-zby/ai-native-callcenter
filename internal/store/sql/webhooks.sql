@@ -4,8 +4,8 @@
 -- keep them apart for the same reason the tables do.
 
 -- name: InsertWebhookSubscription :one
-INSERT INTO webhook_subscriptions (subscription_id, name, url, filter, auth_token, is_enabled)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO webhook_subscriptions (subscription_id, name, url, filter, auth_token, is_enabled, body_template)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- UpdateWebhookSubscription leaves the token alone when none is supplied.
@@ -17,6 +17,7 @@ RETURNING *;
 UPDATE webhook_subscriptions
 SET name = $2, url = $3, filter = $4, is_enabled = $5,
     auth_token = coalesce(sqlc.narg(auth_token), auth_token),
+    body_template = $6,
     updated_at = now()
 WHERE subscription_id = $1
 RETURNING *;
@@ -33,7 +34,7 @@ SELECT * FROM webhook_subscriptions ORDER BY created_at;
 -- EnabledWebhookSubscriptions is what the enqueue consults on every finished
 -- call, so it asks for exactly what matching needs and nothing else.
 -- name: EnabledWebhookSubscriptions :many
-SELECT subscription_id, filter FROM webhook_subscriptions WHERE is_enabled;
+SELECT subscription_id, filter, body_template FROM webhook_subscriptions WHERE is_enabled;
 
 -- EnqueueWebhookDelivery writes one delivery. The revision is computed from
 -- what is already there rather than passed in: the caller knows a CDR was
@@ -121,4 +122,4 @@ WHERE (status = 'DELIVERED' AND created_at < $1)
    OR (status = 'FAILED'    AND created_at < $2);
 
 -- name: WebhookSubscriptionURLAndToken :one
-SELECT url, auth_token FROM webhook_subscriptions WHERE subscription_id = $1;
+SELECT url, auth_token, body_template FROM webhook_subscriptions WHERE subscription_id = $1;

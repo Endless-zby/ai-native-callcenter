@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -20,6 +22,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/dayrange"
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/store/queries"
 )
 
@@ -71,6 +74,17 @@ type Store struct {
 	// window (AICC_CAMPAIGN_FREQUENCY_WINDOW). A contact listing says, from it,
 	// until when another campaign's call holds a contact back. Zero is off.
 	CampaignFrequencyWindow time.Duration
+	// modelMu and modelNext make SelectAccount a process-local round robin.
+	// The choice is not persisted: a restart starts at the first enabled row.
+	modelMu         sync.Mutex
+	modelNext       int
+	modelAccounts   []modelconfig.Account
+	modelAccountsAt time.Time
+	modelSettings   modelconfig.Settings
+	modelSettingsAt time.Time
+	modelUsage      map[uuid.UUID]*accountUsage
+	modelActive     map[uuid.UUID]int
+
 	// DefaultCountryCode (AICC_DEFAULT_COUNTRY_CODE, digits, no "+") completes a
 	// national callee when the ledger writes an outbound call's canonical
 	// number (cdrs.to_number_e164), which the daily dial cap counts by.

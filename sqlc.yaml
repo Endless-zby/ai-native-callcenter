@@ -17,6 +17,7 @@ sql:
           ip: "IP"
           url: "URL"
           sip_url: "SIPURL"
+          created_callback_ids: "CreatedCallbackIDs"
         overrides:
           - db_type: "uuid"
             go_type: "github.com/google/uuid.UUID"

@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, Bot, BookUser, FileClock, Headphones, KeyRound, LayoutDashboard,
+  Activity, BarChart3, Bot, BookUser, Clock, Cpu, FileClock, Headphones, KeyRound, LayoutDashboard, Network, Volume2,
   ListChecks, Megaphone, Phone, FlaskConical, PhoneOff, PhoneCall, PhoneForwarded, ScrollText, ShieldCheck, Users, Webhook,
 } from 'lucide-react'
 
@@ -75,6 +75,7 @@ export const NAV: NavGroup[] = [
       { to: '/admin/routing', labelKey: 'nav.routing', icon: ListChecks, roles: ['ADMIN'], isReady: true },
       { to: '/admin/numbers', labelKey: 'nav.numbers', icon: ScrollText, roles: ['ADMIN'], isReady: true },
       { to: '/admin/bots', labelKey: 'nav.bots', icon: Bot, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/scheduled-tasks', labelKey: 'nav.scheduledTasks', icon: Clock, roles: ['ADMIN'], isReady: true },
       // Outbound lists the bot works through. Supervisors run them (the scope
       // map grants campaigns:read and :write from the supervisor floor up), so
       // the pair belongs to both senior roles, like the ledger.
@@ -93,10 +94,17 @@ export const NAV: NavGroup[] = [
       // senior roles look at the same screen: a supervisor reviews the floor's
       // day, an administrator answers for the platform's.
       { to: '/admin/cdr', labelKey: 'nav.cdr', icon: FileClock, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
+      { to: '/admin/callback-reconciliations', labelKey: 'nav.callbackReconciliations', icon: ListChecks, roles: ['ADMIN'], isReady: true },
       { to: '/admin/reports', labelKey: 'nav.reports', icon: BarChart3, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
       // The trail names accounts and carries what their requests contained,
       // which is administration rather than supervision.
       { to: '/admin/audit', labelKey: 'nav.audit', icon: ScrollText, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/system-logs', labelKey: 'nav.systemLogs', icon: ScrollText, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/model-accounts', labelKey: 'nav.modelAccounts', icon: Cpu, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/alert-prompts', labelKey: 'nav.upgradePrompts', icon: Volume2, roles: ['ADMIN'], isReady: true },
+      // The switch's own SIP view. Administration, not supervision: it shows
+      // registration contacts and the static dialplan, and writes neither.
+      { to: '/admin/telephony', labelKey: 'nav.switch', icon: Network, roles: ['ADMIN'], isReady: true },
       // Where finished calls are sent, and whether they arrived. Here rather
       // than under Manage for the reason the audit trail is: Manage changes how
       // calls are handled, and a subscription changes nothing about a call.

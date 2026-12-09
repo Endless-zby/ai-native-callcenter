@@ -41,6 +41,42 @@ func workspaceStore(t *testing.T) (*LedgerStore, *ContactStore, *pgxpool.Pool) {
 	return &LedgerStore{q: q}, &ContactStore{q: q}, pool
 }
 
+func TestAutomaticWrapUpDefaultsStayEmptyAndAreNotHumanConfirmations(t *testing.T) {
+	ledger, _, pool := workspaceStore(t)
+	ctx := context.Background()
+	callID, agentID := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	for range 2 {
+		if err := ledger.OpenWrapUp(ctx, callID, agentID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record, err := ledger.GetWrapUp(ctx, callID, agentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Note != "" || record.IsConfirmed || record.DispositionCode != DefaultDispositionCode {
+		t.Fatalf("automatic record = %+v", record)
+	}
+	var records, confirmations int
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE is_confirmed) FROM wrap_ups WHERE call_id=$1 AND agent_id=$2`, callID, agentID).Scan(&records, &confirmations); err != nil {
+		t.Fatal(err)
+	}
+	if records != 1 || confirmations != 0 {
+		t.Fatalf("records=%d human confirmations=%d", records, confirmations)
+	}
+	note := "historical human note"
+	if _, err := ledger.ConfirmWrapUp(ctx, callID, agentID, nil, &note); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.OpenWrapUp(ctx, callID, agentID); err != nil {
+		t.Fatal(err)
+	}
+	record, err = ledger.GetWrapUp(ctx, callID, agentID)
+	if err != nil || record.Note != note || !record.IsConfirmed {
+		t.Fatalf("existing note overwritten: %+v, %v", record, err)
+	}
+}
+
 // A deployment that cannot name a single disposition cannot complete a
 // wrap-up, and the disposition is required — so the vocabulary ships with the
 // schema rather than waiting for somebody to configure one.

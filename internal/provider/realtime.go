@@ -110,9 +110,11 @@ type responseRequest struct {
 // Realtime is a session against any provider speaking the realtime protocol.
 // Vendor differences live entirely in its Profile.
 type Realtime struct {
-	profile Profile
-	apiKey  string
-	log     *slog.Logger
+	profile       Profile
+	apiKey        string
+	log           *slog.Logger
+	contentPrompt syncatomic.Pointer[string]
+	contentTrace  realtimeContentTrace // readLoop only; never used for call decisions
 
 	events chan Event
 	conn   *wsconn.Conn
@@ -141,6 +143,11 @@ type Realtime struct {
 	// instructions.
 	cfg          SessionConfig
 	instructions string
+	// isInstructionsToRestore is set when a response.create carried a
+	// per-response instructions override on a profile that keeps it standing
+	// (RestoresInstructionsAfterOverride). The standing instructions go out
+	// again once that response ends.
+	isInstructionsToRestore bool
 	// responseItemID identifies the assistant's current audio item, which is
 	// what truncation refers to. It belongs to one response: it is cleared when
 	// the next response is created and once the item has been truncated, so a
@@ -393,7 +400,10 @@ const requestIDHeader = "X-Request-Id"
 // environment named by the profile, so a missing key fails here rather than
 // mid-call.
 func New(profile Profile, log *slog.Logger, opts ...Option) (*Realtime, error) {
-	apiKey := os.Getenv(profile.APIKeyEnv)
+	apiKey := profile.APIKey
+	if apiKey == "" {
+		apiKey = os.Getenv(profile.APIKeyEnv)
+	}
 	if apiKey == "" {
 		return nil, fmt.Errorf("provider %s: %s is not set", profile.Name, profile.APIKeyEnv)
 	}
@@ -908,6 +918,9 @@ func sayExactlyAfterCall(text string, tools []string, language string, isToolRun
 func (r *Realtime) requestResponse(request responseRequest, frame map[string]any) error {
 	r.mu.Lock()
 	r.claimFloorLocked(request)
+	if r.profile.RestoresInstructionsAfterOverride && request.direction != "" {
+		r.isInstructionsToRestore = true
+	}
 	r.mu.Unlock()
 	err := r.sendEvent(frame)
 	if err != nil {
@@ -1320,12 +1333,29 @@ func (r *Realtime) UpdateInstructions(text string) error {
 	r.mu.Lock()
 	r.instructions = text
 	r.mu.Unlock()
+	return r.sendEvent(r.instructionsFrame(text))
+}
 
+// instructionsFrame is an instructions-only session.update, in the shape this
+// dialect takes.
+func (r *Realtime) instructionsFrame(text string) map[string]any {
 	session := map[string]any{"instructions": text}
 	if r.profile.Style == styleGA {
 		session["type"] = "realtime"
 	}
-	return r.sendEvent(map[string]any{"type": "session.update", "session": session})
+	return map[string]any{"type": "session.update", "session": session}
+}
+
+// restoreStandingInstructions re-pins the instructions a per-response override
+// stood in for, on the profiles that keep an override standing for the rest of
+// the session (RestoresInstructionsAfterOverride).
+func (r *Realtime) restoreStandingInstructions(text string) {
+	if text == "" {
+		return
+	}
+	if err := r.sendEvent(r.instructionsFrame(text)); err != nil {
+		r.log.Warn("restore the standing instructions after a directed line", "error", err)
+	}
 }
 
 // Interrupt stops the model talking over the caller.
@@ -1595,6 +1625,13 @@ func (r *Realtime) buildSessionUpdate(cfg SessionConfig, isReduced bool) map[str
 			session["input_audio_transcription"] = map[string]any{"language": language}
 		}
 	}
+	// The provider's own web search grounds answers the flow cannot know:
+	// weather, opening hours, news. Deployment-wide (AICC_ENABLE_SEARCH)
+	// because a flow cannot tell whether the account has the capability on,
+	// and optional like the temperature: a reduced retry drops it.
+	if cfg.EnableSearch && r.profile.AcceptsSearch && !isReduced {
+		session["enable_search"] = true
+	}
 	return map[string]any{"type": "session.update", "session": session}
 }
 
@@ -1608,8 +1645,20 @@ func audioFormatPayload(name string, rateHz int) map[string]any {
 
 // buildTurnDetection maps the declarative setting onto the vendor's names.
 func (r *Realtime) buildTurnDetection(turn TurnDetection) any {
-	detection := map[string]any{"type": "server_vad"}
-	if turn.SilenceMs > 0 {
+	mode := turn.Type
+	if mode == "" {
+		mode = TurnServerVAD
+	}
+	if (mode == TurnSmart || mode == TurnSmartV2) && !r.profile.AcceptsSmartTurn {
+		r.log.Warn("provider does not accept semantic turn detection; using server_vad",
+			"provider", r.profile.Name, "requested", mode)
+		mode = TurnServerVAD
+	}
+	detection := map[string]any{"type": mode}
+	if turn.IsThresholdSet {
+		detection["threshold"] = turn.Threshold
+	}
+	if mode == TurnServerVAD && turn.SilenceMs > 0 {
 		detection["silence_duration_ms"] = turn.SilenceMs
 	}
 	if r.profile.ControlsInterruption {
@@ -1682,6 +1731,7 @@ func (r *Realtime) readLoop() {
 	for {
 		event, raw, err := r.receive()
 		if err != nil {
+			r.flushContentText("CONNECTION_CLOSED")
 			// There is no reconnect: the provider holds conversation state
 			// that cannot be rebuilt, so a lost socket ends the session and
 			// the call is routed somewhere a person can take it.
@@ -1711,6 +1761,7 @@ func (r *Realtime) readLoop() {
 			continue
 		}
 		r.traceEvent(event)
+		r.logInboundContent(event, raw)
 		r.handle(event)
 	}
 }
@@ -1724,11 +1775,15 @@ func (r *Realtime) traceEvent(event *wireEvent) {
 		return
 	}
 	itemType := ""
+	responseID := event.ResponseID
+	if responseID == "" && event.Response != nil {
+		responseID = event.Response.ID
+	}
 	if event.Item != nil {
 		itemType = event.Item.Type
 	}
 	r.log.Debug("provider event", "type", event.Type, "itemId", event.ItemID,
-		"responseId", event.ResponseID, "itemType", itemType, "name", event.Name,
+		"responseId", responseID, "itemType", itemType, "name", event.Name,
 		"deltaBytes", len(event.Delta), "transcriptBytes", len(event.Transcript))
 }
 
@@ -1961,6 +2016,12 @@ func (r *Realtime) handleResponseDone(event *wireEvent) {
 	if isAbandoned {
 		r.lastAbandonedID = ""
 	}
+	// Read under the same lock as the request that set it: an override may
+	// still be standing in for the instructions after its response ends
+	// (RestoresInstructionsAfterOverride).
+	isRestoreInstructions := r.isInstructionsToRestore
+	instructions := r.instructions
+	r.isInstructionsToRestore = false
 	var droppedDeltas int
 	if isAbandoned {
 		_, droppedDeltas = r.endStallLocked()
@@ -1986,6 +2047,12 @@ func (r *Realtime) handleResponseDone(event *wireEvent) {
 	r.removeUnheardTurn(event.Response)
 	r.removeAgainDirection(line)
 	r.removeOpeningDirection()
+	// Before a waiting line takes the floor, so its own override is the last
+	// instruction the provider hears. Where the override outlived the response
+	// it was sent for (qwen), the standing instructions go back in now.
+	if isRestoreInstructions {
+		r.restoreStandingInstructions(instructions)
+	}
 	// The floor is free: a line that was waiting for it goes out before the
 	// turn is reported, so the next words are already being made while the
 	// consumer catches up.

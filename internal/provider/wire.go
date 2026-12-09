@@ -5,6 +5,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -24,11 +25,14 @@ type wireEvent struct {
 	Type string `json:"type"`
 
 	Delta      string `json:"delta"`
+	Text       string `json:"text"`
 	Transcript string `json:"transcript"`
 	ItemID     string `json:"item_id"`
 	// ResponseID names the response a delta belongs to, on the vendors that
 	// say (qwen). Read only to drop the late audio of an abandoned response.
 	ResponseID string `json:"response_id"`
+	// ContentIndex separates text parts in diagnostic capture only.
+	ContentIndex int `json:"content_index"`
 	// Status is on input-transcription events of vendors that repeat
 	// .completed while the text is still settling ("in_progress", then
 	// "completed"). Absent means final, which is what OpenAI sends.
@@ -109,7 +113,18 @@ func (r *Realtime) sendEvent(payload any) error {
 	if err != nil {
 		return fmt.Errorf("encode outbound event: %w", err)
 	}
-	return r.conn.Send(data)
+	contentID := r.logOutboundContent(data)
+	started := time.Now()
+	err = r.conn.Send(data)
+	if contentID != "" {
+		outcome := "SENT"
+		if err != nil {
+			outcome = "FAILED"
+		}
+		r.log.Info("model message send result", "event", "MODEL_MESSAGE_RESULT",
+			"contentId", contentID, "outcome", outcome, "durationMs", time.Since(started).Milliseconds())
+	}
+	return err
 }
 
 // receive reads and decodes the next event.

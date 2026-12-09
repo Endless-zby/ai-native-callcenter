@@ -1,0 +1,560 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AICC · 日志查看器</title>
+  <style>
+    :root { --bg: #fafafa; --surface: #fff; --border: #e5e7eb; --text: #18181b; --muted: #71717a; --accent: #4f46e5; font: 13px/1.5 Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
+    button, input, select { font: inherit; color: inherit; }
+    button, .file-button { height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 0 12px; cursor: pointer; white-space: nowrap; }
+    button:hover, .file-button:hover { border-color: var(--accent); }
+    button:disabled { opacity: .5; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .primary { background: var(--accent); border-color: var(--accent); color: white; }
+    header { flex-shrink: 0; padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { font-weight: 650; letter-spacing: .03em; padding-right: 16px; border-right: 1px solid var(--border); }
+    h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    .connection { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .dot { height: 6px; width: 6px; border-radius: 9999px; background: #d4d4d8; }
+    .connection.connected .dot { background: #16a34a; }
+    .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    main { padding: 24px; width: 100%; max-width: 1800px; margin: 0 auto; min-height: 0; flex: 1; display: flex; flex-direction: column; }
+    main > :not(.results) { flex-shrink: 0; }
+    .intro { display: flex; align-items: baseline; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+    .intro strong { font-size: 16px; font-weight: 600; }
+    #source { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-path { margin: -8px 0 16px; overflow-wrap: anywhere; user-select: text; }
+    #call-summary { display: block; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
+    #call-summary[hidden] { display: none; }
+    .muted, .hint { color: var(--muted); }
+    .hint { font-size: 12px; }
+    .card { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow: hidden; }
+    .filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; padding: 16px; }
+    .filter-card { overflow: visible; }
+    .quick-filters { grid-template-columns: 2fr 1fr 1fr auto; align-items: end; padding-bottom: 8px; }
+    .advanced-filters > summary { width: fit-content; margin: 0 16px 10px; cursor: pointer; color: var(--accent); font-size: 12px; }
+    .advanced-filters .filters { padding-top: 4px; }
+    .event-picker { position: relative; grid-column: 1 / -1; }
+    .event-picker summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+    .event-menu { position: absolute; top: 24px; left: 0; z-index: 5; width: min(480px, calc(100vw - 64px)); padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 16px #18181b18; }
+    .event-menu-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    #event-options { max-height: 240px; overflow-y: auto; }
+    .event-option { display: flex; align-items: center; gap: 8px; padding: 5px 0; overflow-wrap: anywhere; color: var(--text); }
+    .event-option input { width: 16px; height: 16px; flex: 0 0 16px; }
+    .event-option small { display: block; color: var(--muted); }
+    label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
+    input, select { width: 100%; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: var(--surface); font-size: 13px; color: var(--text); }
+    .presets { border-top: 1px solid var(--border); padding: 12px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .preset { height: 28px; font-size: 12px; padding: 0 10px; }
+    .preset[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    #reset { margin-left: auto; font-size: 12px; }
+    .notice { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--border); border-left: 3px solid #f59e0b; border-radius: 6px; background: var(--surface); }
+    [hidden] { display: none !important; }
+    .results { margin-top: 16px; min-height: 240px; flex: 1; display: flex; flex-direction: column; }
+    .results-meta { flex-shrink: 0; display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .table-scroll { overflow: auto; flex: 1; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th { position: sticky; top: 0; text-align: left; z-index: 1; background: var(--surface); font-weight: 500; color: var(--muted); font-size: 12px; }
+    th, td { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+    td { font-size: 13px; font-variant-numeric: tabular-nums; }
+    td:first-child, td.category-cell { white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: var(--bg); }
+    .cell { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .time-col { width: 190px; } .level-col { width: 76px; } .category-col { width: 110px; } .event-col { width: 250px; } .id-col { width: 210px; }
+    .event-button, .id-button { display: block; border: 0; border-radius: 0; background: none; height: 35px; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+    .event-button { font-size: 12px; font-family: ui-monospace, monospace; }
+    .id-button { color: var(--accent); font-size: 12px; }
+    .call-id-content { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .call-id-content > .id-button:first-child { flex: 1; min-width: 0; }
+    .trace-entry { flex-shrink: 0; }
+    .trace-dialog { width: min(1200px, calc(100vw - 48px)); }
+    .trace-body { padding: 16px; }
+    .trace-facts { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 8px 16px; margin: 0 0 16px; }
+    .trace-facts dt { color: var(--muted); }
+    .trace-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .trace-table th:first-child { width: 190px; }
+    .trace-table th:last-child { width: 240px; }
+    .trace-table td { padding-top: 8px; padding-bottom: 8px; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+    .trace-table summary { cursor: pointer; color: var(--accent); }
+    .trace-table pre { padding: 8px 0; }
+    .badge { display: inline-block; padding: 1px 6px; border: 1px solid var(--border); border-radius: 9999px; font-size: 12px; }
+    .badge.ERROR, .badge.CRITICAL { color: #dc2626; border-color: #fecaca; }
+    .badge.WARN { color: #a16207; border-color: #fde68a; }
+    .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+    footer { margin-top: 12px; font-size: 12px; color: var(--muted); }
+    dialog { width: min(780px, calc(100vw - 48px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--surface); }
+    dialog::backdrop { background: #18181b55; }
+    .dialog-head { display: flex; gap: 12px; align-items: center; padding: 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .dialog-head strong { margin-right: auto; overflow-wrap: anywhere; }
+    pre { font: 12px/1.7 ui-monospace, monospace; padding: 16px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .file-button { display: inline-flex; align-items: center; color: var(--text); font-size: 13px; }
+    @media (max-width: 1100px) { .time-col { width: 170px; } .level-col { width: 66px; } .event-col { width: 160px; } .id-col { width: 140px; } }
+    @media (max-width: 800px) { header, main { padding: 16px; } .actions { margin-left: 0; } .filters { grid-template-columns: 1fr 1fr; } table { min-width: 880px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">AICC</span><h1>日志查看器</h1>
+    <span id="connection" class="connection" role="status"><span class="dot"></span><span id="status">连接中…</span></span>
+    <div class="actions">
+      <label class="file-button" for="files">导入日志文件<input id="files" type="file" accept=".log,.jsonl,.txt" multiple hidden></label>
+      <button id="live" title="重新连接实时日志">实时连接</button>
+      <button id="history" class="primary" title="按当前筛选条件查询服务器上的所有日志文件">查询历史</button>
+      <button id="older" disabled>更早记录</button>
+      <button id="export-conversation" title="按当前筛选定位通话，导出整通用户、模型和工具对话，不受当前页数限制">导出对话 TXT</button>
+      <button id="open-call-trace" title="输入通话 ID 或 SIP Call-ID 后查看完整链路">查看通话链路</button>
+      <button id="pause">暂停显示</button>
+      <button id="clear">清空列表</button>
+    </div>
+  </header>
+  <main>
+    <div class="intro"><strong>应用运行日志</strong><span id="source" class="muted">正在连接日志文件…</span></div>
+    <div id="log-path" class="log-path muted" hidden>当前日志文件 <span id="log-path-value"></span></div>
+    <section class="card filter-card" aria-label="筛选条件">
+      <div class="filters quick-filters">
+        <label>事件关键词<input id="event" list="events" placeholder="可选，输入事件关键词"><datalist id="events"></datalist></label>
+        <label>通话 ID<input id="callId" placeholder="callId"></label>
+        <label>请求 ID<input id="requestId" placeholder="requestId"></label>
+        <button id="reset">重置筛选</button>
+      </div>
+      <details id="advanced-filters" class="advanced-filters">
+        <summary>更多筛选<span id="advanced-filter-status" hidden>（筛选生效）</span></summary>
+        <div class="filters">
+          <details id="event-picker" class="event-picker">
+            <summary id="event-summary">选择事件（全部）</summary>
+            <div class="event-menu">
+              <div class="event-menu-head"><span class="hint">可多选，匹配任一所选事件；其他筛选条件仍生效</span><button id="clear-events" type="button">清空选择</button></div>
+              <div id="event-options" role="group" aria-label="事件多选"></div>
+            </div>
+          </details>
+          <label>全文搜索<input id="text" type="search" placeholder="事件、消息、状态或任意字段值"></label>
+          <label>通道 ID<input id="channelId" placeholder="channelId"></label>
+          <label>SIP Call-ID<input id="sipCallId" placeholder="完整 Call-ID，精确匹配"></label>
+          <label>级别<select id="level"><option value="">全部级别</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option><option>CRITICAL</option></select></label>
+          <label>开始时间（本地）<input id="from" type="datetime-local" step="1"></label>
+          <label>结束时间（本地）<input id="to" type="datetime-local" step="1"></label>
+        </div>
+        <div class="presets" aria-label="事件分类">
+          <span class="hint">快速筛选</span>
+          <button class="preset" data-group="all" aria-pressed="true">全部</button>
+          <button class="preset" data-group="http" aria-pressed="false">HTTP 请求</button>
+          <button class="preset" data-group="call" aria-pressed="false">通话与交换机</button>
+          <button class="preset" data-group="ai" aria-pressed="false">AI 与音频</button>
+          <button class="preset" data-group="model" aria-pressed="false">模型对话</button>
+          <button class="preset" data-group="sse" aria-pressed="false">事件流</button>
+        </div>
+      </details>
+    </section>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div id="export-status" class="hint" role="status" aria-live="polite"></div>
+    <section class="card results" aria-label="日志列表">
+      <div id="call-summary" class="results-meta" role="status" hidden></div>
+      <div class="results-meta"><span id="meta" role="status">等待日志…</span><span class="hint">最新记录在前 · 点击事件查看完整 JSON · 点击 ID 快速筛选</span></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th class="time-col">本地时间</th><th class="level-col">级别</th><th class="category-col">分类</th><th class="event-col">事件</th><th class="id-col">通话 / 请求 ID</th><th>原始消息 / 内容</th><th style="width:120px">回访任务</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" class="empty">等待新日志，或导入已有日志文件。</div>
+      </div>
+    </section>
+    <footer>实时模式在浏览器中筛选最近 3000 条；查询历史会按当前条件搜索服务器上的所有 aicc-*.log 文件，每页最多 500 条，点击“更早记录”继续。</footer>
+  </main>
+  <dialog id="detail" aria-label="日志详情">
+    <div class="dialog-head"><strong id="detail-title">日志详情</strong><button id="copy">复制 JSON</button><button id="close">关闭</button></div>
+    <section id="content-panel" hidden>
+      <div class="dialog-head"><strong>完整内容</strong><span id="content-status" class="hint"></span></div>
+      <pre id="content"></pre>
+    </section>
+    <pre id="json"></pre>
+  </dialog>
+  <script src="./callbacks.js"></script>
+  <script src="./conversation-export.js"></script>
+  <script src="./call-trace.js"></script>
+  <script>
+    (() => {
+      const select = id => document.getElementById(id);
+      const advancedFilterIds = ['text', 'sipCallId', 'channelId', 'level', 'from', 'to'];
+      const filterIds = ['event', 'callId', 'requestId', ...advancedFilterIds];
+      const selectedEvents = new Set(['TOOL_CALL_HANDLED', 'MODEL_CALLER_TRANSCRIPT', 'MODEL_BOT_TRANSCRIPT', 'TOOL_CALL_REQUESTED']);
+      const eventDescriptions = new Map(Object.entries({
+        HTTP_REQUEST_COMPLETED: 'HTTP 请求处理结束，查看状态码及耗时',
+        CALL_OPERATION_REQUESTED: '收到通话操作请求',
+        CALL_OPERATION_RESULT: '通话操作返回结果，不代表话机已完成操作',
+        CALL_COMMAND_REQUESTED: '已向交换机请求执行通话命令',
+        SWITCH_COMMAND_RESULT: '交换机命令返回结果',
+        PARTY_STATE_CHANGED: '通话支路状态变化，如接通或释放',
+        MODEL_CALLER_TRANSCRIPT: '用户语音的识别文本',
+        MODEL_BOT_TRANSCRIPT: '模型生成的回复文本，不代表完整播放',
+        MODEL_MESSAGE_SENDING: '发送给模型的协议消息，含提示词和工具结果',
+        MODEL_MESSAGE_RECEIVED: '收到模型的协议消息',
+        MODEL_MESSAGE_RESULT: '模型消息发送结果',
+        MODEL_TOOL_ARGUMENTS: '模型生成的工具调用参数',
+        MODEL_RESPONSE_TEXT: '模型回复的文本片段',
+        MODEL_ROUND_STARTED: '模型服务开始生成一轮响应',
+        MODEL_ROUND_FINISHED: '模型服务结束一轮响应，含用量信息',
+        MODEL_RESPONSE_STARTED: '应用开始处理模型回复',
+        MODEL_RESPONSE_FINISHED: '模型回复生成结束，不代表播放结束',
+        MODEL_RESPONSE_INTERRUPTED: '模型回复被打断',
+        MODEL_PLAYBACK_DRAINED: '该轮音频播放队列已排空',
+        MODEL_CONTENT_FAILED: '模型消息内容记录失败',
+        TOOL_CALL_REQUESTED: '模型请求调用业务工具',
+        TOOL_CALL_HANDLED: '工具处理结果，含成功、失败或守卫拒绝',
+        AUDIO_SUMMARY: 'AI 支路 RTP 音频统计',
+        SSE_OPENED: '浏览器状态推送连接建立',
+        SSE_CLOSED: '浏览器状态推送连接关闭',
+        VIEWER_FILE: '查看器切换到新的日志文件',
+        VIEWER_GAP: '查看器记录存在缺口',
+        VIEWER_READ_ERROR: '查看器读取日志失败',
+        VIEWER_LINE_SKIPPED: '查看器跳过超长日志行',
+        RAW_LOG: '无法解析为结构化对象的原始日志',
+        'invite accepted': 'AICC 接受 SIP 来电，记录编解码等信息',
+        'rtp started': 'AICC 启动 RTP 音频会话，记录端口和对端地址',
+        'sip bye sent': 'AICC 已发出 BYE，不代表对端已确认',
+        'ai conversation started': 'AI 对话会话启动',
+        'flow entered phase': '流程进入阶段，记录节点及访问次数',
+        'flow returned to phase': '流程返回之前的阶段',
+        'tool ran': '流程工具执行完成',
+        'first media': '收到首个来电音频包',
+        'first bot audio': '收到首段模型音频',
+        'turn latency': '对话轮次延迟记录',
+        'ai echo measurement': '来电音频回声测量结果',
+        'ai echo suppression': '回声抑制状态和统计',
+        'ai uplink clock': '发往模型的音频节拍和补帧统计',
+        'transferring the caller': '开始将来电转到人工队列',
+        'hanging up after the farewell': '告别语播放完成，开始挂断',
+        'caller spoke over the closing line; answering them before the armed action runs': '告别语被打断，先回应用户再执行结束动作',
+        'flow reached a terminal phase; the armed action ends the call': '流程进入终止阶段，等待已安排的结束动作',
+        'flow reached a terminal phase; the call ends after the closing line': '流程进入终止阶段，播放结束语后结束通话',
+      }));
+      const eventName = record => stringify(record.event || record.msg || 'RAW_LOG');
+      const categoryLabels = { http: 'HTTP 请求', call: '通话与交换机', model: '模型对话', ai: 'AI 与音频', sse: '事件流', viewer: '查看器', other: '其他' };
+      function eventCategory(record) {
+        const event = eventName(record);
+        if (/^HTTP_/.test(event)) return 'http';
+        if (/^(CALL_|SWITCH_|PARTY_)/.test(event)) return 'call';
+        if (/^MODEL_/.test(event)) return 'model';
+        if (/^SSE_/.test(event)) return 'sse';
+        if (/^(VIEWER_|RAW_LOG$)/.test(event)) return 'viewer';
+        if (/^(TOOL_|AUDIO_)/.test(event) || /^(ai |rtp |flow |tool |first (media|bot audio)|turn latency|transferring the caller|hanging up after the farewell)/.test(event)) return 'ai';
+        if (/^(sip |invite |no ack for accepted invite|media never started|media went dead)/.test(event)) return 'call';
+        return 'other';
+      }
+      const knownEvents = new Set(eventDescriptions.keys());
+      let eventOptionsSignature = '';
+      const records = [];
+      const seen = new Set();
+      const seenIds = [];
+      let source, timer, snapshot = null, group = 'all', total = 0;
+      let historyRequest, historyTimer, historyCursor = null, mode = 'live';
+      let historyResolvedCallId = null;
+      let summaryRequest, summaryTimer, summaryRefresh;
+      let summaryIdentifier = '';
+      function updateCallSummary() {
+        clearTimeout(summaryTimer);
+        clearTimeout(summaryRefresh);
+        summaryRequest?.abort();
+        const identifier = select('callId').value.trim() || select('sipCallId').value.trim();
+        const box = select('call-summary');
+        box.replaceChildren();
+        summaryIdentifier = identifier;
+        if (!identifier || location.protocol === 'file:' || (select('callId').value.trim() && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier))) {
+          box.hidden = true; return;
+        }
+        box.hidden = false;
+        box.textContent = '正在统计完整保留日志…';
+        summaryTimer = setTimeout(async () => {
+          const request = new AbortController(); summaryRequest = request;
+          try {
+            const response = await fetch('./call-trace?' + new URLSearchParams({ callId: identifier }), { signal: request.signal, cache: 'no-store' });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error?.message || data.error || '通话统计读取失败');
+            if (request.signal.aborted || summaryIdentifier !== identifier) return;
+            const summary = data.summary;
+            box.replaceChildren();
+            const facts = document.createElement('div');
+            const duration = summary.durationSec == null ? '未结束或起止日志缺失' : `${summary.durationSec.toFixed(1)} 秒`;
+            facts.textContent = `通话耗时（来电接入至来电通道释放）：${duration} · 挂断方：${summary.terminationParty || '未确认'}${summary.terminationEvidence ? '（' + summary.terminationEvidence + '）' : ''} · 异常 ${summary.anomalyCount || 0} 条`;
+            box.append(facts);
+            for (const anomaly of summary.anomalies || []) {
+              const row = document.createElement('div');
+              row.textContent = `${localTime(anomaly.time)} ${anomaly.message}${anomaly.error ? ' · ' + anomaly.error : ''}`;
+              box.append(row);
+            }
+            if (data.warnings?.length) {
+              const row = document.createElement('div'); row.textContent = '日志完整性提示：' + data.warnings.join('；'); box.append(row);
+            }
+            if (mode === 'live' && summaryIdentifier === identifier) summaryRefresh = setTimeout(updateCallSummary, 10000);
+          } catch (error) {
+            if (!request.signal.aborted) box.textContent = error.message;
+          }
+        }, 400);
+      }
+      const stringify = value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+      function messageContent(record) {
+        if (record.msg === 'flow entered phase' || record.event === 'flow entered phase') {
+          return record.node ? `进入 ${stringify(record.node)} 节点` : '进入节点（node 未记录）';
+        }
+        if (record.event === 'TOOL_CALL_REQUESTED' || record.event === 'TOOL_CALL_HANDLED') {
+          let result = record.event === 'TOOL_CALL_REQUESTED' ? '已请求' : '结果未记录';
+          if (record.event === 'TOOL_CALL_HANDLED') {
+            if (record.isGuardRefusal === true) result = '被拦截';
+            else if (record.isOk === true) result = '成功';
+            else if (record.isOk === false) result = '失败';
+          }
+          const duration = typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) && record.durationMs >= 0
+            ? `${record.durationMs} ms` : '—';
+          return `${stringify(record.tool) || '工具名称未记录'} / ${result} / ${duration}`;
+        }
+        return stringify(record.content ?? record.msg ?? record.message ?? '');
+      }
+      const notice = message => { select('notice').textContent = message; select('notice').hidden = !message; };
+      const connection = (message, connected = false) => { select('status').textContent = message; select('connection').classList.toggle('connected', connected); };
+      const showLogPath = path => {
+        select('log-path-value').textContent = path || '';
+        select('log-path').hidden = !path;
+      };
+      const localTime = time => {
+        const date = new Date(time);
+        return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString('zh-CN', {hour12: false}) + '.' + String(date.getMilliseconds()).padStart(3, '0');
+      };
+      function schedule() { if (!timer) timer = setTimeout(() => { timer = null; render(); }, 200); }
+      function historyParams() {
+        const params = new URLSearchParams({ group });
+        for (const event of [...selectedEvents].sort()) params.append('events', event);
+        for (const id of filterIds) {
+          const value = select(id).value.trim();
+          if (value) params.set(id, ['from', 'to'].includes(id) ? new Date(value).toISOString() : value);
+        }
+        return params;
+      }
+      const conversationExport = globalThis.AiccConversationExport.attach({ getParams: historyParams, notice });
+      function readableContent(value, path = '') {
+        if (value !== null && typeof value === 'object' && Object.keys(value).length) {
+          return Object.entries(value).map(([key, child]) => readableContent(child, path ? `${path}.${key}` : key)).join('\n\n');
+        }
+        return (path ? path + '\n' : '') + (typeof value === 'string' ? value : JSON.stringify(value));
+      }
+      function showDetail(record) {
+        select('json').textContent = JSON.stringify(record, null, 2);
+        select('content-panel').hidden = typeof record.content !== 'string';
+        if (typeof record.content === 'string') {
+          const parts = new Map();
+          if (record.contentId) {
+            for (const {record: item} of snapshot || records) {
+              if (item.contentId === record.contentId && item.callId === record.callId && typeof item.content === 'string' && Number.isInteger(item.contentPart)) parts.set(item.contentPart, item.content);
+            }
+          }
+          parts.set(record.contentPart || 1, record.content);
+          const ordered = [...parts].sort((a, b) => a[0] - b[0]);
+          const expected = record.contentParts || 1;
+          const complete = ordered.length === expected && ordered.every(([index], i) => index === i + 1);
+          let content = ordered.map(([, text]) => text).join(complete ? '' : '\n[缺失片段]\n');
+          select('content-status').textContent = complete ? `已合并 ${expected} 段` : `分段不完整：已有 ${ordered.length}/${expected} 段，请导入完整日志文件`;
+          if (complete && record.contentFormat === 'JSON') {
+            try { content = readableContent(JSON.parse(content)); } catch {}
+          }
+          select('content').textContent = content;
+        }
+        select('detail-title').textContent = stringify(record.event || record.msg || 'RAW_LOG');
+        select('copy').textContent = '复制 JSON';
+        select('detail').showModal();
+      }
+      function add(record, id = '') {
+        if (!record || typeof record !== 'object' || Array.isArray(record)) return;
+        if (id && seen.has(id)) return;
+        if (id) { seen.add(id); seenIds.push(id); if (seenIds.length > 6000) seen.delete(seenIds.shift()); }
+        total++;
+        records.push({record, search: JSON.stringify(record).toLowerCase()});
+        knownEvents.add(eventName(record));
+        if (records.length > 3000) records.shift();
+        if (record.event === 'VIEWER_FILE') {
+          select('source').textContent = record.logFile || '日志文件';
+          if (record.logPath) showLogPath(record.logPath);
+        }
+        if (['VIEWER_GAP', 'VIEWER_READ_ERROR', 'VIEWER_LINE_SKIPPED'].includes(record.event)) notice(record.msg);
+        schedule();
+      }
+      function render() {
+        const filters = Object.fromEntries(filterIds.map(id => [id, select(id).value.trim().toLowerCase()]));
+        filters.sipCallId = select('sipCallId').value.trim();
+        const from = filters.from ? new Date(filters.from).valueOf() : -Infinity;
+        const to = filters.to ? new Date(filters.to).valueOf() : Infinity;
+        const input = snapshot || records;
+        const matching = input.filter(({record, search}) => {
+          const event = eventName(record);
+          if (selectedEvents.size && !selectedEvents.has(event)) return false;
+          const category = eventCategory(record);
+          if (group !== 'all' && category !== group && !(group === 'ai' && category === 'model')) return false;
+          if (filters.text && !search.includes(filters.text)) return false;
+          if (filters.event && !event.toLowerCase().includes(filters.event)) return false;
+          if (['callId', 'requestId', 'channelId'].some(key => filters[key] && !stringify(record[key]).toLowerCase().includes(filters[key]))) return false;
+          if (filters.sipCallId && stringify(record.sipCallId) !== filters.sipCallId && !(mode === 'history' && historyResolvedCallId && record.callId === historyResolvedCallId)) return false;
+          if (filters.level && stringify(record.level || 'INFO').toLowerCase() !== filters.level) return false;
+          if (filters.from || filters.to) {
+            const time = new Date(record.time).valueOf();
+            if (!Number.isFinite(time) || time < from || time > to) return false;
+          }
+          return true;
+        });
+        const visible = matching.slice(-500).reverse();
+        select('meta').textContent = `匹配 ${matching.length} 条 · 显示 ${visible.length} 条 · 已接收 ${total} 条` + (snapshot ? ` · 显示已暂停（新增 ${Math.max(0, total - snapshot.total)} 条）` : '');
+        const fragment = document.createDocumentFragment();
+        for (const {record} of visible) {
+          const row = document.createElement('tr');
+          const timeCell = document.createElement('td');
+          timeCell.textContent = localTime(record.time); timeCell.title = stringify(record.time); row.append(timeCell);
+          const levelCell = document.createElement('td'), badge = document.createElement('span');
+          const level = stringify(record.level || 'INFO').toUpperCase();
+          badge.className = 'badge ' + (['DEBUG', 'INFO', 'WARN', 'ERROR', 'CRITICAL'].includes(level) ? level : ''); badge.textContent = level; levelCell.append(badge); row.append(levelCell);
+          const categoryCell = document.createElement('td');
+          categoryCell.className = 'category-cell';
+          categoryCell.textContent = categoryLabels[eventCategory(record)];
+          categoryCell.title = eventCategory(record) === 'model' ? '模型对话，也包含在“AI 与音频”快速筛选中' : categoryCell.textContent;
+          row.append(categoryCell);
+          const eventCell = document.createElement('td'), eventButton = document.createElement('button');
+          eventButton.className = 'event-button'; eventButton.textContent = stringify(record.event || record.msg || 'RAW_LOG'); eventButton.title = eventButton.textContent + ' · 查看详情';
+          eventButton.onclick = () => showDetail(record);
+          eventCell.append(eventButton); row.append(eventCell);
+          const idCell = document.createElement('td'), idKey = record.callId ? 'callId' : record.requestId ? 'requestId' : record.channelId ? 'channelId' : '';
+          if (idKey) { const button = document.createElement('button'); button.className = 'id-button'; button.textContent = stringify(record[idKey]); button.title = `按 ${idKey} 筛选：${button.textContent}`; button.onclick = () => { select(idKey).value = stringify(record[idKey]); filtersChanged(); }; idCell.append(button); }
+          else idCell.textContent = '—';
+          if (record.callId) { const content = document.createElement('div'); content.className = 'call-id-content'; content.append(...idCell.childNodes); const entry = globalThis.AiccCallTrace.button(record); if (entry) content.append(entry); idCell.append(content); }
+          row.append(idCell);
+          const messageCell = document.createElement('td'), message = document.createElement('span');
+          message.className = 'cell'; message.textContent = messageContent(record); message.title = message.textContent; messageCell.append(message); row.append(messageCell);
+          row.append(globalThis.AiccCallbacks.cell(record));
+          fragment.append(row);
+        }
+        select('rows').replaceChildren(fragment);
+        select('empty').hidden = Boolean(visible.length);
+        select('empty').textContent = records.length ? '没有匹配的日志。可调整条件或重置筛选。' : '等待新日志，或导入已有日志文件。';
+        const names = [...knownEvents].sort();
+        const signature = JSON.stringify(names);
+        if (signature !== eventOptionsSignature) {
+          eventOptionsSignature = signature;
+          select('events').replaceChildren(...names.map(name => { const option = document.createElement('option'); option.value = name; option.label = eventDescriptions.get(name) || '日志中的原始事件，暂无中文说明'; return option; }));
+          select('event-options').replaceChildren(...names.map(name => {
+            const label = document.createElement('label'); label.className = 'event-option';
+            const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.value = name; checkbox.setAttribute('aria-label', name);
+            checkbox.onchange = () => { if (checkbox.checked) selectedEvents.add(name); else selectedEvents.delete(name); filtersChanged(); };
+            const text = document.createElement('span'), description = document.createElement('small');
+            description.textContent = eventDescriptions.get(name) || '日志中的原始事件，暂无中文说明';
+            text.append(document.createTextNode(name), description);
+            label.append(checkbox, text); return label;
+          }));
+        }
+        for (const checkbox of select('event-options').querySelectorAll('input')) checkbox.checked = selectedEvents.has(checkbox.value);
+        select('event-summary').textContent = selectedEvents.size ? `选择事件（已选 ${selectedEvents.size} 项）` : '选择事件（全部）';
+      }
+      function setGroup(next) { group = next; document.querySelectorAll('[data-group]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.group === group))); }
+      function filtersChanged() {
+        updateCallSummary();
+        const advancedFiltersActive = selectedEvents.size > 0 || group !== 'all' ||
+          advancedFilterIds.some(id => select(id).value.trim());
+        select('advanced-filter-status').hidden = !advancedFiltersActive;
+        conversationExport.cancel();
+        historyResolvedCallId = null;
+        render();
+        if (mode !== 'history') return;
+        stopHistory();
+        historyCursor = null; select('older').disabled = true;
+        historyTimer = setTimeout(() => loadHistory(), 400);
+      }
+      filterIds.forEach(id => select(id).addEventListener('input', filtersChanged));
+      document.querySelectorAll('[data-group]').forEach(button => button.onclick = () => { setGroup(button.dataset.group); filtersChanged(); });
+      select('reset').onclick = () => { filterIds.forEach(id => select(id).value = ''); selectedEvents.clear(); setGroup('all'); filtersChanged(); };
+      select('clear-events').onclick = () => { selectedEvents.clear(); filtersChanged(); };
+      select('open-call-trace').onclick = () => { const identifier = select('callId').value.trim() || select('sipCallId').value.trim(); if (identifier) globalThis.AiccCallTrace.open(identifier); else notice('请先输入通话 ID 或 SIP Call-ID，或点击日志记录旁的“链路”。'); };
+      select('pause').onclick = () => { if (snapshot) { snapshot = null; } else { snapshot = records.slice(); snapshot.total = total; } select('pause').textContent = snapshot ? '继续显示' : '暂停显示'; render(); };
+      select('clear').onclick = () => { stopHistory(); historyCursor = null; select('older').disabled = true; records.length = 0; total = 0; snapshot = null; select('pause').textContent = '暂停显示'; notice(''); render(); };
+      select('close').onclick = () => select('detail').close();
+      select('copy').onclick = async () => { try { await navigator.clipboard.writeText(select('json').textContent); select('copy').textContent = '已复制'; } catch { const range = document.createRange(); range.selectNodeContents(select('json')); const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); select('copy').textContent = '请按 Ctrl+C 复制'; } };
+      function connect() {
+        conversationExport.cancel();
+        stopHistory(); mode = 'live'; historyCursor = null; select('older').disabled = true;
+        if (location.protocol === 'file:') { mode = 'offline'; connection('离线文件模式'); select('source').textContent = '选择本地日志文件查看'; select('live').disabled = true; select('history').disabled = true; select('export-conversation').disabled = true; return; }
+        select('export-conversation').disabled = false;
+        records.length = 0; total = 0; snapshot = null; seen.clear(); seenIds.length = 0;
+        select('pause').textContent = '暂停显示'; select('source').textContent = '最新日志文件'; notice(''); render();
+        source?.close(); connection('连接中…');
+        source = new EventSource('./events?tail=300');
+        source.addEventListener('log-source', event => {
+          try { showLogPath(JSON.parse(event.data).logPath); } catch {}
+        });
+        source.onopen = () => connection('实时已连接', true);
+        source.onerror = () => connection(source.readyState === EventSource.CLOSED
+          ? '连接已关闭 · 请检查登录状态后重试' : '连接中断 · 正在自动重连');
+        source.onmessage = event => { try { add(JSON.parse(event.data), event.lastEventId); } catch { notice('收到无法解析的记录，请检查原始日志文件。'); } };
+        updateCallSummary();
+      }
+      function stopHistory() {
+        clearTimeout(historyTimer);
+        historyRequest?.abort(); historyRequest = null;
+      }
+      async function loadHistory(cursor = null) {
+        stopHistory(); source?.close(); mode = 'history';
+        historyResolvedCallId = null;
+        const request = new AbortController(); historyRequest = request;
+        const params = historyParams();
+        const results = [];
+        let nextCursor = cursor, scannedBytes = 0, skippedLines = 0;
+        const warnings = new Set();
+        select('older').disabled = true; connection('正在查询历史…'); notice('');
+        records.length = 0; total = 0; snapshot = null; select('pause').textContent = '暂停显示'; render();
+        try {
+          do {
+            params.set('limit', String(500 - results.length));
+            if (nextCursor) params.set('cursor', nextCursor); else params.delete('cursor');
+            const response = await fetch('./history?' + params, { signal: request.signal, cache: 'no-store' });
+            if (!response.ok) throw new Error(response.status === 400 ? '查询条件无效或日志文件已变化，请重新查询。' : response.status === 404 ? '服务器尚未支持历史查询，请更新独立日志服务的 server.py 和 index.html 并重启该服务。' : `历史日志读取失败（HTTP ${response.status}），请检查登录状态和日志读取权限。`);
+            const page = await response.json();
+            if (request.signal.aborted) return;
+            historyResolvedCallId = page.resolvedCallId || null;
+            for (const warning of page.warnings || []) warnings.add(warning);
+            results.push(...page.records); nextCursor = page.nextCursor;
+            scannedBytes += page.scannedBytes; skippedLines += page.skippedLines;
+            select('source').textContent = `服务器历史 · 已扫描 ${(scannedBytes / 1024 / 1024).toFixed(1)} MiB · 找到 ${results.length} 条`;
+          } while (nextCursor && results.length < 500);
+          for (const record of results.reverse()) add(record);
+          historyCursor = nextCursor; select('older').disabled = !nextCursor;
+          connection(nextCursor ? '历史查询完成 · 可查看更早记录' : '历史查询完成 · 已到最早记录');
+          if (skippedLines) notice(`查询中跳过了 ${skippedLines} 条超长日志，请查询原始文件。`);
+          if (warnings.size) notice([...warnings].join('；'));
+          render();
+        } catch (error) {
+          if (error.name !== 'AbortError') { connection('历史查询失败'); notice(error.message); }
+        } finally {
+          if (historyRequest === request) historyRequest = null;
+        }
+      }
+      select('history').onclick = () => loadHistory();
+      select('older').onclick = () => loadHistory(historyCursor);
+      select('live').onclick = connect;
+      select('files').onchange = async event => {
+        const files = [...event.target.files];
+        if (!files.length) return;
+        if (files.some(file => file.size > 20 * 1024 * 1024)) { notice('单个导入文件最多 20 MiB，请先截取需要的时间范围。'); event.target.value = ''; return; }
+        conversationExport.cancel(); select('export-conversation').disabled = true;
+        stopHistory(); mode = 'offline'; historyCursor = null; select('older').disabled = true;
+        source?.close(); showLogPath(''); records.length = 0; total = 0; snapshot = null; seen.clear(); seenIds.length = 0; select('pause').textContent = '暂停显示'; notice(''); connection('离线文件模式');
+        try {
+          for (const file of files) {
+            const text = await file.text();
+            for (const line of text.split(/\r?\n/)) { if (!line.trim()) continue; try { const record = JSON.parse(line); if (record && typeof record === 'object' && !Array.isArray(record)) add(record); else add({event: 'RAW_LOG', msg: line, logFile: file.name}); } catch { add({event: 'RAW_LOG', msg: line, logFile: file.name}); } }
+          }
+          select('source').textContent = files.map(file => file.name).join(' · '); render();
+        } catch { notice('文件读取失败，请重新选择文件。'); }
+        event.target.value = '';
+      };
+      window.addEventListener('beforeunload', () => { source?.close(); stopHistory(); });
+      connect(); filtersChanged();
+    })();
+  </script>
+</body>
+</html>

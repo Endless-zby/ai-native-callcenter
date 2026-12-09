@@ -147,18 +147,29 @@ func (q *Queries) CountCDRs(ctx context.Context, arg CountCDRsParams) (int64, er
 }
 
 const countCallbacks = `-- name: CountCallbacks :one
-SELECT count(*) FROM callbacks
-WHERE ($1::text = '' OR status = $1)
-  AND ($2::uuid IS NULL OR call_id = $2)
+SELECT count(*) FROM callbacks c
+WHERE ($1::text = '' OR c.status = $1)
+  AND ($2::uuid IS NULL OR c.call_id = $2)
+  AND ($3::uuid IS NULL OR c.queue_id IN (
+    SELECT qa.queue_id FROM queue_agents qa WHERE qa.agent_id = $3::uuid
+  ))
+  AND ($4::boolean OR c.queue_id IS NOT NULL)
 `
 
 type CountCallbacksParams struct {
-	Status string     `json:"status"`
-	CallID *uuid.UUID `json:"callId"`
+	Status            string     `json:"status"`
+	CallID            *uuid.UUID `json:"callId"`
+	AgentID           *uuid.UUID `json:"agentId"`
+	IncludeUnassigned bool       `json:"includeUnassigned"`
 }
 
 func (q *Queries) CountCallbacks(ctx context.Context, arg CountCallbacksParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countCallbacks, arg.Status, arg.CallID)
+	row := q.db.QueryRow(ctx, countCallbacks,
+		arg.Status,
+		arg.CallID,
+		arg.AgentID,
+		arg.IncludeUnassigned,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -256,6 +267,30 @@ func (q *Queries) GetCDR(ctx context.Context, callID uuid.UUID) (Cdr, error) {
 		&i.UnbackedClaims,
 		&i.CampaignID,
 		&i.ToNumberE164,
+	)
+	return i, err
+}
+
+const getCallback = `-- name: GetCallback :one
+SELECT id, call_id, queue_id, phone_number, message, status, created_at, handled_by, handled_at, last_attempt_call_id, last_attempt_at, last_attempt_status FROM callbacks WHERE id = $1
+`
+
+func (q *Queries) GetCallback(ctx context.Context, id uuid.UUID) (Callback, error) {
+	row := q.db.QueryRow(ctx, getCallback, id)
+	var i Callback
+	err := row.Scan(
+		&i.ID,
+		&i.CallID,
+		&i.QueueID,
+		&i.PhoneNumber,
+		&i.Message,
+		&i.Status,
+		&i.CreatedAt,
+		&i.HandledBy,
+		&i.HandledAt,
+		&i.LastAttemptCallID,
+		&i.LastAttemptAt,
+		&i.LastAttemptStatus,
 	)
 	return i, err
 }
@@ -965,15 +1000,21 @@ FROM callbacks c
 LEFT JOIN users u ON u.id = c.handled_by
 WHERE ($1::text = '' OR c.status = $1)
   AND ($2::uuid IS NULL OR c.call_id = $2)
+  AND ($3::uuid IS NULL OR c.queue_id IN (
+    SELECT qa.queue_id FROM queue_agents qa WHERE qa.agent_id = $3::uuid
+  ))
+  AND ($4::boolean OR c.queue_id IS NOT NULL)
 ORDER BY c.created_at DESC
-LIMIT $4 OFFSET $3
+LIMIT $6 OFFSET $5
 `
 
 type ListCallbacksParams struct {
-	Status     string     `json:"status"`
-	CallID     *uuid.UUID `json:"callId"`
-	PageOffset int32      `json:"pageOffset"`
-	PageLimit  int32      `json:"pageLimit"`
+	Status            string     `json:"status"`
+	CallID            *uuid.UUID `json:"callId"`
+	AgentID           *uuid.UUID `json:"agentId"`
+	IncludeUnassigned bool       `json:"includeUnassigned"`
+	PageOffset        int32      `json:"pageOffset"`
+	PageLimit         int32      `json:"pageLimit"`
 }
 
 type ListCallbacksRow struct {
@@ -985,6 +1026,8 @@ func (q *Queries) ListCallbacks(ctx context.Context, arg ListCallbacksParams) ([
 	rows, err := q.db.Query(ctx, listCallbacks,
 		arg.Status,
 		arg.CallID,
+		arg.AgentID,
+		arg.IncludeUnassigned,
 		arg.PageOffset,
 		arg.PageLimit,
 	)

@@ -768,6 +768,8 @@ func (r *Runtime) run(ctx context.Context, name string, args map[string]any) (Re
 		})
 	case ToolHangup:
 		return r.actions.Hangup(ctx, HangupRequest{Reason: hangupReason(args)})
+	case ToolGetCurrentTime:
+		return r.currentTime(args), nil
 	}
 
 	tool, ok := r.engine.Spec().Tools[name]
@@ -781,6 +783,36 @@ func (r *Runtime) run(ctx context.Context, name string, args map[string]any) (Re
 		return Result{}, fmt.Errorf("no backend is configured for %s", name)
 	}
 	return r.backend.Call(ctx, r.log, tool, args, r.engine.Slots())
+}
+
+// currentTime returns the process's current date and time in the requested
+// timezone. It has no side effects and never leaves the process.
+func (r *Runtime) currentTime(args map[string]any) Result {
+	timezone := strings.TrimSpace(stringArg(args, "timezone"))
+	if timezone == "" {
+		timezone = "Asia/Shanghai"
+	}
+	loc, err := time.LoadLocation(timezone)
+	if err != nil {
+		return Failed(fmt.Sprintf("%q is not a known IANA timezone", timezone), "")
+	}
+	now := time.Now
+	if r.now != nil {
+		now = r.now
+	}
+	t := now().In(loc)
+	weekday := t.Weekday().String()
+	if r.engine.Lang() == LangZH {
+		weekday = [...]string{"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"}[t.Weekday()]
+	}
+	return Succeeded(map[string]any{
+		"date":     t.Format("2006-01-02"),
+		"time":     t.Format("15:04:05"),
+		"weekday":  weekday,
+		"timezone": timezone,
+		"iso":      t.Format(time.RFC3339),
+		"unix":     t.Unix(),
+	}, "")
 }
 
 // recordLead runs record_lead. It is bookkeeping about the call, not a step of

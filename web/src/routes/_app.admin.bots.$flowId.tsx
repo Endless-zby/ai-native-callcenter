@@ -23,6 +23,7 @@ import {
   unreachableNodes,
   useFlow,
   useFlowMutations,
+  useFlowModelDefaults,
   useFlowRevision,
   type FlowRevision,
   type FlowSpec,
@@ -31,6 +32,7 @@ import {
 } from '@/lib/flows'
 import { requireRole } from '@/lib/guards'
 import { cn } from '@/lib/utils'
+import { DEFAULT_MODEL_ID, MODEL_VENDORS, modelById, voicesFor } from '@/lib/model-catalog'
 import { PublicationState } from '@/routes/_app.admin.bots.index'
 
 /**
@@ -63,6 +65,7 @@ function FlowDesigner() {
   }, [i18n.language])
   const [selected, setSelected] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
+  const [applying, setApplying] = useState(false)
   const [note, setNote] = useState('')
   const [tab, setTab] = useState('designer')
   // The history row opened to show its spec, if any.
@@ -135,6 +138,31 @@ function FlowDesigner() {
       { name: name.trim() || data.flow.name, spec },
       { onSuccess: () => setRestoredFrom(null) },
     )
+  }
+
+  // The model tab edits the same spec the JSON editor does. Reformatting the
+  // text is deliberate: the JSON remains the authoritative document, so a
+  // reader can always see exactly what will be saved.
+  const updateSpec = (next: FlowSpec) => {
+    setSpec(next)
+    setText(JSON.stringify(next, null, 2))
+    setParseError(null)
+  }
+
+  // "Apply" in the model tab means the human's next call should run it, not
+  // merely that a draft was saved. Save first, then publish the saved draft.
+  const applyModel = async () => {
+    if (parseError) return
+    setApplying(true)
+    try {
+      restore.reset()
+      await save.mutateAsync({ name: name.trim() || data.flow.name, spec })
+      await publish.mutateAsync(t('bots.modelApplyNote'))
+      setRestoredFrom(null)
+      setTab('model')
+    } finally {
+      setApplying(false)
+    }
   }
 
   // Rolling back replaces the draft, so it asks first only when that loses
@@ -261,6 +289,7 @@ function FlowDesigner() {
           <TabsTrigger value="designer">{t('bots.tabs.designer')}</TabsTrigger>
           <TabsTrigger value="tools">{t('bots.tabs.tools')}</TabsTrigger>
           <TabsTrigger value="persona">{t('bots.tabs.persona')}</TabsTrigger>
+          <TabsTrigger value="model">{t('bots.tabs.model')}</TabsTrigger>
           <TabsTrigger value="history">{t('bots.tabs.history')}</TabsTrigger>
         </TabsList>
 
@@ -295,6 +324,17 @@ function FlowDesigner() {
 
         <TabsContent value="persona" className="pt-3">
           <Persona spec={spec} lang={lang} />
+        </TabsContent>
+
+        <TabsContent value="model" className="pt-3">
+          <ModelConfig
+            flowId={flowId}
+            spec={spec}
+            onChange={updateSpec}
+            onApply={applyModel}
+            isApplying={applying || save.isPending || publish.isPending}
+            disabled={parseError !== null}
+          />
         </TabsContent>
 
         <TabsContent value="history" className="pt-3">
@@ -949,7 +989,7 @@ function PhaseGraph({
  * rather than by an HTTP call — listed so a reader sees the whole vocabulary
  * the model can use, not just the part this flow added.
  */
-const BUILTIN_TOOLS = ['transfer_to_agent', 'take_message', 'hangup'] as const
+const BUILTIN_TOOLS = ['transfer_to_agent', 'take_message', 'hangup', 'get_current_time'] as const
 
 function ToolTable({ spec, lang }: { spec: FlowSpec; lang: SpecLang }) {
   const { t } = useTranslation()
@@ -1053,6 +1093,248 @@ function Parameters({ tool }: { tool: FlowTool }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+function ModelConfig({
+  flowId,
+  spec,
+  onChange,
+  onApply,
+  isApplying,
+  disabled,
+}: {
+  flowId: string
+  spec: FlowSpec
+  onChange: (next: FlowSpec) => void
+  onApply: () => void
+  isApplying: boolean
+  disabled: boolean
+}) {
+  const { t } = useTranslation()
+  const { data: defaults, isPending: defaultsPending, isError: defaultsError } = useFlowModelDefaults(flowId)
+  const global = spec.global ?? {}
+  const vendor = MODEL_VENDORS[0]
+  const selectedModel = global.model ?? ''
+  const model = modelById(selectedModel) ?? modelById(DEFAULT_MODEL_ID)
+  const voices = voicesFor(selectedModel || DEFAULT_MODEL_ID)
+  const turn = global.turnDetection ?? {}
+  const isSmartTurn = turn.type === 'smart_turn' || turn.type === 'smart_turn_v2'
+
+  const updateGlobal = (patch: Partial<NonNullable<FlowSpec['global']>>) => {
+    onChange({ ...spec, global: { ...global, ...patch } })
+  }
+
+  const updateTurn = (patch: Partial<NonNullable<NonNullable<FlowSpec['global']>['turnDetection']>>) => {
+    const next = { ...turn, ...patch }
+    for (const key of Object.keys(next) as Array<keyof typeof next>) {
+      const value = next[key]
+      if (value === undefined || (typeof value === 'string' && value.length === 0)) delete next[key]
+    }
+    updateGlobal({ turnDetection: Object.keys(next).length > 0 ? next : undefined })
+  }
+
+  const selectClass =
+    'h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-1'
+
+  return (
+    <div className="grid max-w-5xl gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid gap-4">
+      <section className="rounded-md border bg-card p-4">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('bots.model.vendorModel')}
+        </h2>
+        <div className="mt-3 grid gap-3">
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            {t('bots.model.vendor')}
+            <select className={selectClass} value={vendor.id} disabled>
+              <option value={vendor.id}>{vendor.name}</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            {t('bots.model.model')}
+            <select
+              className={selectClass}
+              value={selectedModel}
+              onChange={(event) => {
+                const nextModel = event.target.value
+                const nextVoices = voicesFor(nextModel || DEFAULT_MODEL_ID)
+                const nextVoice = nextVoices.some((item) => item.id === global.voice) ? global.voice : undefined
+                updateGlobal({ model: nextModel || undefined, voice: nextVoice })
+              }}
+            >
+              <option value="">{t('bots.model.deploymentDefault')}</option>
+              {vendor.models.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section className="rounded-md border bg-card p-4">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('bots.model.voiceSection')}
+        </h2>
+        <label className="mt-3 grid gap-1 text-xs text-muted-foreground">
+          {t('bots.model.voice')}
+          <select
+            className={selectClass}
+            value={global.voice ?? ''}
+            onChange={(event) => updateGlobal({ voice: event.target.value || undefined })}
+          >
+            <option value="">{t('bots.model.providerDefault')}</option>
+            {voices.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {item.id}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+
+      <section className="rounded-md border bg-card p-4">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('bots.model.generation')}
+        </h2>
+        <label className="mt-3 grid max-w-48 gap-1 text-xs text-muted-foreground">
+          {t('bots.model.temperature')}
+          <Input
+            type="number"
+            min={0}
+            max={1.99}
+            step={0.1}
+            value={global.temperature ?? ''}
+            placeholder={t('bots.model.providerDefault')}
+            onChange={(event) => {
+              const raw = event.target.value
+              updateGlobal({ temperature: raw === '' ? undefined : Number(raw) })
+            }}
+          />
+        </label>
+      </section>
+
+      <section className="rounded-md border bg-card p-4">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('bots.model.turnSection')}
+        </h2>
+        <div className="mt-3 grid gap-3">
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            {t('bots.model.turnDetection')}
+            <select
+              className={selectClass}
+              value={turn.type ?? ''}
+              onChange={(event) => {
+                const type = event.target.value
+                updateTurn({
+                  type: type ? (type as NonNullable<typeof turn.type>) : undefined,
+                  silenceMs: type === 'server_vad' ? turn.silenceMs : undefined,
+                })
+              }}
+            >
+              <option value="">{t('bots.model.deploymentDefault')}</option>
+              <option value="server_vad">server_vad</option>
+              {model?.supportsSmartTurn && <option value="smart_turn_v2">smart_turn_v2</option>}
+            </select>
+          </label>
+          {turn.type && turn.type !== 'smart_turn_v2' && (
+            <label className="grid max-w-48 gap-1 text-xs text-muted-foreground">
+              {t('bots.model.threshold')}
+              <Input
+                type="number"
+                min={-1}
+                max={1}
+                step={0.05}
+                value={turn.threshold ?? ''}
+                placeholder={t('bots.model.providerDefault')}
+                onChange={(event) => {
+                  const raw = event.target.value
+                  updateTurn({ threshold: raw === '' ? undefined : Number(raw) })
+                }}
+              />
+            </label>
+          )}
+          {!isSmartTurn && turn.type === 'server_vad' && (
+            <label className="grid max-w-48 gap-1 text-xs text-muted-foreground">
+              {t('bots.model.silenceMs')}
+              <Input
+                type="number"
+                min={200}
+                max={6000}
+                step={50}
+                value={turn.silenceMs ?? ''}
+                placeholder="500"
+                onChange={(event) => {
+                  const raw = event.target.value
+                  updateTurn({ silenceMs: raw === '' ? undefined : Number(raw) })
+                }}
+              />
+            </label>
+          )}
+        </div>
+      </section>
+
+      <section className="rounded-md border bg-card p-4">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('bots.model.capability')}
+        </h2>
+        <label className="mt-3 grid gap-1 text-xs text-muted-foreground">
+          {t('bots.model.search')}
+          <select
+            className={selectClass}
+            value={global.enableSearch === undefined ? '' : global.enableSearch ? 'on' : 'off'}
+            onChange={(event) => {
+              const value = event.target.value
+              updateGlobal({
+                enableSearch: value === '' ? undefined : value === 'on',
+              })
+            }}
+          >
+            <option value="">{t('bots.model.deploymentDefault')}</option>
+            <option value="on">{t('bots.model.on')}</option>
+            <option value="off">{t('bots.model.off')}</option>
+          </select>
+        </label>
+        <p className="mt-2 text-xs text-muted-foreground">{t('bots.model.searchHint')}</p>
+      </section>
+
+      <div className="flex items-center gap-2">
+        <Button onClick={onApply} disabled={disabled || isApplying}>
+          {isApplying ? t('bots.model.applying') : t('bots.model.apply')}
+        </Button>
+        <p className="text-xs text-muted-foreground">{t('bots.model.applyHint')}</p>
+      </div>
+      </div>
+
+      <aside className="h-fit rounded-md border bg-muted/30 p-4">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('bots.model.defaultsTitle')}
+        </h2>
+        {defaultsPending && <p className="mt-3 text-xs text-muted-foreground">{t('bots.model.defaultsLoading')}</p>}
+        {defaultsError && <p className="mt-3 text-xs text-muted-foreground">{t('bots.model.defaultsUnavailable')}</p>}
+        {defaults && (
+          <dl className="mt-3 grid gap-3 text-sm">
+            <Fact label={t('bots.model.vendor')}>{defaults.provider || '—'}</Fact>
+            <Fact label={t('bots.model.model')}><span className="font-mono text-xs">{defaults.model || '—'}</span></Fact>
+            <Fact label={t('bots.model.voice')}><span className="font-mono text-xs">{defaults.voice || '—'}</span></Fact>
+            <Fact label={t('bots.model.temperature')}>
+              {defaults.temperature == null ? t('bots.model.providerDefault') : <span className="tabular">{defaults.temperature}</span>}
+            </Fact>
+            <Fact label={t('bots.model.turnDetection')}><span className="font-mono text-xs">{defaults.turnDetection.type || '—'}</span></Fact>
+            {defaults.turnDetection.threshold !== undefined && (
+              <Fact label={t('bots.model.threshold')}><span className="tabular">{defaults.turnDetection.threshold}</span></Fact>
+            )}
+            {defaults.turnDetection.type === 'server_vad' && defaults.turnDetection.silenceMs > 0 && (
+              <Fact label={t('bots.model.silenceMs')}><span className="tabular">{defaults.turnDetection.silenceMs}</span></Fact>
+            )}
+            <Fact label={t('bots.model.search')}>{defaults.enableSearch ? t('bots.model.on') : t('bots.model.off')}</Fact>
+          </dl>
+        )}
+        <p className="mt-4 text-xs text-muted-foreground">{t('bots.model.defaultsHint')}</p>
+      </aside>
+    </div>
   )
 }
 

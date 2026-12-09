@@ -6,12 +6,14 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
+	"github.com/rasonyang/ai-native-callcenter/internal/auth"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 )
@@ -155,14 +157,23 @@ func (s *Server) GetCDR(w http.ResponseWriter, r *http.Request, callID uuid.UUID
 // Callbacks: the loop from a promise to its keeping.
 //
 
-// ListCallbacks pages the work queue.
+// ListCallbacks pages the work queue. An agent reads the callbacks of the
+// queues they staff; a supervisor reads every assigned callback; an
+// administrator also reads callbacks with no queue (filed on a number with no
+// fallback queue). An API key is a system credential and sees the whole pool
+// unless it acts as an agent.
 func (s *Server) ListCallbacks(w http.ResponseWriter, r *http.Request, params api.ListCallbacksParams) {
+	ac, ok := mustAuth(w, r)
+	if !ok {
+		return
+	}
 	status := ""
 	if params.Status != nil {
 		status = string(*params.Status)
 	}
-	rows, total, err := s.ledger.ListCallbacks(r.Context(), status, params.CallID,
-		intOr(params.Limit, 50), intOr(params.Offset, 0))
+	agentID, includeUnassigned := callbackListScope(ac)
+	rows, total, err := s.ledger.ListCallbacksFor(r.Context(), status, params.CallID,
+		agentID, includeUnassigned, intOr(params.Limit, 50), intOr(params.Offset, 0))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot list callbacks", nil)
 		return
@@ -172,6 +183,81 @@ func (s *Server) ListCallbacks(w http.ResponseWriter, r *http.Request, params ap
 		items = append(items, callbackOf(row))
 	}
 	writeJSON(w, http.StatusOK, api.CallbackList{Items: items, Total: int(total)})
+}
+
+// callbackListScope is the queue scope GET /callbacks applies to this
+// subject. A key is a system credential: it sees the whole pool unless it acts
+// as an agent. A person sees their staffed queues as an agent, every assigned
+// callback as a supervisor, and the unassigned ones only as an administrator.
+func callbackListScope(ac AuthContext) (agentID *uuid.UUID, includeUnassigned bool) {
+	// A key with no agent is a system credential; the whole pool is its work.
+	if ac.Kind == SubjectKey && !ac.IsAgent() {
+		return nil, true
+	}
+	// calls:read:all is the floor-wide view, whichever role or agent binding
+	// the account also has. A supervisor with an agent profile is still a
+	// supervisor here; their own staffing does not narrow the roster.
+	if ac.Has(api.ScopeCallsReadAll) {
+		return nil, ac.User.Role == auth.RoleAdmin
+	}
+	if ac.IsAgent() {
+		id := ac.AgentID
+		return &id, false
+	}
+	return nil, false
+}
+
+// canAccessCallback answers whether this subject may claim or complete the
+// callback. The list scope and this check must agree; without it an agent
+// could still use an id from another queue.
+func (s *Server) canAccessCallback(r *http.Request, ac AuthContext, cb store.Callback) (bool, error) {
+	if ac.Kind == SubjectKey && !ac.IsAgent() {
+		return true, nil
+	}
+	if ac.Has(api.ScopeCallsReadAll) {
+		// A supervisor watches every queue but not a callback filed on a
+		// number with no fallback queue; that is administrator-only.
+		return ac.User.Role == auth.RoleAdmin || cb.QueueID != nil, nil
+	}
+	if ac.IsAgent() {
+		if cb.QueueID == nil {
+			return false, nil
+		}
+		queues, err := s.agentDir.QueuesForAgent(r, ac.AgentID)
+		if err != nil {
+			return false, err
+		}
+		return slices.Contains(queues, *cb.QueueID), nil
+	}
+	return false, nil
+}
+
+// callbackForWrite loads the callback and checks the subject may touch it.
+// Not found and not yours are both 404: a hidden callback must not disclose
+// that it exists.
+func (s *Server) callbackForWrite(w http.ResponseWriter, r *http.Request, ac AuthContext, id uuid.UUID, allowHolder bool) (store.Callback, bool) {
+	cb, err := s.ledger.GetCallback(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, CodeNotFound, "no such callback", nil)
+			return store.Callback{}, false
+		}
+		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot read the callback", nil)
+		return store.Callback{}, false
+	}
+	allowed, err := s.canAccessCallback(r, ac, cb)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot read your queues", nil)
+		return store.Callback{}, false
+	}
+	if !allowed {
+		isHolder := allowHolder && cb.HandledBy != nil && *cb.HandledBy == ac.ActorUserID
+		if !isHolder {
+			writeError(w, http.StatusNotFound, CodeNotFound, "no such callback", nil)
+			return store.Callback{}, false
+		}
+	}
+	return cb, true
 }
 
 // callbackOf maps a stored callback to its contract shape.
@@ -209,6 +295,9 @@ func (s *Server) ClaimCallback(w http.ResponseWriter, r *http.Request, id uuid.U
 			"a callback is claimed by a person; name the agent this key works for", nil)
 		return
 	}
+	if _, ok := s.callbackForWrite(w, r, ac, id, false); !ok {
+		return
+	}
 	callback, err := s.ledger.ClaimCallback(r.Context(), id, ac.ActorUserID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -233,6 +322,9 @@ func (s *Server) ReleaseCallback(w http.ResponseWriter, r *http.Request, id uuid
 	if !ac.IsActingForAPerson() {
 		writeError(w, http.StatusForbidden, CodeAgentRequired,
 			"a callback is released by the person holding it", nil)
+		return
+	}
+	if _, ok := s.callbackForWrite(w, r, ac, id, true); !ok {
 		return
 	}
 	callback, err := s.ledger.ReleaseCallback(r.Context(), id, ac.ActorUserID)
@@ -277,6 +369,9 @@ func (s *Server) CompleteCallback(w http.ResponseWriter, r *http.Request, id uui
 			"a callback is completed by the person holding it", nil)
 		return
 	}
+	if _, ok := s.callbackForWrite(w, r, ac, id, true); !ok {
+		return
+	}
 	callback, err := s.ledger.HandleCallback(r.Context(), id, req.Status, ac.ActorUserID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -295,12 +390,17 @@ func (s *Server) publishCallback(r *http.Request, eventType events.Type, callbac
 	if s.hub == nil {
 		return
 	}
+	// An unassigned callback has no queue whose agents may see it, and its
+	// list is administrator-only. Publishing it to nobody is better than
+	// broadcasting its phone number and message to every screen.
+	if callback.QueueID == nil {
+		return
+	}
 	s.hub.Publish(r.Context(), events.Event{
 		Type:    eventType,
 		CallID:  callback.CallID,
 		Payload: map[string]any{"callback": callbackOf(callback)},
-		// A callback belongs on every screen that can act on one.
-	}, events.Scope{IsBroadcast: true})
+	}, events.Scope{QueueID: callback.QueueID})
 }
 
 //

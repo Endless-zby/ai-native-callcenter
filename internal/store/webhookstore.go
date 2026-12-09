@@ -112,6 +112,7 @@ type WebhookSubscription struct {
 	Filter         WebhookFilter `json:"filter"`
 	AuthToken      string        `json:"-"`
 	IsEnabled      bool          `json:"isEnabled"`
+	BodyTemplate   string        `json:"bodyTemplate"`
 	CreatedAt      time.Time     `json:"createdAt"`
 	UpdatedAt      time.Time     `json:"updatedAt"`
 }
@@ -133,6 +134,17 @@ type WebhookDelivery struct {
 	DeliveredAt    time.Time `json:"deliveredAt,omitzero"`
 }
 
+// WebhookTask is an AI-recorded callback task attached to a finished call.
+// It is read when a delivery is made, so the receiver sees the tasks the bot
+// actually filed, not a snapshot frozen before the call ended.
+type WebhookTask struct {
+	ID          uuid.UUID `json:"id"`
+	PhoneNumber string    `json:"phoneNumber"`
+	Message     string    `json:"message"`
+	Status      string    `json:"status"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
 // WebhookStore holds subscriptions and the outbox that serves them.
 type WebhookStore struct {
 	q    *queries.Queries
@@ -151,11 +163,12 @@ func (s *Store) Webhooks() *WebhookStore {
 // could not tell them apart, and a PUT that forgot the field would silently
 // disarm the subscription's credential.
 type WebhookSubscriptionWrite struct {
-	Name      string
-	URL       string
-	Filter    WebhookFilter
-	AuthToken *string
-	IsEnabled bool
+	Name         string
+	URL          string
+	Filter       WebhookFilter
+	AuthToken    *string
+	IsEnabled    bool
+	BodyTemplate string
 }
 
 func (w *WebhookStore) Create(ctx context.Context, in WebhookSubscriptionWrite) (WebhookSubscription, error) {
@@ -174,6 +187,7 @@ func (w *WebhookStore) Create(ctx context.Context, in WebhookSubscriptionWrite) 
 		Filter:         filter,
 		AuthToken:      token,
 		IsEnabled:      in.IsEnabled,
+		BodyTemplate:   in.BodyTemplate,
 	})
 	if err != nil {
 		return WebhookSubscription{}, err
@@ -193,6 +207,7 @@ func (w *WebhookStore) Update(ctx context.Context, id uuid.UUID, in WebhookSubsc
 		Filter:         filter,
 		IsEnabled:      in.IsEnabled,
 		AuthToken:      in.AuthToken,
+		BodyTemplate:   in.BodyTemplate,
 	})
 	if err != nil {
 		return WebhookSubscription{}, err
@@ -249,12 +264,12 @@ func (w *WebhookStore) Deliveries(ctx context.Context, id uuid.UUID, limit int) 
 // at delivery time rather than frozen with the payload, because an operator
 // correcting a mistyped URL must not have to wait out the retries of every
 // delivery already queued against the old one.
-func (w *WebhookStore) Endpoint(ctx context.Context, id uuid.UUID) (url, token string, err error) {
+func (w *WebhookStore) Endpoint(ctx context.Context, id uuid.UUID) (url, token, bodyTemplate string, err error) {
 	row, err := w.q.WebhookSubscriptionURLAndToken(ctx, id)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return row.URL, row.AuthToken, nil
+	return row.URL, row.AuthToken, row.BodyTemplate, nil
 }
 
 // ClaimDue takes up to n deliveries that are due, marking them attempted so no
@@ -345,6 +360,26 @@ func (w *WebhookStore) Sweep(ctx context.Context, deliveredBefore, failedBefore 
 // receiver, so its payload is never touched (#445). That earlier delivery is
 // not retired: it keeps its own retry schedule, and a receiver that follows
 // last-revision-wins discards the lower revision whatever order they arrive.
+// webhookTasks reads the callbacks the bot filed during the call. It runs at
+// enqueue time so the delivery's task list is frozen with its CDR.
+func webhookTasks(ctx context.Context, q *queries.Queries, cdr CDR) ([]WebhookTask, error) {
+	rows, err := q.ListCallbacks(ctx, queries.ListCallbacksParams{
+		Status: "", CallID: &cdr.CallID, IncludeUnassigned: true, PageLimit: 100,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]WebhookTask, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, WebhookTask{
+			ID: row.Callback.ID, PhoneNumber: row.Callback.PhoneNumber,
+			Message: row.Callback.Message, Status: row.Callback.Status,
+			CreatedAt: row.Callback.CreatedAt.Time,
+		})
+	}
+	return out, nil
+}
+
 func enqueueFor(ctx context.Context, q *queries.Queries, cdr CDR) error {
 	subs, err := q.EnabledWebhookSubscriptions(ctx)
 	if err != nil {
@@ -353,9 +388,29 @@ func enqueueFor(ctx context.Context, q *queries.Queries, cdr CDR) error {
 	if len(subs) == 0 {
 		return nil
 	}
-	payload, err := json.Marshal(cdr)
+	cdrPayload, err := json.Marshal(cdr)
 	if err != nil {
 		return fmt.Errorf("encode cdr: %w", err)
+	}
+	tasks, err := webhookTasks(ctx, q, cdr)
+	if err != nil {
+		return fmt.Errorf("read callback tasks: %w", err)
+	}
+	payload := cdrPayload
+	if len(tasks) > 0 {
+		var object map[string]json.RawMessage
+		if err := json.Unmarshal(cdrPayload, &object); err != nil {
+			return fmt.Errorf("decode cdr for tasks: %w", err)
+		}
+		taskJSON, err := json.Marshal(tasks)
+		if err != nil {
+			return fmt.Errorf("encode callback tasks: %w", err)
+		}
+		object["tasks"] = taskJSON
+		payload, err = json.Marshal(object)
+		if err != nil {
+			return fmt.Errorf("encode cdr with tasks: %w", err)
+		}
 	}
 
 	for _, sub := range subs {
@@ -412,6 +467,7 @@ func webhookSubscriptionFrom(row queries.WebhookSubscription) (WebhookSubscripti
 		Filter:         filter,
 		AuthToken:      row.AuthToken,
 		IsEnabled:      row.IsEnabled,
+		BodyTemplate:   row.BodyTemplate,
 		CreatedAt:      row.CreatedAt.Time,
 		UpdatedAt:      row.UpdatedAt.Time,
 	}, nil

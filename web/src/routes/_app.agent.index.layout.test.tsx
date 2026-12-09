@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react'
-import { describe } from 'vitest'
+import { describe, expect } from 'vitest'
 
 import i18n from '@/lib/i18n'
 import { renderApp } from '@/test/app'
@@ -169,26 +169,15 @@ describe('the agent dashboard', () => {
     await expectCockpit(ctx)
   })
 
-  // The page scrolls below xl, so the wrap-up form must not sit under a tall
-  // transcript: on an ordinary call its note field and Done button are on the
-  // first screen (1024x768 measures the textarea at 659..723 and Done at
-  // 731..763 of 768).
-  layoutTest('agent dashboard (the wrap-up form is on the first screen during a call)', async (ctx) => {
+  layoutTest('agent dashboard (automatic after-call record during a call)', async (ctx) => {
     render({
       ...onCall(CALLER, { ticketId: 'ORD-10391' }),
       contacts: [contactFixture({ tags: ['vip', 'company'], notes: 'Prefers callbacks after 16:00.' })],
     })
     await screen.findAllByText('Zhang Wei')
     await expectCockpit(ctx)
-    const problems: string[] = []
-    const done = screen.getByRole('button', { name: i18n.t('agent.done') })
-    for (const control of [screen.getByLabelText(i18n.t('agent.wrapUpNote')), done]) {
-      const rect = control.getBoundingClientRect()
-      if (rect.bottom > window.innerHeight + SLOP) {
-        problems.push(`${named(control)} ends at ${px(rect.bottom)}, below the first screen's ${window.innerHeight}px`)
-      }
-    }
-    if (problems.length > 0) throw new LayoutViolation(`${label(ctx)}: ${problems.join('; ')}`)
+    expect(screen.queryByLabelText(i18n.t('agent.wrapUpNote'))).toBeNull()
+    expect(screen.queryByRole('button', { name: i18n.t('agent.done') })).toBeNull()
   })
 
   layoutTest('agent dashboard (an unknown 14-digit number on a call)', async (ctx) => {
@@ -202,13 +191,23 @@ describe('the agent dashboard', () => {
       ...wrappingUp(CALLER),
       contacts: [contactFixture({ tags: ['vip', 'company'], lastCallAt: '2026-10-20T09:12:00Z' })],
     })
-    await screen.findByLabelText(i18n.t('agent.wrapUpNote'))
+    await screen.findByText(i18n.t('agent.wrapUpSaving'))
     await screen.findByText('Zhang Wei')
     await expectCockpit(ctx)
   })
 })
 
 describe('the agent dashboard with hostile values', () => {
+  layoutTest('agent dashboard (a saved historical note stays inside its card)', async (ctx) => {
+    const note = asciiRun(4000, 19)
+    render({
+      presence: presenceFixture({ state: 'READY', availability: 'READY' }),
+      currentWrapUp: openWrapUpFixture({ isConfirmed: true, note }),
+    })
+    await screen.findByText(note)
+    await expectCockpit(ctx)
+  })
+
   layoutTest('agent dashboard (hostile contact on a call)', async (ctx) => {
     render({
       ...onCall(CALLER, {
@@ -237,14 +236,14 @@ describe('the agent dashboard with hostile values', () => {
 
   layoutTest('agent dashboard (hostile contact while wrapping up)', async (ctx) => {
     render({ ...wrappingUp(CALLER), contacts: [hostileContact()] })
-    await screen.findByLabelText(i18n.t('agent.wrapUpNote'))
+    await screen.findByText(i18n.t('agent.wrapUpSaving'))
     await screen.findByText(asciiRun(200, 1))
     await expectCockpit(ctx)
   })
 
   layoutTest('agent dashboard (40-digit number while wrapping up)', async (ctx) => {
     render({ ...wrappingUp(digits(40, 1)), contacts: [] })
-    await screen.findByLabelText(i18n.t('agent.wrapUpNote'))
+    await screen.findByText(i18n.t('agent.wrapUpSaving'))
     await expectCockpit(ctx)
   })
 })

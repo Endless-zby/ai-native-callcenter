@@ -176,13 +176,23 @@ function RoutingPage() {
               onChange={(e) => setEditing({ ...editing, displayName: e.target.value })}
             />
           </Field>
-          {/* Allocated, not typed: whoever adds a queue is asking for a
-              queue, not for 7004. Shown once it exists, and never editable —
-              the switch, the dialplan and every routed call know it by that
-              number. */}
+          {/* Editable after creation: the switch and the dialplan look the
+              queue up by number, so a change applies to the next caller and
+              the old number stops serving the queue. */}
           {editing.id && (
-            <Field label={t('admin.queueExtension')} hint={t('admin.queueExtensionHint')}>
-              <Input disabled value={editing.extNumber ?? ''} />
+            <Field
+              label={t('admin.queueExtension')}
+              hint={t('admin.queueExtensionHint')}
+              error={fieldErrorText(saveQueue.error, 'extNumber', t)}
+            >
+              <Input
+                inputMode="numeric"
+                maxLength={4}
+                value={editing.extNumber ?? ''}
+                onChange={(e) =>
+                  setEditing({ ...editing, extNumber: e.target.value.replace(/\D/g, '') })
+                }
+              />
             </Field>
           )}
           <Field label={t('admin.strategy')} error={fieldErrorText(saveQueue.error, 'strategy', t)}>

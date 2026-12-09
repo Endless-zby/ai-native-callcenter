@@ -3,6 +3,10 @@
 This stack runs the whole product on one host: PostgreSQL, FreeSWITCH and the
 application, seeded with a demo dataset.
 
+For this fork's complete fresh-host startup sheet -- the current 5072 switch,
+host mounts, `/data/aicc/alert-prompts`, and the upgrade-alert switch -- see
+[`../DEPLOYMENT.md`](../DEPLOYMENT.md).
+
 There are two ways to install it:
 
 - [The one-line installer](#install-with-one-command) downloads a release's
@@ -742,6 +746,31 @@ call's language does not select it. `AICC_PROVIDER` takes `openai`, `grok`, `qwe
   flow without one is refused.
 
 See [the provider notes](../docs/provider-extension.md).
+
+**Scheduled tasks.** In Manage → Scheduled tasks, choose a bot. The task
+checks the distinct enabled fallback queues of all its enabled inbound
+numbers and restarts the count when the queue set changes. Set how long
+the bot can go without an available agent across those queues before
+notifying the listed recipients. Tasks
+start disabled and can be tested before enabling them.
+The task checks the queue every minute and uses live agent availability
+events to catch brief recoveries between checks. A ready agent counts
+when their phone can take calls and they are not on a call.
+
+- For the SMS channel, provide `AICC_SCHEDULED_TASK_SMS_API_KEY` and
+  `AICC_SCHEDULED_TASK_SMS_SECRET`. Set the account's approved sign in
+  `AICC_SCHEDULED_TASK_SMS_SIGN` if the provider requires one. The service
+  prepends it to the message when set. Edit the SMS body on the scheduled
+  task or leave it blank to use the default. Tests use the saved body.
+  `AICC_SCHEDULED_TASK_SMS_BASE_URL` defaults to
+  `https://sms.dakabg.com`. The delivery history records gateway acceptance.
+- To send to a push gateway, set `AICC_SCHEDULED_TASK_WEBHOOK_URL` and, if
+  required, `AICC_SCHEDULED_TASK_WEBHOOK_TOKEN` for Bearer authentication.
+  The endpoint receives one JSON POST per recipient with `deliveryId`,
+  `taskId`, `recipient`, `taskName`, `didNumber`, `queueName`,
+  `thresholdSec`, `isTest`, `message`, and `unavailableSinceAt` for alerts.
+  Return 2xx to accept and deduplicate retries by the `Idempotency-Key`
+  header, which equals `deliveryId`.
 
 **API.** The API is at `/api/v1` on the same port.
 [docs/openapi.json](../docs/openapi.json) is the contract. For example,

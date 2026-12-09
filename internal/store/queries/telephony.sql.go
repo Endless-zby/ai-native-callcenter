@@ -817,18 +817,19 @@ func (q *Queries) UpdateExtensionPassword(ctx context.Context, arg UpdateExtensi
 
 const updateQueue = `-- name: UpdateQueue :one
 UPDATE queues
-SET display_name = $2, strategy = $3, moh_sound = $4,
-    max_wait_sec = $5, max_wait_no_agent_sec = $6,
-    announce_sound = $7, announce_frequency_sec = $8, tier_rules = $9,
-    discard_abandoned_after_sec = $10, is_abandoned_resume_allowed = $11,
-    sla_threshold_sec = $12, is_recording_enabled = $13,
-    hours = $14, overflow = $15, is_enabled = $16, updated_at = now()
+SET ext_number = $2, display_name = $3, strategy = $4,
+    moh_sound = $5, max_wait_sec = $6, max_wait_no_agent_sec = $7,
+    announce_sound = $8, announce_frequency_sec = $9, tier_rules = $10,
+    discard_abandoned_after_sec = $11, is_abandoned_resume_allowed = $12,
+    sla_threshold_sec = $13, is_recording_enabled = $14,
+    hours = $15, overflow = $16, is_enabled = $17, updated_at = now()
 WHERE id = $1
 RETURNING id, name, ext_number, display_name, strategy, moh_sound, max_wait_sec, max_wait_no_agent_sec, announce_sound, announce_frequency_sec, tier_rules, discard_abandoned_after_sec, is_abandoned_resume_allowed, sla_threshold_sec, is_recording_enabled, hours, overflow, is_enabled, created_at, updated_at
 `
 
 type UpdateQueueParams struct {
 	ID                       uuid.UUID `json:"id"`
+	ExtNumber                string    `json:"extNumber"`
 	DisplayName              string    `json:"displayName"`
 	Strategy                 string    `json:"strategy"`
 	MohSound                 string    `json:"mohSound"`
@@ -849,6 +850,7 @@ type UpdateQueueParams struct {
 func (q *Queries) UpdateQueue(ctx context.Context, arg UpdateQueueParams) (Queue, error) {
 	row := q.db.QueryRow(ctx, updateQueue,
 		arg.ID,
+		arg.ExtNumber,
 		arg.DisplayName,
 		arg.Strategy,
 		arg.MohSound,

@@ -292,6 +292,38 @@ func (q *Queries) ListPhonelessCallTakers(ctx context.Context) ([]uuid.UUID, err
 	return items, nil
 }
 
+const listReadyAgentStates = `-- name: ListReadyAgentStates :many
+SELECT agent_id, state, reason, extension_number, entered_at, wrap_up_call_id FROM agent_states
+WHERE agent_id = ANY($1::uuid[]) AND state = 'READY'
+`
+
+func (q *Queries) ListReadyAgentStates(ctx context.Context, agentIds []uuid.UUID) ([]AgentState, error) {
+	rows, err := q.db.Query(ctx, listReadyAgentStates, agentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentState{}
+	for rows.Next() {
+		var i AgentState
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.State,
+			&i.Reason,
+			&i.ExtensionNumber,
+			&i.EnteredAt,
+			&i.WrapUpCallID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openAgentStateLog = `-- name: OpenAgentStateLog :one
 INSERT INTO agent_state_logs (agent_id, state, reason, entered_at)
 VALUES ($1, $2, $3, $4)

@@ -54,6 +54,10 @@ ORDER BY u.display_name;
 -- name: GetAgentState :one
 SELECT * FROM agent_states WHERE agent_id = $1;
 
+-- name: ListReadyAgentStates :many
+SELECT * FROM agent_states
+WHERE agent_id = ANY(sqlc.arg(agent_ids)::uuid[]) AND state = 'READY';
+
 -- name: UpsertAgentState :one
 INSERT INTO agent_states (agent_id, state, reason, extension_number, entered_at, wrap_up_call_id)
 VALUES ($1, $2, $3, $4, $5, $6)

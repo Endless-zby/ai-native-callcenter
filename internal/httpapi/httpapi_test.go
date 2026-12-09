@@ -202,7 +202,7 @@ func TestALoginsGrantIsTheDerivedOne(t *testing.T) {
 	}{
 		{auth.RoleAgent, 8},
 		{auth.RoleSupervisor, 22},
-		{auth.RoleAdmin, 26},
+		{auth.RoleAdmin, 30},
 	} {
 		got := grantedScopes(tc.role)
 		if len(got) != tc.want {
@@ -212,8 +212,15 @@ func TestALoginsGrantIsTheDerivedOne(t *testing.T) {
 				tc.role, len(got), tc.want, got)
 		}
 	}
-	if len(api.AllScopes) != 26 {
-		t.Errorf("the vocabulary has %d scopes, want 26", len(api.AllScopes))
+	if len(api.AllScopes) != 30 {
+		t.Errorf("the vocabulary has %d scopes, want 30", len(api.AllScopes))
+	}
+	for _, scope := range []string{api.ScopeScheduledtasksRead, api.ScopeScheduledtasksWrite} {
+		for _, role := range []auth.Role{auth.RoleAgent, auth.RoleSupervisor} {
+			if slices.Contains(grantedScopes(role), scope) {
+				t.Errorf("%s holds administrator-only scope %s", role, scope)
+			}
+		}
 	}
 
 	if slices.Contains(grantedScopes(auth.RoleAgent), api.ScopeCallsCreateAI) {

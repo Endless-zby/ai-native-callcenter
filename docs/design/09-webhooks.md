@@ -400,9 +400,18 @@ The stored CDR, as `GET /cdrs/{callId}` already serves it, wrapped in a delivery
   "revision": 1,
   "attempt": 1,
   "cdr": { "callId": "…", "callType": "OUTBOUND", "status": "ANSWERED",
-           "startedAt": "…", "talkSec": 40, "billSec": 40, "legs": [], "userData": {} }
+           "startedAt": "…", "talkSec": 40, "billSec": 40, "legs": [], "userData": {} },
+  "tasks": [
+    { "id": "…", "phoneNumber": "+8613800138000", "message": "请明天回电",
+      "status": "OPEN", "createdAt": "…" }
+  ]
 }
 ```
+
+`tasks` is the AI-recorded callback list (`take_message`), newest first. It is
+read in the CDR transaction and frozen into the delivery with the CDR, so a
+retry carries the tasks as they were when the call ended. It is omitted when
+the bot filed none.
 
 `revision` is the field a receiver keys on: **last revision wins per `callId`** (§2.1), and it
 is in the body rather than only in a header so that a payload logged on its own still says which

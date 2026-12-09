@@ -27,9 +27,10 @@ import (
 
 // Config is the complete runtime configuration of the application.
 type Config struct {
-	Env         string // "dev" | "prod"; affects logging format and error verbosity
-	HTTPAddr    string // main listener, e.g. ":8080"
-	MetricsAddr string // separate unauthenticated listener for /metrics, /healthz, /readyz
+	Env            string // "dev" | "prod"; affects logging format and error verbosity
+	HTTPAddr       string // main listener, e.g. ":8080"
+	SystemLogsPort int    // loopback port of the optional log viewer
+	MetricsAddr    string // separate unauthenticated listener for /metrics, /healthz, /readyz
 
 	DatabaseURL      string
 	DatabaseMaxConns int32
@@ -76,6 +77,20 @@ type Config struct {
 	BotRTPPortLow   int
 	BotRTPPortHigh  int
 	BotMaxCalls     int
+	// EnableSearch turns on the provider's own web search on the realtime
+	// session (Qwen: enable_search). Off by default: it costs latency and
+	// money, and a call centre mostly answers from its own flow.
+	EnableSearch bool
+	// TurnMode selects the realtime turn detector. server_vad is the default;
+	// smart_turn and smart_turn_v2 are Qwen semantic modes. Applied to every
+	// call of the deployment, and only before the first audio frame.
+	TurnMode string
+	// TurnThreshold is the VAD threshold, valid from -1 to 1. Empty keeps the
+	// provider default; IsTurnThresholdSet distinguishes an explicit 0.
+	TurnThreshold      float64
+	IsTurnThresholdSet bool
+	// TurnSilenceMs is the server_vad silence that ends a caller's turn.
+	TurnSilenceMs int
 	// BotInboundReserve is how many of BotMaxCalls an outbound reservation may
 	// not take, kept for inbound calls (AICC_BOT_INBOUND_RESERVE). 0 (the
 	// default) reserves nothing at reservation time. IsBotInboundReserveSet says
@@ -318,11 +333,15 @@ type Config struct {
 	// S3 uploads them to any S3-compatible store and clears the local spool.
 	RecordingBackend string
 	RecordingDir     string
-	S3Endpoint       string
-	S3AccessKey      string
-	S3SecretKey      string
-	S3Bucket         string
-	S3IsSSL          bool
+	// AlertPromptsDir is the host-mounted directory the upgrade-alert switch
+	// reads. It is filesystem-backed on purpose: the alert switch must not
+	// depend on PostgreSQL.
+	AlertPromptsDir string
+	S3Endpoint      string
+	S3AccessKey     string
+	S3SecretKey     string
+	S3Bucket        string
+	S3IsSSL         bool
 
 	SessionTTL    time.Duration
 	SessionCookie string
@@ -331,9 +350,17 @@ type Config struct {
 	LogLevel string
 	// LogDir receives one log file per process start, named by start time,
 	// so any run can be analysed after the fact. Empty disables the file.
-	LogDir       string
-	OTLPEndpoint string // empty disables trace export
-	ServiceName  string
+	LogDir string
+	// SwitchDialplanDir is AICC_DIALPLAN_DIR: a read-only directory holding
+	// the switch's dialplan tree. The SIP screen parses it; empty or missing
+	// means the screen says the dialplan is unavailable rather than inventing
+	// rules.
+	SwitchDialplanDir string
+	// SwitchDialplanSiteDir is AICC_DIALPLAN_SITE_DIR: the deployment's
+	// aicc/*.xml files, mounted separately from the base tree. Optional.
+	SwitchDialplanSiteDir string
+	OTLPEndpoint          string // empty disables trace export
+	ServiceName           string
 
 	// ExtensionRange is the pool an agent's phone number is allocated from,
 	// written "low-high". One var rather than the two the RTP range uses
@@ -369,6 +396,15 @@ type Config struct {
 	// kind of row for good.
 	WebhookDeliveredRetentionDays int
 	WebhookFailedRetentionDays    int
+
+	ScheduledTaskSMSBaseURL   string
+	ScheduledTaskSMSAPIKey    string
+	ScheduledTaskSMSSecret    string
+	ScheduledTaskSMSSign      string
+	ScheduledTaskWebhookURL   string
+	ScheduledTaskWebhookToken string
+	ScheduledTaskDSHMCPURL    string
+	ScheduledTaskDSHMCPToken  string
 
 	Seed string // "" | "demo" | "fresh"
 	// SeedPassword is what the demo seed gives the accounts and the static
@@ -498,6 +534,7 @@ func Load() (Config, error) {
 	c := Config{
 		Env:                             env("AICC_ENV", "dev"),
 		HTTPAddr:                        env("AICC_HTTP_ADDR", ":8080"),
+		SystemLogsPort:                  envInt("AICC_SYSTEM_LOGS_PORT", 0),
 		MetricsAddr:                     env("AICC_METRICS_ADDR", "127.0.0.1:9090"),
 		DatabaseURL:                     env("AICC_DATABASE_URL", "postgres://aicc:aicc@127.0.0.1:5432/aicc?sslmode=disable"),
 		DatabaseMaxConns:                int32(envInt("AICC_DATABASE_MAX_CONNS", 10)),
@@ -513,6 +550,11 @@ func Load() (Config, error) {
 		BotRTPPortLow:                   envInt("AICC_BOT_RTP_PORT_LOW", 26000),
 		BotRTPPortHigh:                  envInt("AICC_BOT_RTP_PORT_HIGH", 29999),
 		BotMaxCalls:                     envInt("AICC_BOT_MAX_CALLS", 220),
+		EnableSearch:                    envBool("AICC_ENABLE_SEARCH", false),
+		TurnMode:                        env("AICC_TURN_MODE", "server_vad"),
+		TurnThreshold:                   envFloat("AICC_TURN_THRESHOLD", 0.5),
+		IsTurnThresholdSet:              envIsSet("AICC_TURN_THRESHOLD"),
+		TurnSilenceMs:                   envInt("AICC_TURN_SILENCE_MS", 500),
 		BotInboundReserve:               envInt("AICC_BOT_INBOUND_RESERVE", 0),
 		IsBotInboundReserveSet:          envIsSet("AICC_BOT_INBOUND_RESERVE"),
 		OverflowTightenRate:             envFloat("AICC_OVERFLOW_TIGHTEN_RATE", DefaultOverflowTightenRate),
@@ -586,6 +628,7 @@ func Load() (Config, error) {
 		outboundDialFormErr:           dialFormErr,
 		RecordingBackend:              env("AICC_RECORDING_BACKEND", "FS"),
 		RecordingDir:                  env("AICC_RECORDING_DIR", ""),
+		AlertPromptsDir:               env("AICC_ALERT_PROMPTS_DIR", "/var/lib/aicc/alert-prompts"),
 		S3Endpoint:                    env("AICC_S3_ENDPOINT", ""),
 		S3AccessKey:                   env("AICC_S3_ACCESS_KEY", ""),
 		S3SecretKey:                   env("AICC_S3_SECRET_KEY", ""),
@@ -596,6 +639,8 @@ func Load() (Config, error) {
 		SecureCookies:                 envBool("AICC_SECURE_COOKIES", false),
 		LogLevel:                      env("AICC_LOG_LEVEL", "info"),
 		LogDir:                        env("AICC_LOG_DIR", "logs"),
+		SwitchDialplanDir:             env("AICC_DIALPLAN_DIR", "/etc/aicc/dialplan"),
+		SwitchDialplanSiteDir:         env("AICC_DIALPLAN_SITE_DIR", "/etc/aicc/dialplan-site"),
 		OTLPEndpoint:                  env("AICC_OTLP_ENDPOINT", ""),
 		ServiceName:                   env("AICC_SERVICE_NAME", "aicc"),
 		ExtensionRange:                env("AICC_EXTENSION_RANGE", "1000-1999"),
@@ -604,6 +649,14 @@ func Load() (Config, error) {
 
 		WebhookDeliveredRetentionDays: envInt("AICC_WEBHOOK_RETENTION_DELIVERED_DAYS", 7),
 		WebhookFailedRetentionDays:    envInt("AICC_WEBHOOK_RETENTION_FAILED_DAYS", 30),
+		ScheduledTaskSMSBaseURL:       env("AICC_SCHEDULED_TASK_SMS_BASE_URL", "https://sms.dakabg.com"),
+		ScheduledTaskSMSAPIKey:        env("AICC_SCHEDULED_TASK_SMS_API_KEY", ""),
+		ScheduledTaskSMSSecret:        env("AICC_SCHEDULED_TASK_SMS_SECRET", ""),
+		ScheduledTaskSMSSign:          env("AICC_SCHEDULED_TASK_SMS_SIGN", ""),
+		ScheduledTaskWebhookURL:       env("AICC_SCHEDULED_TASK_WEBHOOK_URL", ""),
+		ScheduledTaskWebhookToken:     env("AICC_SCHEDULED_TASK_WEBHOOK_TOKEN", ""),
+		ScheduledTaskDSHMCPURL:        env("AICC_SCHEDULED_TASK_DSH_MCP_URL", ""),
+		ScheduledTaskDSHMCPToken:      env("AICC_SCHEDULED_TASK_DSH_MCP_TOKEN", ""),
 		Seed:                          env("AICC_SEED", ""),
 		SeedPassword:                  env("AICC_SEED_PASSWORD", "aicc@123"),
 	}
@@ -638,6 +691,9 @@ func (c Config) validate() error {
 	}
 	if c.SessionTTL < time.Minute {
 		errs = append(errs, fmt.Errorf("AICC_SESSION_TTL must be >= 1m, got %s", c.SessionTTL))
+	}
+	if c.SystemLogsPort < 0 || c.SystemLogsPort > 65535 {
+		errs = append(errs, fmt.Errorf("AICC_SYSTEM_LOGS_PORT must be between 0 and 65535, got %d", c.SystemLogsPort))
 	}
 	// Caught here rather than in the browser. A phone is handed this URL and
 	// has nowhere to go with a value that is not a WebSocket one; the failure
@@ -750,6 +806,20 @@ func (c Config) validate() error {
 			"AICC_BOT_INBOUND_RESERVE must be 0 or more and below AICC_BOT_MAX_CALLS (%d), got %d",
 			c.BotMaxCalls, c.BotInboundReserve))
 	}
+	switch c.TurnMode {
+	case "", "server_vad", "smart_turn", "smart_turn_v2":
+	default:
+		errs = append(errs, fmt.Errorf(
+			"AICC_TURN_MODE must be server_vad, smart_turn or smart_turn_v2, got %q", c.TurnMode))
+	}
+	if c.TurnThreshold < -1 || c.TurnThreshold > 1 {
+		errs = append(errs, fmt.Errorf(
+			"AICC_TURN_THRESHOLD must be between -1 and 1, got %g", c.TurnThreshold))
+	}
+	if c.TurnSilenceMs != 0 && (c.TurnSilenceMs < 200 || c.TurnSilenceMs > 6000) {
+		errs = append(errs, fmt.Errorf(
+			"AICC_TURN_SILENCE_MS must be between 200 and 6000, got %d", c.TurnSilenceMs))
+	}
 	if c.OverflowTightenRate <= 0 || c.OverflowTightenRate >= c.OverflowStopRate || c.OverflowStopRate > 1 {
 		errs = append(errs, fmt.Errorf(
 			"AICC_OVERFLOW_TIGHTEN_RATE must be above 0 and below AICC_OVERFLOW_STOP_RATE, which must be at most 1; got %g and %g",
@@ -837,6 +907,14 @@ func (c Config) validate() error {
 		errs = append(errs, fmt.Errorf(
 			"AICC_AGENT_MAX_CALL_DURATION must be between %ds and %ds, got %s",
 			int(MinAgentMaxCallDuration.Seconds()), int(MaxAgentMaxCallDuration.Seconds()), c.AgentMaxCallDuration))
+	}
+	if c.SwitchDialplanDir != "" && !filepath.IsAbs(c.SwitchDialplanDir) {
+		errs = append(errs, fmt.Errorf(
+			"AICC_DIALPLAN_DIR must be an absolute path, got %q", c.SwitchDialplanDir))
+	}
+	if c.SwitchDialplanSiteDir != "" && !filepath.IsAbs(c.SwitchDialplanSiteDir) {
+		errs = append(errs, fmt.Errorf(
+			"AICC_DIALPLAN_SITE_DIR must be an absolute path, got %q", c.SwitchDialplanSiteDir))
 	}
 	if c.BotEchoDumpDir != "" && !filepath.IsAbs(c.BotEchoDumpDir) {
 		// A relative path resolves against the working directory, which on a

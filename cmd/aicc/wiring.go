@@ -18,7 +18,9 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
 	"github.com/rasonyang/ai-native-callcenter/internal/aicall"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callbackreconcile"
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
+	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/egress"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
@@ -29,6 +31,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/doubao"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
+	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
 	"github.com/rasonyang/ai-native-callcenter/internal/textllm"
@@ -104,16 +107,21 @@ type composition struct {
 	// Drafter writes the AI draft of a wrap-up. Nil when the text model is not
 	// configured or live transcription is off, which is the second conditional
 	// connection the composition has: after-call work is then what it was.
-	Drafter     agents.WrapUpDrafter
-	Transcripts transcriptRegistry
-	Audiences   telephony.Audiences
-	Taps        telephony.Tapper
+	Drafter agents.WrapUpDrafter
+	// CallbackReconciler receives a call only after its transcript actor has
+	// drained. It persists work and returns; the call actor never waits on a
+	// model.
+	CallbackReconciler callbackReconcileEnqueuer
+	Transcripts        transcriptRegistry
+	Audiences          telephony.Audiences
+	Taps               telephony.Tapper
 	// Lines gives back the outbound line a placed call held when the call ends.
 	// Nil is allowed: the AI path may be off.
-	Lines         lineReleaser
-	Registrations func() ([]telephony.Registration, error)
-	Events        systemPublisher
-	Log           *slog.Logger
+	Lines                     lineReleaser
+	Registrations             func() ([]telephony.Registration, error)
+	OnRegistrationsReconciled func(isKnown bool)
+	Events                    systemPublisher
+	Log                       *slog.Logger
 	// Reconcile adopts the channels the switch holds and settles the ones
 	// nobody is looking after. It runs on every connect, last: the screens are
 	// told the link is up first, and nothing above depends on it.
@@ -225,6 +233,10 @@ func (c composition) connect() {
 	// on top of the assembler rather than replacing it, and a CDR is not
 	// something to lose in order to free a goroutine.
 	c.Registry.OnCallFinished = retireTranscriptWithCall(c.Registry.OnCallFinished, c.Transcripts)
+	if c.CallbackReconciler != nil {
+		c.Registry.OnCallFinished = enqueueCallbackReconcileWithCall(
+			c.Registry.OnCallFinished, c.CallbackReconciler, c.Log)
+	}
 
 	// A line on a DID is held until the call's last leg is gone, on whichever
 	// of the two hooks ends the call: finished (the last party released) or
@@ -246,6 +258,32 @@ func (c composition) connect() {
 		// Switch events start and stop the tap in the ordinary case; the
 		// call's own retirement is what makes it converge in every other one.
 		c.Registry.OnCallRetired = detachTapsWithCall(c.Registry.OnCallRetired, c.Taps)
+	}
+}
+
+type callbackReconcileEnqueuer interface {
+	Enqueue(context.Context, uuid.UUID) error
+}
+
+func enqueueCallbackReconcileWithCall(prior func(telephony.Snapshot), reconciler callbackReconcileEnqueuer,
+	log *slog.Logger) func(telephony.Snapshot) {
+	if log == nil {
+		log = slog.Default()
+	}
+	return func(snap telephony.Snapshot) {
+		if prior != nil {
+			prior(snap)
+		}
+		if !snap.Bot.IsSessionStarted {
+			return
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := reconciler.Enqueue(ctx, snap.CallID); err != nil {
+				log.Error("could not enqueue callback reconciliation", "callId", snap.CallID, "error", err)
+			}
+		}()
 	}
 }
 
@@ -313,6 +351,9 @@ func (c composition) onSwitchConnected(ctx context.Context) {
 		c.Agents.ObserveDevice(ctx, reg.Extension, signal)
 	}
 	c.Log.InfoContext(ctx, "registrations reconciled", "endpoints", len(regs))
+	if c.OnRegistrationsReconciled != nil {
+		c.OnRegistrationsReconciled(isKnown)
+	}
 }
 
 // transcriptRetirer is the part of the transcript registry this file needs.
@@ -443,41 +484,45 @@ func apiDeps(
 	campaigns httpapi.CampaignService,
 	ledger *store.LedgerStore,
 	flows httpapi.FlowService,
+	modelConfig httpapi.ModelConfigService,
 	accounts httpapi.AccountService,
 	trunks httpapi.TrunkReader,
 	recordings httpapi.RecordingStreamer,
 	auditor httpapi.Auditor,
 	outboundSvc httpapi.OutboundService,
 	webhooks httpapi.WebhookService,
+	scheduledTasks *scheduledtask.Service,
 	keys httpapi.KeyService,
 	sipSessions httpapi.SIPSessionService,
 	postCall httpapi.PostCallTranscriber,
 	spa http.Handler,
 ) httpapi.Deps {
 	return httpapi.Deps{
-		Auth:        authSvc,
-		Hub:         hub,
-		Agents:      agentSvc,
-		AgentDir:    agentDir,
-		Calls:       calls,
-		Transcripts: transcripts,
-		Catalog:     catalogSvc,
-		Contacts:    contacts,
-		DNC:         dnc,
-		TestNumbers: testNumbers,
-		Campaigns:   campaigns,
-		Ledger:      ledger,
-		Flows:       flows,
-		Accounts:    accounts,
-		Trunks:      trunks,
-		Recordings:  recordings,
-		Auditor:     auditor,
-		Outbound:    outboundSvc,
-		Webhooks:    webhooks,
-		Keys:        keys,
-		SIPSessions: sipSessions,
-		PostCall:    postCall,
-		SPA:         spa,
+		Auth:           authSvc,
+		Hub:            hub,
+		Agents:         agentSvc,
+		AgentDir:       agentDir,
+		Calls:          calls,
+		Transcripts:    transcripts,
+		Catalog:        catalogSvc,
+		Contacts:       contacts,
+		DNC:            dnc,
+		TestNumbers:    testNumbers,
+		Campaigns:      campaigns,
+		Ledger:         ledger,
+		Flows:          flows,
+		ModelConfig:    modelConfig,
+		Accounts:       accounts,
+		Trunks:         trunks,
+		Recordings:     recordings,
+		Auditor:        auditor,
+		Outbound:       outboundSvc,
+		Webhooks:       webhooks,
+		ScheduledTasks: scheduledTasks,
+		Keys:           keys,
+		SIPSessions:    sipSessions,
+		PostCall:       postCall,
+		SPA:            spa,
 	}
 }
 
@@ -572,7 +617,39 @@ func flowPublishRules(cfg config.Config, profile provider.Profile) []flow.Rule {
 	if profile.RequiresTerminalAnnounce {
 		rules = append(rules, flow.RequireTerminalAnnounce)
 	}
+	if profile.Name == provider.NameQwen {
+		rules = append(rules, flowModelRule(profile))
+	}
 	return rules
+}
+
+// flowModelRule refuses a flow whose model, voice, turn detection or search
+// choice this deployment cannot run. It is publish-time because the same spec
+// may be valid on another provider, and a caller must not discover the
+// mismatch only when the session opens.
+func flowModelRule(profile provider.Profile) flow.Rule {
+	return func(spec *flow.Spec) error {
+		model := spec.Global.Model
+		if !provider.ModelSupported(profile, model) {
+			return fmt.Errorf("global.model %q is not offered by provider %q", model, profile.Name)
+		}
+		if model == "" {
+			model = profile.Model
+		}
+		if !provider.VoiceSupported(profile, model, spec.Global.Voice) {
+			return fmt.Errorf("global.voice %q is not available for model %q", spec.Global.Voice, model)
+		}
+		if turn := spec.Global.TurnDetection; turn != nil {
+			if turn.Type != flow.TurnServerVAD && !provider.SupportsSmartTurn(profile, model) {
+				return fmt.Errorf("model %q does not support turn detection %q", model, turn.Type)
+			}
+		}
+		// Search is a runtime ceiling: the model defaults own the deployment
+		// switch, and a flow asking for it while that switch is off is ignored
+		// rather than refused here. Keeping it out of this rule means changing
+		// the switch on the settings page takes effect without restarting.
+		return nil
+	}
 }
 
 // flowDraftChecks are the publish rules a saved draft is warned about rather
@@ -653,11 +730,25 @@ func botUAS(cfg config.Config, slots *voice.BotSlots) voice.Config {
 // meter (aicc doctor, which opens one session and paces nothing) leaves only
 // the counter.
 func voiceSessions(meter *ratemeter.Meter) aicall.SessionFactory {
-	var opts []provider.Option
-	if meter != nil {
-		opts = append(opts, provider.WithMeter(meter))
-	}
+	return voiceSessionsWithUsage(meter, nil)
+}
+
+// voiceSessionsWithUsage additionally attributes each response's tokens to
+// the model account that answered it. The attribution is in memory only and
+// runs once per response; it never touches the audio path.
+func voiceSessionsWithUsage(meter *ratemeter.Meter, record func(string, string, int)) aicall.SessionFactory {
 	return func(profile provider.Profile, log *slog.Logger) (provider.VoiceSession, error) {
+		var quotaMeter provider.QuotaMeter
+		if meter != nil {
+			quotaMeter = meter
+		}
+		if record != nil && profile.AccountID != "" {
+			quotaMeter = accountQuotaMeter{base: quotaMeter, accountID: profile.AccountID, callID: profile.CallID, record: record}
+		}
+		var opts []provider.Option
+		if quotaMeter != nil {
+			opts = append(opts, provider.WithMeter(quotaMeter))
+		}
 		obs.RecordProviderSessionStarted(profile.Name)
 		switch profile.Name {
 		case provider.NameDoubao:
@@ -665,6 +756,26 @@ func voiceSessions(meter *ratemeter.Meter) aicall.SessionFactory {
 		default:
 			return provider.New(profile, log, opts...)
 		}
+	}
+}
+
+type accountQuotaMeter struct {
+	base      provider.QuotaMeter
+	accountID string
+	callID    string
+	record    func(string, string, int)
+}
+
+func (m accountQuotaMeter) TokensUsed(n int) {
+	if m.base != nil {
+		m.base.TokensUsed(n)
+	}
+	m.record(m.accountID, m.callID, n)
+}
+
+func (m accountQuotaMeter) QuotaRefused() {
+	if m.base != nil {
+		m.base.QuotaRefused()
 	}
 }
 
@@ -732,7 +843,13 @@ func botConfig(
 	countryCode string,
 	dialForm phonenum.DialForm,
 	quotaMeter *ratemeter.Meter,
+	enableSearch bool,
+	turns ...provider.TurnDetection,
 ) aicall.OrchestratorConfig {
+	turn := provider.DefaultTurnDetection()
+	if len(turns) > 0 {
+		turn = turns[0]
+	}
 	return aicall.OrchestratorConfig{
 		UAS: uas,
 		// Every session reports its tokens and refusals to the process's rate
@@ -775,6 +892,10 @@ func botConfig(
 		// dials: AICC_DEFAULT_COUNTRY_CODE and AICC_OUTBOUND_DIAL_FORM.
 		DefaultCountryCode: countryCode,
 		DialForm:           dialForm,
+		// AICC_ENABLE_SEARCH: the provider's own web search on every call.
+		EnableSearch: enableSearch,
+		// AICC_TURN_MODE / _THRESHOLD / _SILENCE_MS.
+		Turn: turn,
 	}
 }
 
@@ -908,6 +1029,16 @@ func wrapUpDrafter(cfg config.Config, st wrapupdraft.Store, pub wrapupdraft.Publ
 		BudgetChars: cfg.TextLLMContextChars,
 		Settle:      wrapupdraft.DefaultSettle,
 	}, log)
+}
+
+func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Service,
+	pub callbackPublisher, log *slog.Logger) *callbackreconcile.Service {
+	if log == nil {
+		log = slog.Default()
+	}
+	log.Info("callback reconciliation is on", "model", "qwen-plus")
+	return callbackreconcile.New(st.Ledger(), st.Flows(), numbers, st,
+		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log)
 }
 
 // removedSettings are AICC_* variables an earlier release read and this one

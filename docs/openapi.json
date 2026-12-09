@@ -4,7 +4,7 @@
     "title": "AI Native Call Center API",
     "version": "1.0.0",
     "summary": "REST and SSE surface of the AI-native call center.",
-    "description": "The single contract for every HTTP endpoint the platform serves. Spec-first: this document is the source of truth; Go and TypeScript types are generated from it, never the other way around. The embedded web application is one consumer of this contract, with no route and no capability of its own.\n\nNaming follows docs/design/07-naming.md: JSON properties are lowerCamelCase with initialisms treated as words (callId), enum values are SCREAMING_SNAKE_CASE and byte-identical across JSON, TypeScript and the database, timestamps are xxxAt (RFC 3339), durations are xxxSec/xxxMs, booleans are is/has prefixed.\n\n**Authorization is scopes, not roles.** Every operation declares the scopes it needs; the vocabulary is x-scopes at the root of this document and nothing else defines it. Two credentials carry those scopes and neither is the norm: a person signs in at a browser and gets a session cookie (POST /auth/login), whose scopes are derived from the account's role — the role itself never reaches the wire; a system presents an API key as `Authorization: Bearer <key>` and carries exactly the scopes it was issued with. A key may act for an agent by sending `X-AICC-Agent-ID`; the same header on a session request is refused. A mutating request that authenticates with the cookie must also carry X-AICC-Csrf; one that authenticates with a key must not — that header protects a credential the browser sends automatically.\n\nErrors always use the single envelope {\"error\": {code, message, params}}; the code is machine-readable and localized by the client. That holds for the router's own refusals too: a path this contract does not declare is 404 NOT_FOUND and a method it does not declare on a path it does is 405 METHOD_NOT_ALLOWED, both in the envelope — never the web application's index.html, which a client cannot tell from a successful response.\n\nA separate unauthenticated operations listener (AICC_METRICS_ADDR, default 127.0.0.1:9090) serves GET /metrics, /healthz and /readyz in plain text; it is deliberately outside this contract.\n\nTwo surfaces push to a client rather than answer it. The event stream (GET /events) is described in the events guide: https://github.com/rasonyang/ai-native-callcenter/blob/main/docs/events.md. The CDR webhook the platform sends to a subscription's endpoint is declared as webhooks.cdrDelivery.",
+    "description": "The single contract for every HTTP endpoint the platform serves. Spec-first: this document is the source of truth; Go and TypeScript types are generated from it, never the other way around. The embedded web application is one consumer of this contract, with no route and no capability of its own.\n\nNaming follows docs/design/07-naming.md: JSON properties are lowerCamelCase with initialisms treated as words (callId), enum values are SCREAMING_SNAKE_CASE and byte-identical across JSON, TypeScript and the database, timestamps are xxxAt (RFC 3339), durations are xxxSec/xxxMs, booleans are is/has prefixed.\n\n**Authorization is scopes, not roles.** Every operation declares the scopes it needs; the vocabulary is x-scopes at the root of this document and nothing else defines it. Two credentials carry those scopes and neither is the norm: a person signs in at a browser and gets a session cookie (POST /auth/login), whose scopes are derived from the account's role — the role itself never reaches the wire; a system presents an API key as `Authorization: Bearer <key>` and carries exactly the scopes it was issued with. A key may act for an agent by sending `X-AICC-Agent-ID`; the same header on a session request is refused. A mutating request that authenticates with the cookie must also carry X-AICC-Csrf; one that authenticates with a key must not — that header protects a credential the browser sends automatically.\n\nErrors always use the single envelope {\"error\": {code, message, params}}; the code is machine-readable and localized by the client. That holds for the router's own refusals too: a path this contract does not declare is 404 NOT_FOUND and a method it does not declare on a path it does is 405 METHOD_NOT_ALLOWED, both in the envelope — never the web application's index.html, which a client cannot tell from a successful response.\n\nA separate unauthenticated operations listener (AICC_METRICS_ADDR, default 127.0.0.1:9090) serves GET /metrics, /healthz and /readyz in plain text; it is deliberately outside this contract.\n\nTwo surfaces push to a client rather than answer it. The event stream (GET /events) is described in the events guide: https://github.com/rasonyang/ai-native-callcenter/blob/main/docs/events.md. The CDR webhook the platform sends to a subscription's endpoint is declared as webhooks.cdrDelivery.\n\nEvery API response includes an X-Request-ID header containing the request identifier used in the application logs. Use it when reporting a failed request. This identifier is correlation metadata, not an authentication or authorization credential. It does not confirm completion of asynchronous call control; HTTP 202 retains its existing accepted or unconfirmed meaning.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -38,13 +38,21 @@
     "history:read:all": "Read what happened on every call, whoever took it. Widens history:read:own rather than replacing it.",
     "history:read:own": "Read what happened on this subject's own calls: CDRs, recordings, transcripts and their own day's numbers.",
     "keys:manage": "Create, disable and revoke API keys.",
+    "logs:read": "Read application and telephony diagnostics through the system log viewer, including call transcripts and tool results.",
     "quality:review": "Read and write quality reviews of recorded calls.",
     "reports:read": "Read the floor's aggregates: overview, per-queue and daily.",
+    "scheduledtasks:read": "Read scheduled tasks, recipients and notification delivery history.",
+    "scheduledtasks:write": "Manage scheduled tasks and send test notifications.",
+    "switch:read": "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",
     "testnumbers:read": "Read the list of test numbers.",
     "testnumbers:write": "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
     "users:write": "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege."
   },
   "tags": [
+    {
+      "name": "scheduled-tasks",
+      "description": "Scheduled monitoring of bot handover queues and notification deliveries."
+    },
     {
       "name": "auth",
       "description": "Sessions and the signed-in identity."
@@ -112,9 +120,833 @@
     {
       "name": "campaigns",
       "description": "AI outbound campaigns: a list of contacts dialled from one DID, each answered call talking to the flow behind it. A campaign call has no way to a person; what it produces is a lead (docs/design/10-campaigns.md)."
+    },
+    {
+      "name": "switch",
+      "description": "Read-only SIP registrations, gateways and the static dialplan."
     }
   ],
   "paths": {
+    "/scheduled-tasks": {
+      "get": {
+        "operationId": "listScheduledTasks",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "List scheduled tasks",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scheduled tasks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTaskList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createScheduledTask",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Create a scheduled task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduledTaskWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Task created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/scheduled-tasks/{taskId}": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Scheduled task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "updateScheduledTask",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Update a scheduled task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduledTaskWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteScheduledTask",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Delete a scheduled task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Task deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/scheduled-tasks/{taskId}/deliveries": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Scheduled task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listScheduledTaskDeliveries",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "List recent notification deliveries",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The most recent 30 deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTaskDeliveryList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/scheduled-tasks/{taskId}/test-notification": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Scheduled task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "testScheduledTaskNotification",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Enqueue a test notification",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "description": "Enqueue one test per configured recipient. This works with a disabled task and is limited to one test per task per minute.",
+        "responses": {
+          "202": {
+            "description": "Test accepted. Read deliveries for the outcome.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledTaskDeliveryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "description": "A test notification was recently requested. Code RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/system-logs/viewer": {
+      "get": {
+        "operationId": "getSystemLogViewer",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get the system log viewer",
+        "description": "The existing read-only viewer document. Its resources and data use the same authorization.",
+        "responses": {
+          "200": {
+            "description": "Get the system log viewer.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/{asset}": {
+      "get": {
+        "operationId": "getSystemLogViewerAsset",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get a system log viewer script",
+        "description": "Serves one of the scripts used by the viewer.",
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "description": "Viewer script name.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "callbacks.js",
+                "conversation-export.js",
+                "call-trace.js"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get a system log viewer script.",
+            "content": {
+              "text/javascript": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/events": {
+      "get": {
+        "operationId": "streamSystemLogs",
+        "tags": [
+          "system"
+        ],
+        "summary": "Stream application logs",
+        "description": "The viewer's server-sent events carry log records as JSON and use opaque resume IDs. Reconnect with Last-Event-ID to recheck authorization and resume.",
+        "parameters": [
+          {
+            "name": "tail",
+            "in": "query",
+            "description": "Number of recent records to replay on a new connection.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "Opaque resume ID from the last received viewer event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stream application logs.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "The viewer has reached its concurrency limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/history": {
+      "get": {
+        "operationId": "getSystemLogHistory",
+        "tags": [
+          "system"
+        ],
+        "summary": "Query retained application logs",
+        "description": "Returns one page of native log records and an optional cursor. The viewer bounds each scan.",
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Filter or page setting: text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "description": "Filter or page setting: event.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "query",
+            "description": "Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sipCallId",
+            "in": "query",
+            "description": "Filter or page setting: sipCallId.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Filter or page setting: requestId.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channelId",
+            "in": "query",
+            "description": "Filter or page setting: channelId.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "Filter or page setting: level.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Filter or page setting: group.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive time bound in ISO 8601 with a timezone.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive time bound in ISO 8601 with a timezone.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor returned by the preceding history page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "events",
+            "in": "query",
+            "description": "Exact event names, repeated for multiple selections.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Filter or page setting: limit.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query retained application logs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "The viewer has reached its concurrency limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/call-trace": {
+      "get": {
+        "operationId": "getSystemLogCallTrace",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get a call trace",
+        "description": "Looks up application, FreeSWITCH and SIP records for a call ID or its SIP Call-ID where available.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "query",
+            "description": "Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get a call trace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "The viewer has reached its concurrency limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "logs:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/system-logs/callback-tasks": {
+      "get": {
+        "operationId": "getSystemLogCallbackTasks",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get a call's callback tasks",
+        "description": "Reads the callback tasks filed by a call using the viewer's existing lookup.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "query",
+            "description": "Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get a call's callback tasks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "The viewer has reached its concurrency limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "logs:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "logs:read"
+            ]
+          }
+        ]
+      }
+    },
     "/auth/login": {
       "post": {
         "operationId": "login",
@@ -497,8 +1329,8 @@
         "tags": [
           "agents"
         ],
-        "summary": "The after-call work waiting on the caller",
-        "description": "The record opened for the call this agent just finished, whether or not they have confirmed it. 204 when there is nothing to confirm. Requires the AGENT role.",
+        "summary": "The agent's latest after-call record",
+        "description": "The record saved automatically for the call this agent just finished, whether or not it has been explicitly confirmed through the API. Automatic records do not require confirmation before returning to READY. 204 when no record is available. Requires the AGENT role.",
         "responses": {
           "200": {
             "description": "The open record.",
@@ -511,7 +1343,7 @@
             }
           },
           "204": {
-            "description": "Nothing to confirm."
+            "description": "No after-call record is available."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -4370,7 +5202,7 @@
           "callbacks"
         ],
         "summary": "Page the promise queue",
-        "description": "Any signed-in role sees the same queue.",
+        "description": "An agent sees callbacks for the queues they staff; a supervisor sees every assigned callback; only an administrator also sees a callback with no queue (filed on a number with no fallback queue). An API key is a system credential and sees the whole pool unless it acts as an agent.",
         "parameters": [
           {
             "name": "status",
@@ -4442,6 +5274,98 @@
               "calls:read:own"
             ]
           }
+        ]
+      }
+    },
+    "/callback-reconciliations": {
+      "get": {
+        "operationId": "listCallbackReconciliations",
+        "tags": ["callbacks"],
+        "summary": "Page callback reconciliation jobs",
+        "description": "Post-call AI reconciliation jobs, newest first. ADMIN only: rows include model decisions, retry errors and callbacks automatically created from a finished conversation.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {"$ref": "#/components/schemas/CallbackReconciliationStatus"}
+          },
+          {
+            "name": "callId",
+            "in": "query",
+            "schema": {"type": "string", "format": "uuid"}
+          },
+          {
+            "name": "hasCreatedCallbacks",
+            "in": "query",
+            "description": "True returns jobs that created at least one callback; false returns jobs that created none.",
+            "schema": {"type": "boolean"}
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Include jobs created at or after this instant.",
+            "schema": {"type": "string", "format": "date-time"}
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Include jobs created before this instant.",
+            "schema": {"type": "string", "format": "date-time"}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {"type": "integer", "default": 50, "minimum": 0, "maximum": 200}
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "default": 0, "minimum": 0}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of reconciliation jobs.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallbackReconciliationList"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/InternalError"}
+        },
+        "security": [
+          {"cookieSession": ["audit:read"]},
+          {"apiKeyBearer": ["audit:read"]}
+        ]
+      }
+    },
+    "/callback-reconciliations/{callId}": {
+      "get": {
+        "operationId": "getCallbackReconciliation",
+        "tags": ["callbacks"],
+        "summary": "One callback reconciliation job",
+        "description": "The complete durable job record, including its pinned flow revision, worker lease, validated model output and callbacks created. ADMIN only.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {"type": "string", "format": "uuid"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reconciliation job.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallbackReconciliationDetail"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "500": {"$ref": "#/components/responses/InternalError"}
+        },
+        "security": [
+          {"cookieSession": ["audit:read"]},
+          {"apiKeyBearer": ["audit:read"]}
         ]
       }
     },
@@ -7343,6 +8267,688 @@
           }
         }
       }
+    },
+    "/switch": {
+      "get": {
+        "operationId": "getSwitch",
+        "tags": [
+          "switch"
+        ],
+        "summary": "Read the switch SIP view",
+        "description": "Registrations, gateways and the static dialplan the switch loads. Read-only; the dialplan is parsed from the read-only AICC_DIALPLAN_DIR mount.",
+        "security": [
+          {
+            "cookieSession": [
+              "switch:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "switch:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current switch view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchSnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/switch/match": {
+      "post": {
+        "operationId": "matchSwitchNumber",
+        "tags": [
+          "switch"
+        ],
+        "summary": "Test a number against the dialplan",
+        "description": "Evaluates a number against aicc or public, optionally following a transfer into the other context. Lua conditions that need call state are reported as dynamic, never guessed.",
+        "security": [
+          {
+            "cookieSession": [
+              "switch:read"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "switch:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The route the number takes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchMatchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchMatchRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model-accounts": {
+      "get": {
+        "operationId": "ListModelAccounts",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "List model accounts",
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccountList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateModelAccount",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Add a model account",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelAccountCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/model-accounts/{accountId}": {
+      "patch": {
+        "operationId": "UpdateModelAccount",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Update a model account",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelAccountUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DeleteModelAccount",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Delete a model account",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/model-accounts/{accountId}/test": {
+      "post": {
+        "operationId": "TestModelAccount",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Test a model account connection",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Test result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccountTestResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/model-settings": {
+      "get": {
+        "operationId": "GetModelSettings",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Read model defaults",
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UpdateModelSettings",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Update model defaults",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/model-tpm-events": {
+      "get": {
+        "operationId": "ListModelTpmEvents",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "List TPM limit events",
+        "description": "Newest first, ten per page. Rows never contain an API key.",
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of TPM events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelTpmEventList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/alert-prompts": {
+      "get": {
+        "operationId": "listAlertPrompts",
+        "tags": [
+          "alerts"
+        ],
+        "summary": "List upgrade-alert prompts",
+        "description": "The prompt files the upgrade-alert FreeSWITCH reads from local disk. No database is involved: the alert switch must keep playing prompts while PostgreSQL is unavailable.",
+        "responses": {
+          "200": {
+            "description": "Every configured prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPromptList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/alert-prompts/{key}": {
+      "put": {
+        "operationId": "saveAlertPrompt",
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Create or replace an upgrade-alert prompt",
+        "description": "The key is a dialled number or default. The WAV is written atomically under the host-mounted prompt directory and is visible to the alert switch on the next call; no database row is written.",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A dialled number (digits only) or default."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertPromptWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPrompt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAlertPrompt",
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Delete an upgrade-alert prompt",
+        "description": "Deletes the local WAV; the next call for this key falls back to default.",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A dialled number (digits only) or default."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -7514,6 +9120,395 @@
       }
     },
     "schemas": {
+      "ScheduledTaskType": {
+        "type": "string",
+        "description": "The condition the task monitors.",
+        "enum": [
+          "BOT_QUEUE_UNAVAILABLE"
+        ]
+      },
+      "ScheduledTaskChannel": {
+        "type": "string",
+        "description": "SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.",
+        "enum": [
+          "SMS",
+          "WEBHOOK",
+          "DSH_WORKBENCH"
+        ]
+      },
+      "ScheduledTaskDshNotification": {
+        "type": "object",
+        "description": "DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.",
+        "additionalProperties": false,
+        "required": ["targetType"],
+        "properties": {
+          "targetType": {
+            "type": "string",
+            "description": "USER sends to raw numeric employee UIDs, rendered as uid_hotel_channelCode at the MCP boundary. DEPARTMENT sends to exact department names including descendants. ALL sends to everyone in the selected hotel channel and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.",
+            "enum": ["USER", "DEPARTMENT", "ALL"]
+          },
+          "channelCode": {
+            "type": "string",
+            "description": "Hotel channel number supplied by the caller, for example 10190. Required to save or test DSH tasks. Kept as a string to preserve leading zeros. Missing on legacy tasks that need configuration.",
+            "pattern": "^[0-9]{1,40}$",
+            "maxLength": 40
+          },
+          "title": {
+            "type": "string",
+            "description": "Optional notification title. Empty uses the task name with an alert or test prefix.",
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "description": "Optional literal notification body for alerts and tests. Empty uses the default queue availability message.",
+            "maxLength": 2000
+          }
+        }
+      },
+      "ScheduledTaskStatus": {
+        "type": "string",
+        "description": "The latest observation of a scheduled task.",
+        "enum": [
+          "DISABLED",
+          "OUTSIDE_HOURS",
+          "UNKNOWN",
+          "AVAILABLE",
+          "UNAVAILABLE"
+        ]
+      },
+      "ScheduledTaskDeliveryStatus": {
+        "type": "string",
+        "description": "The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.",
+        "enum": [
+          "PENDING",
+          "SENDING",
+          "ACCEPTED",
+          "FAILED",
+          "UNKNOWN",
+          "CANCELLED"
+        ]
+      },
+      "ScheduledTaskWindow": {
+        "type": "object",
+        "description": "An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.",
+        "additionalProperties": false,
+        "required": [
+          "timezone",
+          "startTime",
+          "endTime"
+        ],
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone, for example Asia/Shanghai.",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "startTime": {
+            "type": "string",
+            "description": "Inclusive local start in HH:mm.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "endTime": {
+            "type": "string",
+            "description": "Exclusive local end in HH:mm, different from startTime.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          }
+        }
+      },
+      "ScheduledTaskWrite": {
+        "type": "object",
+        "description": "Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "channel",
+          "recipients"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Task name.",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "type": {
+            "$ref": "#/components/schemas/ScheduledTaskType"
+          },
+          "didId": {
+            "type": "string",
+            "description": "Legacy bot selector. The task still monitors all eligible queues of the DID's flow.",
+            "deprecated": true,
+            "format": "uuid"
+          },
+          "flowId": {
+            "type": "string",
+            "description": "The bot flow to monitor across all enabled inbound numbers.",
+            "format": "uuid"
+          },
+          "queueId": {
+            "type": "string",
+            "description": "Legacy compatibility field. If supplied it must be a queue in the bot's fallback queue set and does not narrow monitoring.",
+            "deprecated": true,
+            "format": "uuid"
+          },
+          "thresholdSec": {
+            "type": "integer",
+            "description": "How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.",
+            "minimum": 60,
+            "maximum": 86400,
+            "default": 1800
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "Whether monitoring is enabled. Omit to create a disabled task.",
+            "default": false
+          },
+          "window": {
+            "$ref": "#/components/schemas/ScheduledTaskWindow"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "smsContent": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters."
+          },
+          "dshNotification": {
+            "$ref": "#/components/schemas/ScheduledTaskDshNotification"
+          },
+          "recipients": {
+            "type": "array",
+            "description": "SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool.",
+            "items": {
+              "type": "string",
+              "description": "Phone number or gateway destination.",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "uniqueItems": true
+          }
+        }
+      },
+      "ScheduledTask": {
+        "type": "object",
+        "description": "Configured task and its latest observation.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "queueId",
+          "queueIds",
+          "channel",
+          "recipients",
+          "taskId",
+          "status",
+          "isEnabled",
+          "thresholdSec"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Task name.",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "type": {
+            "$ref": "#/components/schemas/ScheduledTaskType"
+          },
+          "didId": {
+            "type": "string",
+            "description": "The entry number used by an older client to configure this task, when present.",
+            "deprecated": true,
+            "format": "uuid"
+          },
+          "flowId": {
+            "type": "string",
+            "description": "The bot flow monitored by this task. Absent if a legacy task's number could not be mapped to a bot.",
+            "format": "uuid"
+          },
+          "queueId": {
+            "type": "string",
+            "description": "The first queue in the monitored set, retained for older clients.",
+            "deprecated": true,
+            "format": "uuid"
+          },
+          "queueIds": {
+            "type": "array",
+            "description": "Distinct fallback queue IDs in the task's latest stored observation or configuration.",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true
+          },
+          "thresholdSec": {
+            "type": "integer",
+            "description": "Seconds without available agents required before alerting.",
+            "minimum": 60,
+            "maximum": 86400
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "Whether monitoring is enabled."
+          },
+          "window": {
+            "$ref": "#/components/schemas/ScheduledTaskWindow"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "smsContent": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "The custom SMS body, when configured."
+          },
+          "dshNotification": {
+            "$ref": "#/components/schemas/ScheduledTaskDshNotification"
+          },
+          "recipients": {
+            "type": "array",
+            "description": "SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.",
+            "items": {
+              "type": "string",
+              "description": "Phone number or gateway destination.",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "uniqueItems": true
+          },
+          "taskId": {
+            "type": "string",
+            "description": "Scheduled task identifier.",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ScheduledTaskStatus"
+          },
+          "availableAgentCount": {
+            "type": "integer",
+            "description": "Number of currently available agents, when known.",
+            "minimum": 0
+          },
+          "unavailableSinceAt": {
+            "type": "string",
+            "description": "Start of the current confirmed period without available agents.",
+            "format": "date-time"
+          },
+          "lastCheckedAt": {
+            "type": "string",
+            "description": "When the task was last checked.",
+            "format": "date-time"
+          }
+        }
+      },
+      "ScheduledTaskList": {
+        "type": "object",
+        "description": "Configured tasks and channels this deployment can use.",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "availableChannels"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Scheduled tasks.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTask"
+            }
+          },
+          "availableChannels": {
+            "type": "array",
+            "description": "Channels configured for sending.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTaskChannel"
+            }
+          }
+        }
+      },
+      "ScheduledTaskDelivery": {
+        "type": "object",
+        "description": "The latest outcome for one recipient of a scheduled notification.",
+        "additionalProperties": false,
+        "required": [
+          "deliveryId",
+          "channel",
+          "recipient",
+          "isTest",
+          "status",
+          "attempts",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "deliveryId": {
+            "type": "string",
+            "description": "Delivery identifier.",
+            "format": "uuid"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "recipient": {
+            "type": "string",
+            "description": "Notification destination."
+          },
+          "isTest": {
+            "type": "boolean",
+            "description": "Whether the delivery was requested as a test."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ScheduledTaskDeliveryStatus"
+          },
+          "attempts": {
+            "type": "integer",
+            "description": "Number of send attempts.",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When delivery was enqueued.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When delivery was last updated.",
+            "format": "date-time"
+          },
+          "providerMessageId": {
+            "type": "string",
+            "description": "Gateway record identifier when available."
+          },
+          "lastError": {
+            "type": "string",
+            "description": "A stable failure code with an optional provider return code."
+          }
+        }
+      },
+      "ScheduledTaskDeliveryList": {
+        "type": "object",
+        "description": "Recent task deliveries, newest first.",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Notification deliveries.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTaskDelivery"
+            }
+          }
+        }
+      },
       "WebhookCdrDelivery": {
         "type": "object",
         "description": "The body of a CDR webhook delivery (webhooks.cdrDelivery): the finished call wrapped in a delivery header. The CDR is the one the ledger holds, as GET /cdrs/{callId} serves it in CDRDetail.cdr; transcript and recordings are not part of a delivery.",
@@ -7541,6 +9536,13 @@
           },
           "cdr": {
             "$ref": "#/components/schemas/CDR"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookTask"
+            },
+            "description": "AI-recorded callback tasks (take_message) filed during the call, newest first."
           }
         },
         "required": [
@@ -7745,7 +9747,7 @@
       },
       "Presence": {
         "type": "object",
-        "description": "One agent's presence. enteredAt is when this state began, which for WRAP_UP is when the call ended — after-call work has no deadline, it ends when the agent files it.",
+        "description": "One agent's presence. enteredAt is when this state began. WRAP_UP holds routing only while the platform automatically saves the default after-call record, including storage retries. No agent confirmation is required; a break, sign-out, new call or missing phone is never overridden by automatic completion.",
         "properties": {
           "agentId": {
             "type": "string",
@@ -9625,7 +11627,7 @@
       },
       "WrapUp": {
         "type": "object",
-        "description": "One agent's after-call work for one call. The platform opens it when the call ends — a default disposition, an empty note — and the agent confirms it; isConfirmed is what separates a record somebody looked at from one nobody has. The label is captured at filing time so the record survives later edits to the vocabulary.",
+        "description": "One agent's after-call record for one call. The platform saves the default disposition and an empty note automatically when the call ends, then releases after-call work without requiring agent confirmation. isConfirmed remains false for automatic records; true means an agent explicitly confirmed the record through the API. The label is captured at filing time so the record survives later edits to the vocabulary.",
         "properties": {
           "agentId": {
             "type": "string",
@@ -9940,6 +11942,65 @@
           "items",
           "total"
         ]
+      },
+      "CallbackReconciliationStatus": {
+        "type": "string",
+        "enum": ["PENDING", "RUNNING", "RETRY", "DONE", "FAILED"]
+      },
+      "CallbackReconciliationSummary": {
+        "type": "object",
+        "description": "One post-call callback reconciliation job as shown in the administrative list.",
+        "properties": {
+          "callId": {"type": "string", "format": "uuid"},
+          "status": {"$ref": "#/components/schemas/CallbackReconciliationStatus"},
+          "attempts": {"type": "integer"},
+          "model": {"type": "string"},
+          "expectedCount": {"type": "integer"},
+          "existingCount": {"type": "integer"},
+          "createdCount": {"type": "integer"},
+          "lastError": {"type": "string"},
+          "createdAt": {"type": "string", "format": "date-time"},
+          "completedAt": {"type": "string", "format": "date-time"}
+        },
+        "required": [
+          "callId", "status", "attempts", "model", "expectedCount",
+          "existingCount", "createdCount", "lastError", "createdAt"
+        ]
+      },
+      "CallbackReconciliationDetail": {
+        "allOf": [
+          {"$ref": "#/components/schemas/CallbackReconciliationSummary"},
+          {
+            "type": "object",
+            "properties": {
+              "nextAttemptAt": {"type": "string", "format": "date-time"},
+              "workerId": {"type": "string"},
+              "claimToken": {"type": "string", "format": "uuid"},
+              "leaseUntil": {"type": "string", "format": "date-time"},
+              "flowRevisionId": {"type": "string", "format": "uuid"},
+              "promptVersion": {"type": "string"},
+              "createdCallbackIds": {
+                "type": "array",
+                "items": {"type": "string", "format": "uuid"}
+              },
+              "modelInput": {"type": "object", "additionalProperties": true},
+              "modelOutput": {"type": "object", "additionalProperties": true},
+              "startedAt": {"type": "string", "format": "date-time"}
+            },
+            "required": ["nextAttemptAt", "workerId", "promptVersion", "createdCallbackIds"]
+          }
+        ]
+      },
+      "CallbackReconciliationList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/CallbackReconciliationSummary"}
+          },
+          "total": {"type": "integer"}
+        },
+        "required": ["items", "total"]
       },
       "CompleteCallbackRequest": {
         "type": "object",
@@ -10451,6 +12512,7 @@
           "CALLBACK_UPDATED",
           "CAMPAIGN_UPDATED",
           "SYSTEM_LINK",
+          "MODEL_ACCOUNT_USAGE",
           "SYSTEM_RESET"
         ]
       },
@@ -11093,6 +13155,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "bodyTemplate": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written."
           }
         },
         "required": [
@@ -11103,7 +13170,8 @@
           "isEnabled",
           "hasAuthToken",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "bodyTemplate"
         ]
       },
       "WebhookFilter": {
@@ -11179,6 +13247,11 @@
           },
           "isEnabled": {
             "type": "boolean"
+          },
+          "bodyTemplate": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}), {tasks}, and {taskMessages} (all task messages joined by ｜). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written."
           }
         },
         "required": [
@@ -12761,6 +14834,942 @@
           "defaults",
           "limits"
         ]
+      },
+      "SwitchRegistration": {
+        "type": "object",
+        "required": [
+          "profile",
+          "extension",
+          "isReachable"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string"
+          },
+          "extension": {
+            "type": "string"
+          },
+          "authUser": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "contact": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "transport": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "pingStatus": {
+            "type": "string"
+          },
+          "isReachable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SwitchGateway": {
+        "type": "object",
+        "required": [
+          "name",
+          "profile",
+          "state",
+          "isUp"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "isUp": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SwitchCondition": {
+        "type": "object",
+        "required": [
+          "field",
+          "expression"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "expression": {
+            "type": "string"
+          },
+          "break": {
+            "type": "string"
+          }
+        }
+      },
+      "SwitchAction": {
+        "type": "object",
+        "required": [
+          "application",
+          "data"
+        ],
+        "properties": {
+          "application": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          }
+        }
+      },
+      "SwitchDialplanRule": {
+        "type": "object",
+        "required": [
+          "id",
+          "file",
+          "name",
+          "conditions",
+          "actions",
+          "targetKind",
+          "isDynamic"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchCondition"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchAction"
+            }
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "GATEWAY",
+              "QUEUE",
+              "PUBLIC",
+              "TRANSFER",
+              "LUA",
+              "SIP",
+              "LOOPBACK",
+              "NONE"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "isDynamic": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SwitchDialplanContext": {
+        "type": "object",
+        "required": [
+          "name",
+          "rules"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchDialplanRule"
+            }
+          }
+        }
+      },
+      "SwitchDialplan": {
+        "type": "object",
+        "required": [
+          "available",
+          "source",
+          "contexts",
+          "warnings"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contexts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchDialplanContext"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SwitchSnapshot": {
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "registrations",
+          "gateways",
+          "dialplan"
+        ],
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "registrations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchRegistration"
+            }
+          },
+          "gateways": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchGateway"
+            }
+          },
+          "dialplan": {
+            "$ref": "#/components/schemas/SwitchDialplan"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SwitchMatchRequest": {
+        "type": "object",
+        "required": [
+          "context",
+          "number"
+        ],
+        "properties": {
+          "context": {
+            "type": "string",
+            "enum": [
+              "AICC",
+              "PUBLIC",
+              "BOTH"
+            ]
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^[0-9]{3,20}$"
+          }
+        }
+      },
+      "SwitchMatchStep": {
+        "type": "object",
+        "required": [
+          "context",
+          "ruleName",
+          "file",
+          "targetKind"
+        ],
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "captures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "GATEWAY",
+              "QUEUE",
+              "PUBLIC",
+              "TRANSFER",
+              "LUA",
+              "SIP",
+              "LOOPBACK",
+              "NONE"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "nextContext": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "SwitchMatchResult": {
+        "type": "object",
+        "required": [
+          "number",
+          "matched",
+          "steps",
+          "targetKind"
+        ],
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "matched": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchMatchStep"
+            }
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "GATEWAY",
+              "QUEUE",
+              "PUBLIC",
+              "TRANSFER",
+              "LUA",
+              "SIP",
+              "LOOPBACK",
+              "NONE"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "ModelTurnDetection": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "server_vad",
+              "smart_turn",
+              "smart_turn_v2"
+            ]
+          },
+          "threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -1,
+            "maximum": 1
+          },
+          "silenceMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 6000
+          }
+        }
+      },
+      "ModelAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "name",
+          "keyHint",
+          "isEnabled",
+          "weight",
+          "priority",
+          "tpmLimit",
+          "sessionLimit",
+          "lastTestOk"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "keyHint": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessionLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "detectedTpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "detectedSessionLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastTestAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastTestOk": {
+            "type": "boolean"
+          },
+          "lastTestLatencyMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastTestError": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tpmUsed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sessionStarts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "activeSessions": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ModelAccountList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAccount"
+            }
+          }
+        }
+      },
+      "ModelAccountCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "apiKey"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "apiKey": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 1
+          },
+          "priority": {
+            "type": "integer",
+            "default": 0
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 100000
+          },
+          "sessionLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 60
+          }
+        }
+      },
+      "ModelAccountUpdate": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "apiKey": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessionLimit": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ModelAccountTestResult": {
+        "type": "object",
+        "required": [
+          "ok",
+          "latencyMs"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "latencyMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ModelSettings": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "voice",
+          "turnDetection",
+          "enableSearch",
+          "strategy"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "turnDetection": {
+            "$ref": "#/components/schemas/ModelTurnDetection"
+          },
+          "enableSearch": {
+            "type": "boolean"
+          },
+          "temperature": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "round_robin",
+              "least_tpm"
+            ]
+          }
+        }
+      },
+      "ModelSettingsUpdate": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "voice",
+          "turnDetection",
+          "enableSearch",
+          "strategy"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "turnDetection": {
+            "$ref": "#/components/schemas/ModelTurnDetection"
+          },
+          "enableSearch": {
+            "type": "boolean"
+          },
+          "temperature": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "round_robin",
+              "least_tpm"
+            ]
+          }
+        }
+      },
+      "SseModelAccountUsagePayload": {
+        "type": "object",
+        "required": [
+          "sampledAt",
+          "accounts"
+        ],
+        "properties": {
+          "sampledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "accountId",
+                "name",
+                "keyHint",
+                "tpmUsed",
+                "tpmLimit",
+                "activeSessions",
+                "sessionStarts"
+              ],
+              "properties": {
+                "accountId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "keyHint": {
+                  "type": "string"
+                },
+                "tpmUsed": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "tpmLimit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "activeSessions": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sessionStarts": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "ModelTpmEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "accountName",
+          "keyHint",
+          "reason",
+          "tpmUsed",
+          "tpmLimit",
+          "tokens"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "keyHint": {
+            "type": "string"
+          },
+          "callId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "flowSlug": {
+            "type": "string"
+          },
+          "did": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "tpmUsed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ModelTpmEventList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelTpmEvent"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "WebhookTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "phoneNumber",
+          "message",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phoneNumber": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AlertPrompt": {
+        "type": "object",
+        "required": [
+          "key",
+          "fileName",
+          "sizeBytes",
+          "updatedAt",
+          "sampleRateHz",
+          "channels",
+          "isValid"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Dialled number, or default for the fallback."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sampleRateHz": {
+            "type": "integer"
+          },
+          "channels": {
+            "type": "integer"
+          },
+          "isValid": {
+            "type": "boolean",
+            "description": "Whether the file is a mono 16-bit PCM WAV at 8, 16, or 24 kHz."
+          }
+        }
+      },
+      "AlertPromptList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertPrompt"
+            }
+          }
+        }
+      },
+      "AlertPromptWrite": {
+        "type": "object",
+        "required": [
+          "audioBase64"
+        ],
+        "properties": {
+          "audioBase64": {
+            "type": "string",
+            "description": "Base64-encoded mono 16-bit PCM WAV, at most 16 MiB after decoding."
+          }
+        }
       }
     }
   }

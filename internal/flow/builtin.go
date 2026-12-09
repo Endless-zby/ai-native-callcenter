@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"maps"
 	"strings"
+	_ "time/tzdata"
 	"unicode/utf8"
 )
 
@@ -22,6 +23,9 @@ const (
 	// ToolRecordLead records what a campaign call concluded about the
 	// customer. It exists only on campaign calls (Runtime.OfferRecordLead).
 	ToolRecordLead = "record_lead"
+	// ToolGetCurrentTime returns the deployment's current date and time. It
+	// is local to the process: no backend and no network.
+	ToolGetCurrentTime = "get_current_time"
 )
 
 // Lead intents, the values record_lead's intent argument accepts. They are the
@@ -94,7 +98,7 @@ func leadNotes(notes string) (kept string, isCut bool) {
 }
 
 // BuiltinToolNames is the closed set, for validating what a phase allows.
-var BuiltinToolNames = []string{ToolTransferToAgent, ToolTakeMessage, ToolHangup, ToolRecordLead}
+var BuiltinToolNames = []string{ToolTransferToAgent, ToolTakeMessage, ToolHangup, ToolRecordLead, ToolGetCurrentTime}
 
 // TransferRequest is the model asking for a person.
 //
@@ -276,7 +280,7 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 	transferDescription := "Hand the caller to a human agent. Call this as soon as it is " +
 		"needed, without announcing it first; say the transfer line afterwards, when the " +
 		"result tells you to."
-	messageDescription := "Take a message for a callback, for when no agent can take the call."
+	messageDescription := "Record the guest's request and phone number for hotel staff to follow up."
 	// When, not how fast (#484): "as soon as the caller wants to finish" had a
 	// model answer the caller's first question and end the call in the same
 	// reply. The guards in the runtime and the orchestrator back this text; the
@@ -301,6 +305,7 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 		"their reply. A caller who only asks whether they have the right number is asking " +
 		"such a question. Do not say goodbye before calling it; say goodbye afterwards, when " +
 		"the result tells you to."
+	timeDescription := "Return the current date and time. Call it whenever the caller asks about today, tomorrow, the current time, the weekday, or whether a time limit has passed; never guess the date. The default timezone is Asia/Shanghai; pass an IANA timezone such as Asia/Shanghai when the hotel is elsewhere."
 	leadDescription := "Record what this call concluded about the customer. Call it as soon as " +
 		"their stance is clear and again whenever it changes; the last call counts. Intent: HIGH = " +
 		"wants the offer or a follow-up from a person, MEDIUM = interested but undecided, LOW = " +
@@ -313,7 +318,8 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 			"不要告诉客户你在记录。"
 		transferDescription = "转接人工坐席。需要转人工时立即调用，不要先播报；" +
 			"工具返回后再按提示播报转接话术。"
-		messageDescription = "记录留言与回电号码，用于无人接听或非营业时间。"
+		timeDescription = "返回当前日期和时间。客人问今天、明天、现在几点、星期几，或某个时限是否已过时调用；不要凭记忆回答日期。默认时区 Asia/Shanghai；酒店在其他时区时传 IANA 时区名。"
+		messageDescription = "记录住客需求与来电号码，用于人工服务人员跟进。"
 		hangupDescription = "结束通话。只在以下情况调用：来电者已经道别；来电者要求结束通话；" +
 			"你问过还有没有其他需要，来电者说没有了；或者当前环节的指令要求你结束通话。" +
 			"来电者说这通电话打错了（拨错号码、不小心打来，或者要找的是别人），就是要求结束通话：" +
@@ -336,10 +342,20 @@ func builtinSchemas(lang string, queues []string) map[string]Tool {
 			Parameters: json.RawMessage(`{
 				"type": "object",
 				"properties": {
-					"message": {"type": "string", "description": "What the caller wants passed on"},
-					"callbackNumber": {"type": "string", "description": "Only when the caller gives another number to be called back on: its digits, nothing else (for example 13800138000). Leave it empty when they want to be called back on the number they are calling from; never write words that describe a number."}
+					"message": {"type": "string", "description": "Room number + the exact request + quantity or time needed (for example: 1208, two bottles of water, before 8pm). List every item when the guest asks for several. 房号+具体需求+数量/时间；多个需求逐条写清。"},
+					"callbackNumber": {"type": "string", "description": "Only when the guest gives a different number to call back on: its digits, nothing else (for example 13800138000). Leave it empty when they want to be called back on the number they are calling from; never write words that describe a number. 仅在住客提供另一个回拨号码时填写。"}
 				},
 				"required": ["message"]
+			}`),
+		},
+		ToolGetCurrentTime: {
+			name:        ToolGetCurrentTime,
+			Description: Text{EN: timeDescription, ZH: timeDescription},
+			Parameters: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"timezone": {"type": "string", "description": "IANA timezone, for example Asia/Shanghai; empty uses Asia/Shanghai"}
+				}
 			}`),
 		},
 		ToolRecordLead: {

@@ -289,12 +289,23 @@ func (c *CatalogStore) CreateQueue(ctx context.Context, q catalog.Queue,
 }
 
 func (c *CatalogStore) UpdateQueue(ctx context.Context, q catalog.Queue) (catalog.Queue, error) {
+	// An update that names no extension keeps the one the queue already has.
+	// The column is not nullable and the switch routes by it; a PUT from a
+	// client that edits only the name must not blank it.
+	if q.ExtNumber == "" {
+		current, err := c.q.GetQueue(ctx, q.ID)
+		if err != nil {
+			return catalog.Queue{}, fmt.Errorf("read queue before update: %w", err)
+		}
+		q.ExtNumber = current.ExtNumber
+	}
 	tiers, hours, overflow, err := queueJSON(q)
 	if err != nil {
 		return catalog.Queue{}, err
 	}
 	row, err := c.q.UpdateQueue(ctx, queries.UpdateQueueParams{
 		ID:                       q.ID,
+		ExtNumber:                q.ExtNumber,
 		DisplayName:              q.DisplayName,
 		Strategy:                 string(q.Strategy),
 		MohSound:                 q.MohSound,

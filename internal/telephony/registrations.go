@@ -4,12 +4,26 @@ package telephony
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
 // Registration is one endpoint the switch currently knows about.
 type Registration struct {
-	Extension string
+	// Profile is the sofia profile the registration arrived on.
+	Profile string
+	// Extension is the user part of the registered AOR.
+	Extension  string
+	AuthUser   string
+	Agent      string
+	Contact    string
+	Host       string
+	IP         string
+	Port       int
+	Transport  string
+	Status     string
+	ExpiresAt  string
+	PingStatus string
 	// IsReachable reports whether the endpoint answers the switch's keepalive.
 	// A registration that stops answering is the failure that matters: a
 	// crashed browser tab still looks registered.
@@ -29,7 +43,11 @@ func (a *Adapter) Registrations(profile string) ([]Registration, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list registrations: %w", err)
 	}
-	return parseRegistrations(out), nil
+	regs := parseRegistrations(out)
+	for i := range regs {
+		regs[i].Profile = profile
+	}
+	return regs, nil
 }
 
 // parseRegistrations reads sofia's registration listing. The format is a
@@ -66,12 +84,60 @@ func parseRegistrations(out string) []Registration {
 		case strings.HasPrefix(line, "Ping-Status:"):
 			if current != nil {
 				status := strings.TrimSpace(strings.TrimPrefix(line, "Ping-Status:"))
+				current.PingStatus = status
 				// Sofia reports Reachable, Unreachable, or nothing useful when
 				// pinging is disabled; only an explicit failure counts.
 				current.IsReachable = !strings.EqualFold(status, "Unreachable")
+			}
+		case strings.HasPrefix(line, "Agent:"):
+			if current != nil {
+				current.Agent = strings.TrimSpace(strings.TrimPrefix(line, "Agent:"))
+			}
+		case strings.HasPrefix(line, "Contact:"):
+			if current != nil {
+				current.Contact = strings.TrimSpace(strings.TrimPrefix(line, "Contact:"))
+				current.Transport = transportOf(current.Contact)
+			}
+		case strings.HasPrefix(line, "Host:"):
+			if current != nil {
+				current.Host = strings.TrimSpace(strings.TrimPrefix(line, "Host:"))
+			}
+		case strings.HasPrefix(line, "IP:"):
+			if current != nil {
+				current.IP = strings.TrimSpace(strings.TrimPrefix(line, "IP:"))
+			}
+		case strings.HasPrefix(line, "Port:"):
+			if current != nil {
+				current.Port, _ = strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "Port:")))
+			}
+		case strings.HasPrefix(line, "Auth-User:"):
+			if current != nil {
+				current.AuthUser = strings.TrimSpace(strings.TrimPrefix(line, "Auth-User:"))
+			}
+		case strings.HasPrefix(line, "Status:"):
+			if current != nil {
+				current.Status = strings.TrimSpace(strings.TrimPrefix(line, "Status:"))
+			}
+		case strings.HasPrefix(line, "EXP("):
+			if current != nil {
+				if end := strings.Index(line, ")"); end > 4 {
+					current.ExpiresAt = strings.TrimSpace(line[4:end])
+				}
 			}
 		}
 	}
 	flush()
 	return result
+}
+
+// transportOf says which SIP transport the Contact names. A WebSocket contact
+// is the browser phone; an empty value means the switch's UDP default.
+func transportOf(contact string) string {
+	lower := strings.ToLower(contact)
+	for _, transport := range []string{"wss", "ws", "tcp", "tls", "udp"} {
+		if strings.Contains(lower, "transport="+transport) {
+			return transport
+		}
+	}
+	return ""
 }

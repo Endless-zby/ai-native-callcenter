@@ -148,11 +148,7 @@ export function useMyCalls(enabled: boolean) {
 
 export const WRAP_UP_KEY = ['agent', 'wrapUp'] as const
 
-/**
- * The after-call record waiting on this agent, read from the server so that
- * reloading the page does not lose it — the work is the platform's fact, not
- * the browser's.
- */
+/** The latest automatic after-call record, read from the server. */
 export function useCurrentWrapUp(enabled: boolean) {
   return useQuery({
     queryKey: WRAP_UP_KEY,
@@ -170,16 +166,10 @@ export function useCurrentWrapUp(enabled: boolean) {
   })
 }
 
-/**
- * Whether after-call work is waiting on this agent — the last call's record
- * still standing on the defaults nobody confirmed.
- *
- * Read from the server rather than kept in a screen, so a reload does not lose
- * it and the cockpit and the softphone bar cannot disagree about it.
- */
+/** Automatic saving may briefly hold routing; an unconfirmed default record does not. */
 export function useIsWrapUpPending(): boolean {
-  const { data } = useCurrentWrapUp(true)
-  return Boolean(data && !data.isConfirmed)
+  const { data } = usePresence(true)
+  return data?.availability === 'WRAP_UP'
 }
 
 export const WAITING_KEY = ['calls', 'waiting'] as const

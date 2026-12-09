@@ -97,6 +97,11 @@ const (
 	TypeCampaignUpdated Type = "CAMPAIGN_UPDATED"
 )
 
+// Model-account usage is a supervision sample, not a call fact.
+const (
+	TypeModelAccountUsage Type = "MODEL_ACCOUNT_USAGE"
+)
+
 // System events describe the server itself.
 const (
 	TypeSystemLink  Type = "SYSTEM_LINK"

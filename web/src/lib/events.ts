@@ -8,6 +8,7 @@
  * the Sse*Payload schemas there.
  */
 import type { components } from '@/generated/api'
+import { diagnostic } from './diagnostics'
 
 export type CallType = components['schemas']['CallType']
 
@@ -30,6 +31,8 @@ export function connectEvents(handlers: {
   onError?: () => void
 }): () => void {
   const source = new EventSource('/api/v1/events', { withCredentials: true })
+  source.addEventListener('open', () => diagnostic('SSE_OPENED'))
+  source.addEventListener('error', () => diagnostic('SSE_DISCONNECTED', { readyState: source.readyState }))
 
   if (handlers.onOpen) source.addEventListener('open', handlers.onOpen)
   if (handlers.onError) source.addEventListener('error', handlers.onError)
@@ -44,7 +47,12 @@ export function connectEvents(handlers: {
     try {
       event = JSON.parse(message.data) as AiccEvent
     } catch {
+      diagnostic('SSE_PARSE_ERROR', {}, true)
       return
+    }
+    if (event.type === 'SYSTEM_RESET') diagnostic('SSE_RESET')
+    if (typeof event.type === 'string' && event.type.startsWith('PARTY_') && event.type !== 'PARTY_DTMF') {
+      diagnostic('SSE_CALL_EVENT_RECEIVED', { eventType: event.type, seq: event.seq, callId: event.callId })
     }
     if (event.type === 'SYSTEM_RESET') handlers.onReset?.()
     handlers.onEvent?.(event)
@@ -61,7 +69,7 @@ export function connectEvents(handlers: {
     'AGENT_AVAILABILITY', 'AGENT_WRAP_UP_DRAFTED', 'DEVICE_REGISTERED', 'DEVICE_UNREGISTERED',
     'DEVICE_REACHABLE', 'DEVICE_UNREACHABLE', 'BOT_SESSION_STARTED',
     'CALLBACK_CREATED',
-    'CALLBACK_UPDATED', 'CAMPAIGN_UPDATED', 'SYSTEM_LINK', 'SYSTEM_RESET',
+    'CALLBACK_UPDATED', 'CAMPAIGN_UPDATED', 'MODEL_ACCOUNT_USAGE', 'SYSTEM_LINK', 'SYSTEM_RESET',
   ]
   for (const type of types) source.addEventListener(type, dispatch)
 

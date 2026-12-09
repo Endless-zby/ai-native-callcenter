@@ -26,8 +26,17 @@ type Profile struct {
 	Name     string
 	Endpoint string
 	Model    string
-	// APIKeyEnv is where the credential comes from.
+	// APIKeyEnv is where the credential comes from when APIKey is empty.
 	APIKeyEnv string
+	// APIKey is the credential selected for one call from the model account
+	// pool. It is never logged or returned; empty falls back to APIKeyEnv.
+	APIKey string
+	// AccountID names the selected account for usage attribution and metrics.
+	// Empty when the deployment still uses the environment credential.
+	AccountID string
+	// CallID is the ledger call identity, carried only so a TPM limit crossing
+	// can be traced back to the call that caused it. Empty for probes.
+	CallID string
 
 	Style sessionStyle
 	Voice string
@@ -116,6 +125,22 @@ type Profile struct {
 	// at all, so no line can do without the item.
 	IgnoresOverrideOnceTalking bool
 
+	// RestoresInstructionsAfterOverride means a per-response instructions
+	// override (speakRequest, SayExactly) stops being an override for one
+	// response and stands in for the standing instructions for the rest of the
+	// session: every later turn runs under the line's direction and the model
+	// says that line again instead of answering the caller. Measured on qwen,
+	// call 01a236c3-55ed-7a59-af4e-2106d1f570ee: the opening line was said,
+	// its direction item was taken out of the conversation, and every caller
+	// turn for the next 42 s was answered with the same greeting while
+	// input_tokens stayed at the session instructions.
+	//
+	// Where it is true, once the response that carried an override ends the
+	// client sends the standing instructions again, as an instructions-only
+	// session.update. Not a re-assertion of the configuration: turn detection
+	// and the rest are left alone, as UpdateInstructions leaves them.
+	RestoresInstructionsAfterOverride bool
+
 	// RequiresTerminalAnnounce says the engine speaks only words it is handed:
 	// no text this client sends makes it take a turn, so a phase the call does
 	// not leave has to carry its own words (a flow without them is refused at
@@ -163,6 +188,19 @@ type Profile struct {
 	// language with it). It is optional, so the reduced retry drops it, and a
 	// mid-call update never carries it.
 	AcceptsTranscriptionLanguage bool
+
+	// AcceptsSearch means the provider's realtime session takes
+	// enable_search, its own web-search grounding for answers. True on qwen
+	// only, where the account decides whether the capability is on and the
+	// field is part of the session configuration; no other engine here
+	// defines the field, so none is sent one. Optional like the temperature:
+	// the reduced retry drops it.
+	AcceptsSearch bool
+
+	// AcceptsSmartTurn means the provider accepts smart_turn / smart_turn_v2
+	// in turn_detection. True on qwen; a deployment that selects a semantic
+	// mode on another provider is sent server_vad instead.
+	AcceptsSmartTurn bool
 
 	// AcceptsResponseToolChoice means a response.create may carry tool_choice
 	// in its response object and the engine obeys it, and this client sends
@@ -314,6 +352,12 @@ func QwenProfile() Profile {
 		// default the session has and survives an instructions-only update
 		// (qwen-findings W-Q19, #602).
 		AcceptsTranscriptionLanguage: true,
+		// The account, not the flow, decides whether web search is available,
+		// so this says the session can be asked and AICC_ENABLE_SEARCH says
+		// whether this deployment asks.
+		AcceptsSearch: true,
+		// smart_turn / smart_turn_v2 are Qwen-Audio-Realtime turn modes.
+		AcceptsSmartTurn: true,
 
 		AcceptsG711:  false,
 		LinearInput:  media.PCM16Format(media.RateProviderIn),
@@ -337,6 +381,10 @@ func QwenProfile() Profile {
 		// Measured 2026-10-22 (qwen-findings W-Q8): the plain SayExactly line
 		// over a running tool was silent 3 of 3, this one said 6 of 6.
 		NeedsToolFreeLineDirection: true,
+		// Measured on call 01a236c3-55ed-7a59-af4e-2106d1f570ee: the opening
+		// line's override outlived its response and the model repeated the
+		// greeting on every caller turn.
+		RestoresInstructionsAfterOverride: true,
 		// Documented for qwen-audio-3.1-realtime-flash in the Beijing region,
 		// which is this profile's endpoint and model: 60 connection
 		// establishments and 100,000 tokens (input and output) per minute, and

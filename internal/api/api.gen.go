@@ -172,6 +172,33 @@ func (e CallType) Valid() bool {
 	}
 }
 
+// Defines values for CallbackReconciliationStatus.
+const (
+	CallbackReconciliationStatusDONE    CallbackReconciliationStatus = "DONE"
+	CallbackReconciliationStatusFAILED  CallbackReconciliationStatus = "FAILED"
+	CallbackReconciliationStatusPENDING CallbackReconciliationStatus = "PENDING"
+	CallbackReconciliationStatusRETRY   CallbackReconciliationStatus = "RETRY"
+	CallbackReconciliationStatusRUNNING CallbackReconciliationStatus = "RUNNING"
+)
+
+// Valid indicates whether the value is a known member of the CallbackReconciliationStatus enum.
+func (e CallbackReconciliationStatus) Valid() bool {
+	switch e {
+	case CallbackReconciliationStatusDONE:
+		return true
+	case CallbackReconciliationStatusFAILED:
+		return true
+	case CallbackReconciliationStatusPENDING:
+		return true
+	case CallbackReconciliationStatusRETRY:
+		return true
+	case CallbackReconciliationStatusRUNNING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CallbackStatus.
 const (
 	CallbackStatusCLAIMED   CallbackStatus = "CLAIMED"
@@ -739,6 +766,63 @@ func (e MissedReason) Valid() bool {
 	}
 }
 
+// Defines values for ModelSettingsStrategy.
+const (
+	ModelSettingsStrategyLeastTpm   ModelSettingsStrategy = "least_tpm"
+	ModelSettingsStrategyRoundRobin ModelSettingsStrategy = "round_robin"
+)
+
+// Valid indicates whether the value is a known member of the ModelSettingsStrategy enum.
+func (e ModelSettingsStrategy) Valid() bool {
+	switch e {
+	case ModelSettingsStrategyLeastTpm:
+		return true
+	case ModelSettingsStrategyRoundRobin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelSettingsUpdateStrategy.
+const (
+	ModelSettingsUpdateStrategyLeastTpm   ModelSettingsUpdateStrategy = "least_tpm"
+	ModelSettingsUpdateStrategyRoundRobin ModelSettingsUpdateStrategy = "round_robin"
+)
+
+// Valid indicates whether the value is a known member of the ModelSettingsUpdateStrategy enum.
+func (e ModelSettingsUpdateStrategy) Valid() bool {
+	switch e {
+	case ModelSettingsUpdateStrategyLeastTpm:
+		return true
+	case ModelSettingsUpdateStrategyRoundRobin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelTurnDetectionType.
+const (
+	ModelTurnDetectionTypeServerVad   ModelTurnDetectionType = "server_vad"
+	ModelTurnDetectionTypeSmartTurn   ModelTurnDetectionType = "smart_turn"
+	ModelTurnDetectionTypeSmartTurnV2 ModelTurnDetectionType = "smart_turn_v2"
+)
+
+// Valid indicates whether the value is a known member of the ModelTurnDetectionType enum.
+func (e ModelTurnDetectionType) Valid() bool {
+	switch e {
+	case ModelTurnDetectionTypeServerVad:
+		return true
+	case ModelTurnDetectionTypeSmartTurn:
+		return true
+	case ModelTurnDetectionTypeSmartTurnV2:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MonitorMode.
 const (
 	MonitorModeBARGE   MonitorMode = "BARGE"
@@ -952,6 +1036,120 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for ScheduledTaskChannel.
+const (
+	ScheduledTaskChannelDSHWORKBENCH ScheduledTaskChannel = "DSH_WORKBENCH"
+	ScheduledTaskChannelSMS          ScheduledTaskChannel = "SMS"
+	ScheduledTaskChannelWEBHOOK      ScheduledTaskChannel = "WEBHOOK"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskChannel enum.
+func (e ScheduledTaskChannel) Valid() bool {
+	switch e {
+	case ScheduledTaskChannelDSHWORKBENCH:
+		return true
+	case ScheduledTaskChannelSMS:
+		return true
+	case ScheduledTaskChannelWEBHOOK:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledTaskDeliveryStatus.
+const (
+	ScheduledTaskDeliveryStatusACCEPTED  ScheduledTaskDeliveryStatus = "ACCEPTED"
+	ScheduledTaskDeliveryStatusCANCELLED ScheduledTaskDeliveryStatus = "CANCELLED"
+	ScheduledTaskDeliveryStatusFAILED    ScheduledTaskDeliveryStatus = "FAILED"
+	ScheduledTaskDeliveryStatusPENDING   ScheduledTaskDeliveryStatus = "PENDING"
+	ScheduledTaskDeliveryStatusSENDING   ScheduledTaskDeliveryStatus = "SENDING"
+	ScheduledTaskDeliveryStatusUNKNOWN   ScheduledTaskDeliveryStatus = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskDeliveryStatus enum.
+func (e ScheduledTaskDeliveryStatus) Valid() bool {
+	switch e {
+	case ScheduledTaskDeliveryStatusACCEPTED:
+		return true
+	case ScheduledTaskDeliveryStatusCANCELLED:
+		return true
+	case ScheduledTaskDeliveryStatusFAILED:
+		return true
+	case ScheduledTaskDeliveryStatusPENDING:
+		return true
+	case ScheduledTaskDeliveryStatusSENDING:
+		return true
+	case ScheduledTaskDeliveryStatusUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledTaskDSHNotificationTargetType.
+const (
+	ScheduledTaskDSHNotificationTargetTypeALL        ScheduledTaskDSHNotificationTargetType = "ALL"
+	ScheduledTaskDSHNotificationTargetTypeDEPARTMENT ScheduledTaskDSHNotificationTargetType = "DEPARTMENT"
+	ScheduledTaskDSHNotificationTargetTypeUSER       ScheduledTaskDSHNotificationTargetType = "USER"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskDSHNotificationTargetType enum.
+func (e ScheduledTaskDSHNotificationTargetType) Valid() bool {
+	switch e {
+	case ScheduledTaskDSHNotificationTargetTypeALL:
+		return true
+	case ScheduledTaskDSHNotificationTargetTypeDEPARTMENT:
+		return true
+	case ScheduledTaskDSHNotificationTargetTypeUSER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledTaskStatus.
+const (
+	ScheduledTaskStatusAVAILABLE    ScheduledTaskStatus = "AVAILABLE"
+	ScheduledTaskStatusDISABLED     ScheduledTaskStatus = "DISABLED"
+	ScheduledTaskStatusOUTSIDEHOURS ScheduledTaskStatus = "OUTSIDE_HOURS"
+	ScheduledTaskStatusUNAVAILABLE  ScheduledTaskStatus = "UNAVAILABLE"
+	ScheduledTaskStatusUNKNOWN      ScheduledTaskStatus = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskStatus enum.
+func (e ScheduledTaskStatus) Valid() bool {
+	switch e {
+	case ScheduledTaskStatusAVAILABLE:
+		return true
+	case ScheduledTaskStatusDISABLED:
+		return true
+	case ScheduledTaskStatusOUTSIDEHOURS:
+		return true
+	case ScheduledTaskStatusUNAVAILABLE:
+		return true
+	case ScheduledTaskStatusUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledTaskType.
+const (
+	ScheduledTaskTypeBOTQUEUEUNAVAILABLE ScheduledTaskType = "BOT_QUEUE_UNAVAILABLE"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledTaskType enum.
+func (e ScheduledTaskType) Valid() bool {
+	switch e {
+	case ScheduledTaskTypeBOTQUEUEUNAVAILABLE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Speaker.
 const (
 	SpeakerBOT        Speaker = "BOT"
@@ -995,6 +1193,7 @@ const (
 	SSEEventTypeDEVICEREGISTERED       SSEEventType = "DEVICE_REGISTERED"
 	SSEEventTypeDEVICEUNREACHABLE      SSEEventType = "DEVICE_UNREACHABLE"
 	SSEEventTypeDEVICEUNREGISTERED     SSEEventType = "DEVICE_UNREGISTERED"
+	SSEEventTypeMODELACCOUNTUSAGE      SSEEventType = "MODEL_ACCOUNT_USAGE"
 	SSEEventTypePARTYCHANGED           SSEEventType = "PARTY_CHANGED"
 	SSEEventTypePARTYDIALING           SSEEventType = "PARTY_DIALING"
 	SSEEventTypePARTYDTMF              SSEEventType = "PARTY_DTMF"
@@ -1054,6 +1253,8 @@ func (e SSEEventType) Valid() bool {
 		return true
 	case SSEEventTypeDEVICEUNREGISTERED:
 		return true
+	case SSEEventTypeMODELACCOUNTUSAGE:
+		return true
 	case SSEEventTypePARTYCHANGED:
 		return true
 	case SSEEventTypePARTYDIALING:
@@ -1111,6 +1312,144 @@ func (e Strategy) Valid() bool {
 	case StrategyROUNDROBIN:
 		return true
 	case StrategyTOPDOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwitchDialplanRuleTargetKind.
+const (
+	SwitchDialplanRuleTargetKindGATEWAY  SwitchDialplanRuleTargetKind = "GATEWAY"
+	SwitchDialplanRuleTargetKindLOOPBACK SwitchDialplanRuleTargetKind = "LOOPBACK"
+	SwitchDialplanRuleTargetKindLUA      SwitchDialplanRuleTargetKind = "LUA"
+	SwitchDialplanRuleTargetKindNONE     SwitchDialplanRuleTargetKind = "NONE"
+	SwitchDialplanRuleTargetKindPUBLIC   SwitchDialplanRuleTargetKind = "PUBLIC"
+	SwitchDialplanRuleTargetKindQUEUE    SwitchDialplanRuleTargetKind = "QUEUE"
+	SwitchDialplanRuleTargetKindSIP      SwitchDialplanRuleTargetKind = "SIP"
+	SwitchDialplanRuleTargetKindTRANSFER SwitchDialplanRuleTargetKind = "TRANSFER"
+	SwitchDialplanRuleTargetKindUSER     SwitchDialplanRuleTargetKind = "USER"
+)
+
+// Valid indicates whether the value is a known member of the SwitchDialplanRuleTargetKind enum.
+func (e SwitchDialplanRuleTargetKind) Valid() bool {
+	switch e {
+	case SwitchDialplanRuleTargetKindGATEWAY:
+		return true
+	case SwitchDialplanRuleTargetKindLOOPBACK:
+		return true
+	case SwitchDialplanRuleTargetKindLUA:
+		return true
+	case SwitchDialplanRuleTargetKindNONE:
+		return true
+	case SwitchDialplanRuleTargetKindPUBLIC:
+		return true
+	case SwitchDialplanRuleTargetKindQUEUE:
+		return true
+	case SwitchDialplanRuleTargetKindSIP:
+		return true
+	case SwitchDialplanRuleTargetKindTRANSFER:
+		return true
+	case SwitchDialplanRuleTargetKindUSER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwitchMatchRequestContext.
+const (
+	SwitchMatchRequestContextAICC   SwitchMatchRequestContext = "AICC"
+	SwitchMatchRequestContextBOTH   SwitchMatchRequestContext = "BOTH"
+	SwitchMatchRequestContextPUBLIC SwitchMatchRequestContext = "PUBLIC"
+)
+
+// Valid indicates whether the value is a known member of the SwitchMatchRequestContext enum.
+func (e SwitchMatchRequestContext) Valid() bool {
+	switch e {
+	case SwitchMatchRequestContextAICC:
+		return true
+	case SwitchMatchRequestContextBOTH:
+		return true
+	case SwitchMatchRequestContextPUBLIC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwitchMatchResultTargetKind.
+const (
+	SwitchMatchResultTargetKindGATEWAY  SwitchMatchResultTargetKind = "GATEWAY"
+	SwitchMatchResultTargetKindLOOPBACK SwitchMatchResultTargetKind = "LOOPBACK"
+	SwitchMatchResultTargetKindLUA      SwitchMatchResultTargetKind = "LUA"
+	SwitchMatchResultTargetKindNONE     SwitchMatchResultTargetKind = "NONE"
+	SwitchMatchResultTargetKindPUBLIC   SwitchMatchResultTargetKind = "PUBLIC"
+	SwitchMatchResultTargetKindQUEUE    SwitchMatchResultTargetKind = "QUEUE"
+	SwitchMatchResultTargetKindSIP      SwitchMatchResultTargetKind = "SIP"
+	SwitchMatchResultTargetKindTRANSFER SwitchMatchResultTargetKind = "TRANSFER"
+	SwitchMatchResultTargetKindUSER     SwitchMatchResultTargetKind = "USER"
+)
+
+// Valid indicates whether the value is a known member of the SwitchMatchResultTargetKind enum.
+func (e SwitchMatchResultTargetKind) Valid() bool {
+	switch e {
+	case SwitchMatchResultTargetKindGATEWAY:
+		return true
+	case SwitchMatchResultTargetKindLOOPBACK:
+		return true
+	case SwitchMatchResultTargetKindLUA:
+		return true
+	case SwitchMatchResultTargetKindNONE:
+		return true
+	case SwitchMatchResultTargetKindPUBLIC:
+		return true
+	case SwitchMatchResultTargetKindQUEUE:
+		return true
+	case SwitchMatchResultTargetKindSIP:
+		return true
+	case SwitchMatchResultTargetKindTRANSFER:
+		return true
+	case SwitchMatchResultTargetKindUSER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwitchMatchStepTargetKind.
+const (
+	SwitchMatchStepTargetKindGATEWAY  SwitchMatchStepTargetKind = "GATEWAY"
+	SwitchMatchStepTargetKindLOOPBACK SwitchMatchStepTargetKind = "LOOPBACK"
+	SwitchMatchStepTargetKindLUA      SwitchMatchStepTargetKind = "LUA"
+	SwitchMatchStepTargetKindNONE     SwitchMatchStepTargetKind = "NONE"
+	SwitchMatchStepTargetKindPUBLIC   SwitchMatchStepTargetKind = "PUBLIC"
+	SwitchMatchStepTargetKindQUEUE    SwitchMatchStepTargetKind = "QUEUE"
+	SwitchMatchStepTargetKindSIP      SwitchMatchStepTargetKind = "SIP"
+	SwitchMatchStepTargetKindTRANSFER SwitchMatchStepTargetKind = "TRANSFER"
+	SwitchMatchStepTargetKindUSER     SwitchMatchStepTargetKind = "USER"
+)
+
+// Valid indicates whether the value is a known member of the SwitchMatchStepTargetKind enum.
+func (e SwitchMatchStepTargetKind) Valid() bool {
+	switch e {
+	case SwitchMatchStepTargetKindGATEWAY:
+		return true
+	case SwitchMatchStepTargetKindLOOPBACK:
+		return true
+	case SwitchMatchStepTargetKindLUA:
+		return true
+	case SwitchMatchStepTargetKindNONE:
+		return true
+	case SwitchMatchStepTargetKindPUBLIC:
+		return true
+	case SwitchMatchStepTargetKindQUEUE:
+		return true
+	case SwitchMatchStepTargetKindSIP:
+		return true
+	case SwitchMatchStepTargetKindTRANSFER:
+		return true
+	case SwitchMatchStepTargetKindUSER:
 		return true
 	default:
 		return false
@@ -1285,6 +1624,27 @@ func (e Weekday) Valid() bool {
 	}
 }
 
+// Defines values for GetSystemLogViewerAssetParamsAsset.
+const (
+	GetSystemLogViewerAssetParamsAssetCallTraceJs          GetSystemLogViewerAssetParamsAsset = "call-trace.js"
+	GetSystemLogViewerAssetParamsAssetCallbacksJs          GetSystemLogViewerAssetParamsAsset = "callbacks.js"
+	GetSystemLogViewerAssetParamsAssetConversationExportJs GetSystemLogViewerAssetParamsAsset = "conversation-export.js"
+)
+
+// Valid indicates whether the value is a known member of the GetSystemLogViewerAssetParamsAsset enum.
+func (e GetSystemLogViewerAssetParamsAsset) Valid() bool {
+	switch e {
+	case GetSystemLogViewerAssetParamsAssetCallTraceJs:
+		return true
+	case GetSystemLogViewerAssetParamsAssetCallbacksJs:
+		return true
+	case GetSystemLogViewerAssetParamsAssetConversationExportJs:
+		return true
+	default:
+		return false
+	}
+}
+
 // APIKey An API key as it can be read back. The secret is returned once, by the create operation, and never again — this shape carries only the prefix, which is what a person recognises a key by.
 type APIKey struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -1425,6 +1785,32 @@ type AgentWrite struct {
 
 	// UserID Required on create and ignored on update: an agent identity never moves between accounts.
 	UserID *openapi_types.UUID `json:"userId,omitempty"`
+}
+
+// AlertPrompt defines model for AlertPrompt.
+type AlertPrompt struct {
+	Channels int    `json:"channels"`
+	FileName string `json:"fileName"`
+
+	// IsValid Whether the file is a mono 16-bit PCM WAV at 8, 16, or 24 kHz.
+	IsValid bool `json:"isValid"`
+
+	// Key Dialled number, or default for the fallback.
+	Key          string    `json:"key"`
+	SampleRateHz int       `json:"sampleRateHz"`
+	SizeBytes    int64     `json:"sizeBytes"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+// AlertPromptList defines model for AlertPromptList.
+type AlertPromptList struct {
+	Items []AlertPrompt `json:"items"`
+}
+
+// AlertPromptWrite defines model for AlertPromptWrite.
+type AlertPromptWrite struct {
+	// AudioBase64 Base64-encoded mono 16-bit PCM WAV, at most 16 MiB after decoding.
+	AudioBase64 string `json:"audioBase64"`
 }
 
 // AuditEntry One recorded change: who did what to which thing, and from where.
@@ -1661,6 +2047,53 @@ type CallbackList struct {
 
 	// Total Total rows matching the status and callId filters, regardless of limit and offset, for paging.
 	Total int `json:"total"`
+}
+
+// CallbackReconciliationDetail defines model for CallbackReconciliationDetail.
+type CallbackReconciliationDetail struct {
+	Attempts           int                          `json:"attempts"`
+	CallID             openapi_types.UUID           `json:"callId"`
+	ClaimToken         *openapi_types.UUID          `json:"claimToken,omitempty"`
+	CompletedAt        *time.Time                   `json:"completedAt,omitempty"`
+	CreatedAt          time.Time                    `json:"createdAt"`
+	CreatedCallbackIDs []openapi_types.UUID         `json:"createdCallbackIds"`
+	CreatedCount       int                          `json:"createdCount"`
+	ExistingCount      int                          `json:"existingCount"`
+	ExpectedCount      int                          `json:"expectedCount"`
+	FlowRevisionID     *openapi_types.UUID          `json:"flowRevisionId,omitempty"`
+	LastError          string                       `json:"lastError"`
+	LeaseUntil         *time.Time                   `json:"leaseUntil,omitempty"`
+	Model              string                       `json:"model"`
+	ModelInput         *map[string]interface{}      `json:"modelInput,omitempty"`
+	ModelOutput        *map[string]interface{}      `json:"modelOutput,omitempty"`
+	NextAttemptAt      time.Time                    `json:"nextAttemptAt"`
+	PromptVersion      string                       `json:"promptVersion"`
+	StartedAt          *time.Time                   `json:"startedAt,omitempty"`
+	Status             CallbackReconciliationStatus `json:"status"`
+	WorkerID           string                       `json:"workerId"`
+}
+
+// CallbackReconciliationList defines model for CallbackReconciliationList.
+type CallbackReconciliationList struct {
+	Items []CallbackReconciliationSummary `json:"items"`
+	Total int                             `json:"total"`
+}
+
+// CallbackReconciliationStatus defines model for CallbackReconciliationStatus.
+type CallbackReconciliationStatus string
+
+// CallbackReconciliationSummary One post-call callback reconciliation job as shown in the administrative list.
+type CallbackReconciliationSummary struct {
+	Attempts      int                          `json:"attempts"`
+	CallID        openapi_types.UUID           `json:"callId"`
+	CompletedAt   *time.Time                   `json:"completedAt,omitempty"`
+	CreatedAt     time.Time                    `json:"createdAt"`
+	CreatedCount  int                          `json:"createdCount"`
+	ExistingCount int                          `json:"existingCount"`
+	ExpectedCount int                          `json:"expectedCount"`
+	LastError     string                       `json:"lastError"`
+	Model         string                       `json:"model"`
+	Status        CallbackReconciliationStatus `json:"status"`
 }
 
 // CallbackStatus defines model for CallbackStatus.
@@ -2560,6 +2993,132 @@ type LoginRequest struct {
 // It describes one journey: an inbound caller who wanted a person. Every value is a place on that journey, so the field is deliberately absent on the calls that were never on it — an outbound call this platform placed, a call between two extensions, and an inbound call that never reached a queue or an agent (a number this deployment does not serve, or a caller who hung up on a direct extension before it was picked up). Those did not go unserved; they did not go. Why they ended is hangupCause, which says it exactly, and a NO_ANSWER row with no missedReason is that and not a gap. Counting missed calls therefore means counting this field, never counting NO_ANSWER.
 type MissedReason string
 
+// ModelAccount defines model for ModelAccount.
+type ModelAccount struct {
+	ActiveSessions       *int               `json:"activeSessions,omitempty"`
+	CreatedAt            *time.Time         `json:"createdAt,omitempty"`
+	DetectedSessionLimit *int               `json:"detectedSessionLimit,omitempty"`
+	DetectedTpmLimit     *int               `json:"detectedTpmLimit,omitempty"`
+	Endpoint             *string            `json:"endpoint,omitempty"`
+	ID                   openapi_types.UUID `json:"id"`
+	IsEnabled            bool               `json:"isEnabled"`
+	KeyHint              string             `json:"keyHint"`
+	LastTestAt           *time.Time         `json:"lastTestAt,omitempty"`
+	LastTestError        *string            `json:"lastTestError,omitempty"`
+	LastTestLatencyMs    *int               `json:"lastTestLatencyMs,omitempty"`
+	LastTestOk           bool               `json:"lastTestOk"`
+	Name                 string             `json:"name"`
+	Priority             int                `json:"priority"`
+	Provider             string             `json:"provider"`
+	SessionLimit         int                `json:"sessionLimit"`
+	SessionStarts        *int               `json:"sessionStarts,omitempty"`
+	TpmLimit             int                `json:"tpmLimit"`
+	TpmUsed              *int64             `json:"tpmUsed,omitempty"`
+	UpdatedAt            *time.Time         `json:"updatedAt,omitempty"`
+	Weight               int                `json:"weight"`
+}
+
+// ModelAccountCreate defines model for ModelAccountCreate.
+type ModelAccountCreate struct {
+	APIKey       string  `json:"apiKey"`
+	Endpoint     *string `json:"endpoint,omitempty"`
+	IsEnabled    *bool   `json:"isEnabled,omitempty"`
+	Name         string  `json:"name"`
+	Priority     *int    `json:"priority,omitempty"`
+	Provider     *string `json:"provider,omitempty"`
+	SessionLimit *int    `json:"sessionLimit,omitempty"`
+	TpmLimit     *int    `json:"tpmLimit,omitempty"`
+	Weight       *int    `json:"weight,omitempty"`
+}
+
+// ModelAccountList defines model for ModelAccountList.
+type ModelAccountList struct {
+	Items []ModelAccount `json:"items"`
+}
+
+// ModelAccountTestResult defines model for ModelAccountTestResult.
+type ModelAccountTestResult struct {
+	LatencyMs int     `json:"latencyMs"`
+	Message   *string `json:"message,omitempty"`
+	Model     *string `json:"model,omitempty"`
+	Ok        bool    `json:"ok"`
+}
+
+// ModelAccountUpdate defines model for ModelAccountUpdate.
+type ModelAccountUpdate struct {
+	APIKey       *string `json:"apiKey,omitempty"`
+	Endpoint     *string `json:"endpoint,omitempty"`
+	IsEnabled    *bool   `json:"isEnabled,omitempty"`
+	Name         *string `json:"name,omitempty"`
+	Priority     *int    `json:"priority,omitempty"`
+	Provider     *string `json:"provider,omitempty"`
+	SessionLimit *int    `json:"sessionLimit,omitempty"`
+	TpmLimit     *int    `json:"tpmLimit,omitempty"`
+	Weight       *int    `json:"weight,omitempty"`
+}
+
+// ModelSettings defines model for ModelSettings.
+type ModelSettings struct {
+	EnableSearch  bool                  `json:"enableSearch"`
+	Model         string                `json:"model"`
+	Provider      string                `json:"provider"`
+	Strategy      ModelSettingsStrategy `json:"strategy"`
+	Temperature   *float32              `json:"temperature,omitempty"`
+	TurnDetection ModelTurnDetection    `json:"turnDetection"`
+	Voice         string                `json:"voice"`
+}
+
+// ModelSettingsStrategy defines model for ModelSettings.Strategy.
+type ModelSettingsStrategy string
+
+// ModelSettingsUpdate defines model for ModelSettingsUpdate.
+type ModelSettingsUpdate struct {
+	EnableSearch  bool                        `json:"enableSearch"`
+	Model         string                      `json:"model"`
+	Provider      string                      `json:"provider"`
+	Strategy      ModelSettingsUpdateStrategy `json:"strategy"`
+	Temperature   *float32                    `json:"temperature,omitempty"`
+	TurnDetection ModelTurnDetection          `json:"turnDetection"`
+	Voice         string                      `json:"voice"`
+}
+
+// ModelSettingsUpdateStrategy defines model for ModelSettingsUpdate.Strategy.
+type ModelSettingsUpdateStrategy string
+
+// ModelTpmEvent defines model for ModelTpmEvent.
+type ModelTpmEvent struct {
+	AccountID   *openapi_types.UUID `json:"accountId,omitempty"`
+	AccountName string              `json:"accountName"`
+	CallID      *openapi_types.UUID `json:"callId,omitempty"`
+	DID         *string             `json:"did,omitempty"`
+	FlowSlug    *string             `json:"flowSlug,omitempty"`
+	ID          openapi_types.UUID  `json:"id"`
+	KeyHint     string              `json:"keyHint"`
+	OccurredAt  time.Time           `json:"occurredAt"`
+	Reason      string              `json:"reason"`
+	Tokens      int                 `json:"tokens"`
+	TpmLimit    int                 `json:"tpmLimit"`
+	TpmUsed     int64               `json:"tpmUsed"`
+}
+
+// ModelTpmEventList defines model for ModelTpmEventList.
+type ModelTpmEventList struct {
+	Items    []ModelTpmEvent `json:"items"`
+	Page     int             `json:"page"`
+	PageSize int             `json:"pageSize"`
+	Total    int             `json:"total"`
+}
+
+// ModelTurnDetection defines model for ModelTurnDetection.
+type ModelTurnDetection struct {
+	SilenceMs *int                   `json:"silenceMs,omitempty"`
+	Threshold *float32               `json:"threshold,omitempty"`
+	Type      ModelTurnDetectionType `json:"type"`
+}
+
+// ModelTurnDetectionType defines model for ModelTurnDetection.Type.
+type ModelTurnDetectionType string
+
 // MonitorMode LISTEN: the supervisor hears both sides and is heard by nobody. WHISPER: the agent also hears the supervisor. BARGE: both parties hear the supervisor.
 type MonitorMode string
 
@@ -2687,7 +3246,7 @@ type PostCallTranscriptionSegment struct {
 // PostCallTranscriptionStatus Where a post-call transcription run is. PENDING waits for a worker (or for a retry's backoff), RUNNING is with the recogniser, DONE has its segments, FAILED has given up and carries error.
 type PostCallTranscriptionStatus string
 
-// Presence One agent's presence. enteredAt is when this state began, which for WRAP_UP is when the call ended — after-call work has no deadline, it ends when the agent files it.
+// Presence One agent's presence. enteredAt is when this state began. WRAP_UP holds routing only while the platform automatically saves the default after-call record, including storage retries. No agent confirmation is required; a break, sign-out, new call or missing phone is never overridden by automatic completion.
 type Presence struct {
 	// AgentID Whose presence this is. The cockpit needs it to tell its own party from the other side on a call where both parties are agents — an internal extension-to-extension call reaches both of them through /calls/mine, and picking the first party that happens to carry an agentId shows one agent the other one's state.
 	AgentID openapi_types.UUID `json:"agentId"`
@@ -2941,6 +3500,196 @@ type RosterList struct {
 	Items []RosterEntry `json:"items"`
 }
 
+// ScheduledTask Configured task and its latest observation.
+type ScheduledTask struct {
+	// AvailableAgentCount Number of currently available agents, when known.
+	AvailableAgentCount *int `json:"availableAgentCount,omitempty"`
+
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
+	Channel ScheduledTaskChannel `json:"channel"`
+
+	// DIDID The entry number used by an older client to configure this task, when present.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	DIDID *openapi_types.UUID `json:"didId,omitempty"`
+
+	// DSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
+	DSHNotification *ScheduledTaskDSHNotification `json:"dshNotification,omitempty"`
+
+	// FlowID The bot flow monitored by this task. Absent if a legacy task's number could not be mapped to a bot.
+	FlowID *openapi_types.UUID `json:"flowId,omitempty"`
+
+	// IsEnabled Whether monitoring is enabled.
+	IsEnabled bool `json:"isEnabled"`
+
+	// LastCheckedAt When the task was last checked.
+	LastCheckedAt *time.Time `json:"lastCheckedAt,omitempty"`
+
+	// Name Task name.
+	Name string `json:"name"`
+
+	// QueueID The first queue in the monitored set, retained for older clients.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	QueueID openapi_types.UUID `json:"queueId"`
+
+	// QueueIDs Distinct fallback queue IDs in the task's latest stored observation or configuration.
+	QueueIDs []openapi_types.UUID `json:"queueIds"`
+
+	// Recipients SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.
+	Recipients []string `json:"recipients"`
+
+	// SMSContent The custom SMS body, when configured.
+	SMSContent *string `json:"smsContent,omitempty"`
+
+	// Status The latest observation of a scheduled task.
+	Status ScheduledTaskStatus `json:"status"`
+
+	// TaskID Scheduled task identifier.
+	TaskID openapi_types.UUID `json:"taskId"`
+
+	// ThresholdSec Seconds without available agents required before alerting.
+	ThresholdSec int `json:"thresholdSec"`
+
+	// Type The condition the task monitors.
+	Type ScheduledTaskType `json:"type"`
+
+	// UnavailableSinceAt Start of the current confirmed period without available agents.
+	UnavailableSinceAt *time.Time `json:"unavailableSinceAt,omitempty"`
+
+	// Window An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.
+	Window *ScheduledTaskWindow `json:"window,omitempty"`
+}
+
+// ScheduledTaskChannel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
+type ScheduledTaskChannel string
+
+// ScheduledTaskDelivery The latest outcome for one recipient of a scheduled notification.
+type ScheduledTaskDelivery struct {
+	// Attempts Number of send attempts.
+	Attempts int `json:"attempts"`
+
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
+	Channel ScheduledTaskChannel `json:"channel"`
+
+	// CreatedAt When delivery was enqueued.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// DeliveryID Delivery identifier.
+	DeliveryID openapi_types.UUID `json:"deliveryId"`
+
+	// IsTest Whether the delivery was requested as a test.
+	IsTest bool `json:"isTest"`
+
+	// LastError A stable failure code with an optional provider return code.
+	LastError *string `json:"lastError,omitempty"`
+
+	// ProviderMessageID Gateway record identifier when available.
+	ProviderMessageID *string `json:"providerMessageId,omitempty"`
+
+	// Recipient Notification destination.
+	Recipient string `json:"recipient"`
+
+	// Status The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+	Status ScheduledTaskDeliveryStatus `json:"status"`
+
+	// UpdatedAt When delivery was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// ScheduledTaskDeliveryList Recent task deliveries, newest first.
+type ScheduledTaskDeliveryList struct {
+	// Items Notification deliveries.
+	Items []ScheduledTaskDelivery `json:"items"`
+}
+
+// ScheduledTaskDeliveryStatus The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+type ScheduledTaskDeliveryStatus string
+
+// ScheduledTaskDSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
+type ScheduledTaskDSHNotification struct {
+	// ChannelCode Hotel channel number supplied by the caller, for example 10190. Required to save or test DSH tasks. Kept as a string to preserve leading zeros. Missing on legacy tasks that need configuration.
+	ChannelCode *string `json:"channelCode,omitempty"`
+
+	// TargetType USER sends to raw numeric employee UIDs, rendered as uid_hotel_channelCode at the MCP boundary. DEPARTMENT sends to exact department names including descendants. ALL sends to everyone in the selected hotel channel and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
+	TargetType ScheduledTaskDSHNotificationTargetType `json:"targetType"`
+
+	// Text Optional literal notification body for alerts and tests. Empty uses the default queue availability message.
+	Text *string `json:"text,omitempty"`
+
+	// Title Optional notification title. Empty uses the task name with an alert or test prefix.
+	Title *string `json:"title,omitempty"`
+}
+
+// ScheduledTaskDSHNotificationTargetType USER sends to raw numeric employee UIDs, rendered as uid_hotel_channelCode at the MCP boundary. DEPARTMENT sends to exact department names including descendants. ALL sends to everyone in the selected hotel channel and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
+type ScheduledTaskDSHNotificationTargetType string
+
+// ScheduledTaskList Configured tasks and channels this deployment can use.
+type ScheduledTaskList struct {
+	// AvailableChannels Channels configured for sending.
+	AvailableChannels []ScheduledTaskChannel `json:"availableChannels"`
+
+	// Items Scheduled tasks.
+	Items []ScheduledTask `json:"items"`
+}
+
+// ScheduledTaskStatus The latest observation of a scheduled task.
+type ScheduledTaskStatus string
+
+// ScheduledTaskType The condition the task monitors.
+type ScheduledTaskType string
+
+// ScheduledTaskWindow An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.
+type ScheduledTaskWindow struct {
+	// EndTime Exclusive local end in HH:mm, different from startTime.
+	EndTime string `json:"endTime"`
+
+	// StartTime Inclusive local start in HH:mm.
+	StartTime string `json:"startTime"`
+
+	// Timezone IANA time zone, for example Asia/Shanghai.
+	Timezone string `json:"timezone"`
+}
+
+// ScheduledTaskWrite Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients.
+type ScheduledTaskWrite struct {
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
+	Channel ScheduledTaskChannel `json:"channel"`
+
+	// DIDID Legacy bot selector. The task still monitors all eligible queues of the DID's flow.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	DIDID *openapi_types.UUID `json:"didId,omitempty"`
+
+	// DSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
+	DSHNotification *ScheduledTaskDSHNotification `json:"dshNotification,omitempty"`
+
+	// FlowID The bot flow to monitor across all enabled inbound numbers.
+	FlowID *openapi_types.UUID `json:"flowId,omitempty"`
+
+	// IsEnabled Whether monitoring is enabled. Omit to create a disabled task.
+	IsEnabled *bool `json:"isEnabled,omitempty"`
+
+	// Name Task name.
+	Name string `json:"name"`
+
+	// QueueID Legacy compatibility field. If supplied it must be a queue in the bot's fallback queue set and does not narrow monitoring.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	QueueID *openapi_types.UUID `json:"queueId,omitempty"`
+
+	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool.
+	Recipients []string `json:"recipients"`
+
+	// SMSContent Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters.
+	SMSContent *string `json:"smsContent,omitempty"`
+
+	// ThresholdSec How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
+	ThresholdSec *int `json:"thresholdSec,omitempty"`
+
+	// Type The condition the task monitors.
+	Type ScheduledTaskType `json:"type"`
+
+	// Window An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.
+	Window *ScheduledTaskWindow `json:"window,omitempty"`
+}
+
 // SIPSession The credentials one agent's phone registers with. The platform mints them; nobody types them into a handset. The plaintext password is generated server-side, hashed into a1Hash and discarded, so it appears in no response, no log and no table.
 //
 // One active SIP session per agent: issuing a new one replaces the previous, and the previous registration is flushed from the switch.
@@ -3058,6 +3807,20 @@ type SSEEvent struct {
 // SSEEventType Every event name on the stream. PARTY_* are leg-scoped, CALL_* call-scoped, CAMPAIGN_* describe an outbound campaign (supervision only). SYSTEM_* stream-control. DEVICE_* report a phone on two independent axes and name one transition each: REGISTERED/UNREGISTERED say whether a SIP registration exists, REACHABLE/UNREACHABLE whether the registered phone still answers the switch's OPTIONS ping. A registered phone that stops answering is the agent-side failure that matters most — it looks exactly like a working one — so it has a name of its own rather than borrowing UNREGISTERED.
 type SSEEventType string
 
+// SSEModelAccountUsagePayload defines model for SseModelAccountUsagePayload.
+type SSEModelAccountUsagePayload struct {
+	Accounts []struct {
+		AccountID      openapi_types.UUID `json:"accountId"`
+		ActiveSessions int                `json:"activeSessions"`
+		KeyHint        string             `json:"keyHint"`
+		Name           string             `json:"name"`
+		SessionStarts  int                `json:"sessionStarts"`
+		TpmLimit       int                `json:"tpmLimit"`
+		TpmUsed        int64              `json:"tpmUsed"`
+	} `json:"accounts"`
+	SampledAt time.Time `json:"sampledAt"`
+}
+
 // SSEQueueCountPayload Payload of QUEUE_COUNT: how many callers are waiting in the queue named on the envelope's queueId, published whenever that number moves.
 type SSEQueueCountPayload struct {
 	// LongestWaitAt When the longest-waiting caller joined; absent when nobody is waiting.
@@ -3152,6 +3915,121 @@ type StaffedQueue struct {
 
 // Strategy How a queue picks among the agents staffing it, in platform vocabulary; the switch spelling is a boundary translation.
 type Strategy string
+
+// SwitchAction defines model for SwitchAction.
+type SwitchAction struct {
+	Application string `json:"application"`
+	Data        string `json:"data"`
+}
+
+// SwitchCondition defines model for SwitchCondition.
+type SwitchCondition struct {
+	Break      *string `json:"break,omitempty"`
+	Expression string  `json:"expression"`
+	Field      string  `json:"field"`
+}
+
+// SwitchDialplan defines model for SwitchDialplan.
+type SwitchDialplan struct {
+	Available bool                    `json:"available"`
+	Contexts  []SwitchDialplanContext `json:"contexts"`
+	Files     *[]string               `json:"files,omitempty"`
+	Source    string                  `json:"source"`
+	Warnings  []string                `json:"warnings"`
+}
+
+// SwitchDialplanContext defines model for SwitchDialplanContext.
+type SwitchDialplanContext struct {
+	Name  string               `json:"name"`
+	Rules []SwitchDialplanRule `json:"rules"`
+}
+
+// SwitchDialplanRule defines model for SwitchDialplanRule.
+type SwitchDialplanRule struct {
+	Actions    []SwitchAction               `json:"actions"`
+	Conditions []SwitchCondition            `json:"conditions"`
+	File       string                       `json:"file"`
+	ID         string                       `json:"id"`
+	IsDynamic  bool                         `json:"isDynamic"`
+	Name       string                       `json:"name"`
+	Target     *string                      `json:"target,omitempty"`
+	TargetKind SwitchDialplanRuleTargetKind `json:"targetKind"`
+}
+
+// SwitchDialplanRuleTargetKind defines model for SwitchDialplanRule.TargetKind.
+type SwitchDialplanRuleTargetKind string
+
+// SwitchGateway defines model for SwitchGateway.
+type SwitchGateway struct {
+	Address *string `json:"address,omitempty"`
+	IsUp    bool    `json:"isUp"`
+	Name    string  `json:"name"`
+	Profile string  `json:"profile"`
+	State   string  `json:"state"`
+}
+
+// SwitchMatchRequest defines model for SwitchMatchRequest.
+type SwitchMatchRequest struct {
+	Context SwitchMatchRequestContext `json:"context"`
+	Number  string                    `json:"number"`
+}
+
+// SwitchMatchRequestContext defines model for SwitchMatchRequest.Context.
+type SwitchMatchRequestContext string
+
+// SwitchMatchResult defines model for SwitchMatchResult.
+type SwitchMatchResult struct {
+	Matched    bool                        `json:"matched"`
+	Note       *string                     `json:"note,omitempty"`
+	Number     string                      `json:"number"`
+	Steps      []SwitchMatchStep           `json:"steps"`
+	Target     *string                     `json:"target,omitempty"`
+	TargetKind SwitchMatchResultTargetKind `json:"targetKind"`
+}
+
+// SwitchMatchResultTargetKind defines model for SwitchMatchResult.TargetKind.
+type SwitchMatchResultTargetKind string
+
+// SwitchMatchStep defines model for SwitchMatchStep.
+type SwitchMatchStep struct {
+	Captures    *[]string                 `json:"captures,omitempty"`
+	Context     string                    `json:"context"`
+	File        string                    `json:"file"`
+	NextContext *string                   `json:"nextContext,omitempty"`
+	Note        *string                   `json:"note,omitempty"`
+	RuleName    string                    `json:"ruleName"`
+	Target      *string                   `json:"target,omitempty"`
+	TargetKind  SwitchMatchStepTargetKind `json:"targetKind"`
+}
+
+// SwitchMatchStepTargetKind defines model for SwitchMatchStep.TargetKind.
+type SwitchMatchStepTargetKind string
+
+// SwitchRegistration defines model for SwitchRegistration.
+type SwitchRegistration struct {
+	Agent       *string `json:"agent,omitempty"`
+	AuthUser    *string `json:"authUser,omitempty"`
+	Contact     *string `json:"contact,omitempty"`
+	ExpiresAt   *string `json:"expiresAt,omitempty"`
+	Extension   string  `json:"extension"`
+	Host        *string `json:"host,omitempty"`
+	IP          *string `json:"ip,omitempty"`
+	IsReachable bool    `json:"isReachable"`
+	PingStatus  *string `json:"pingStatus,omitempty"`
+	Port        *int    `json:"port,omitempty"`
+	Profile     string  `json:"profile"`
+	Status      *string `json:"status,omitempty"`
+	Transport   *string `json:"transport,omitempty"`
+}
+
+// SwitchSnapshot defines model for SwitchSnapshot.
+type SwitchSnapshot struct {
+	Dialplan      SwitchDialplan       `json:"dialplan"`
+	Gateways      []SwitchGateway      `json:"gateways"`
+	GeneratedAt   time.Time            `json:"generatedAt"`
+	Registrations []SwitchRegistration `json:"registrations"`
+	Warnings      *[]string            `json:"warnings,omitempty"`
+}
 
 // SystemHealth defines model for SystemHealth.
 type SystemHealth struct {
@@ -3378,6 +4256,9 @@ type WebhookCDRDelivery struct {
 
 	// SubscriptionID The webhook subscription this delivery belongs to.
 	SubscriptionID openapi_types.UUID `json:"subscriptionId"`
+
+	// Tasks AI-recorded callback tasks (take_message) filed during the call, newest first.
+	Tasks *[]WebhookTask `json:"tasks,omitempty"`
 }
 
 // WebhookDelivery One attempt-set at delivering one revision of one call's CDR to one subscription.
@@ -3426,7 +4307,9 @@ type WebhookFilter struct {
 
 // WebhookSubscription A place finished calls are delivered to. authToken is never returned: the customer supplied it and already has it, so there is nothing to hand back (design 09 §8).
 type WebhookSubscription struct {
-	CreatedAt time.Time `json:"createdAt"`
+	// BodyTemplate Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written.
+	BodyTemplate string    `json:"bodyTemplate"`
+	CreatedAt    time.Time `json:"createdAt"`
 
 	// Filter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 §5).
 	Filter WebhookFilter `json:"filter"`
@@ -3456,6 +4339,9 @@ type WebhookSubscriptionWrite struct {
 	// AuthToken The customer's own credential, presented as `Authorization: Bearer <token>` on every delivery. It is theirs, not one of this deployment's own API keys, which point the other way and must never be used here (design 09 §8).
 	AuthToken *string `json:"authToken,omitempty"`
 
+	// BodyTemplate Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}), {tasks}, and {taskMessages} (all task messages joined by ｜). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written.
+	BodyTemplate *string `json:"bodyTemplate,omitempty"`
+
 	// Filter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 §5).
 	Filter    *WebhookFilter `json:"filter,omitempty"`
 	IsEnabled *bool          `json:"isEnabled,omitempty"`
@@ -3465,10 +4351,19 @@ type WebhookSubscriptionWrite struct {
 	URL string `json:"url"`
 }
 
+// WebhookTask defines model for WebhookTask.
+type WebhookTask struct {
+	CreatedAt   time.Time          `json:"createdAt"`
+	ID          openapi_types.UUID `json:"id"`
+	Message     string             `json:"message"`
+	PhoneNumber string             `json:"phoneNumber"`
+	Status      string             `json:"status"`
+}
+
 // Weekday defines model for Weekday.
 type Weekday string
 
-// WrapUp One agent's after-call work for one call. The platform opens it when the call ends — a default disposition, an empty note — and the agent confirms it; isConfirmed is what separates a record somebody looked at from one nobody has. The label is captured at filing time so the record survives later edits to the vocabulary.
+// WrapUp One agent's after-call record for one call. The platform saves the default disposition and an empty note automatically when the call ends, then releases after-call work without requiring agent confirmation. isConfirmed remains false for automatic records; true means an agent explicitly confirmed the record through the API. The label is captured at filing time so the record survives later edits to the vocabulary.
 type WrapUp struct {
 	AgentID          openapi_types.UUID `json:"agentId"`
 	CreatedAt        time.Time          `json:"createdAt"`
@@ -3537,6 +4432,23 @@ type ListAuditLogsParams struct {
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
 
 	// To Exclusive upper bound on occurredAt.
+	To     *time.Time `form:"to,omitempty" json:"to,omitempty"`
+	Limit  *int       `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int       `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListCallbackReconciliationsParams defines parameters for ListCallbackReconciliations.
+type ListCallbackReconciliationsParams struct {
+	Status *CallbackReconciliationStatus `form:"status,omitempty" json:"status,omitempty"`
+	CallID *openapi_types.UUID           `form:"callId,omitempty" json:"callId,omitempty"`
+
+	// HasCreatedCallbacks True returns jobs that created at least one callback; false returns jobs that created none.
+	HasCreatedCallbacks *bool `form:"hasCreatedCallbacks,omitempty" json:"hasCreatedCallbacks,omitempty"`
+
+	// From Include jobs created at or after this instant.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Include jobs created before this instant.
 	To     *time.Time `form:"to,omitempty" json:"to,omitempty"`
 	Limit  *int       `form:"limit,omitempty" json:"limit,omitempty"`
 	Offset *int       `form:"offset,omitempty" json:"offset,omitempty"`
@@ -3676,6 +4588,11 @@ type StreamEventsParams struct {
 	LastEventIDHeader *int64 `json:"Last-Event-ID,omitempty"`
 }
 
+// ListModelTpmEventsParams defines parameters for ListModelTpmEvents.
+type ListModelTpmEventsParams struct {
+	Page *int `form:"page,omitempty" json:"page,omitempty"`
+}
+
 // GetReportDailyParams defines parameters for GetReportDaily.
 type GetReportDailyParams struct {
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
@@ -3705,6 +4622,72 @@ type GetReportQueuesParams struct {
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
 	To   *time.Time `form:"to,omitempty" json:"to,omitempty"`
 }
+
+// GetSystemLogCallTraceParams defines parameters for GetSystemLogCallTrace.
+type GetSystemLogCallTraceParams struct {
+	// CallID Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.
+	CallID string `form:"callId" json:"callId"`
+}
+
+// GetSystemLogCallbackTasksParams defines parameters for GetSystemLogCallbackTasks.
+type GetSystemLogCallbackTasksParams struct {
+	// CallID Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.
+	CallID string `form:"callId" json:"callId"`
+}
+
+// StreamSystemLogsParams defines parameters for StreamSystemLogs.
+type StreamSystemLogsParams struct {
+	// Tail Number of recent records to replay on a new connection.
+	Tail *int `form:"tail,omitempty" json:"tail,omitempty"`
+
+	// LastEventID Opaque resume ID from the last received viewer event.
+	LastEventID *string `json:"Last-Event-ID,omitempty"`
+}
+
+// GetSystemLogHistoryParams defines parameters for GetSystemLogHistory.
+type GetSystemLogHistoryParams struct {
+	// Text Filter or page setting: text.
+	Text *string `form:"text,omitempty" json:"text,omitempty"`
+
+	// Event Filter or page setting: event.
+	Event *string `form:"event,omitempty" json:"event,omitempty"`
+
+	// CallID Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.
+	CallID *string `form:"callId,omitempty" json:"callId,omitempty"`
+
+	// SIPCallID Filter or page setting: sipCallId.
+	SIPCallID *string `form:"sipCallId,omitempty" json:"sipCallId,omitempty"`
+
+	// RequestID Filter or page setting: requestId.
+	RequestID *string `form:"requestId,omitempty" json:"requestId,omitempty"`
+
+	// ChannelID Filter or page setting: channelId.
+	ChannelID *string `form:"channelId,omitempty" json:"channelId,omitempty"`
+
+	// Level Filter or page setting: level.
+	Level *string `form:"level,omitempty" json:"level,omitempty"`
+
+	// Group Filter or page setting: group.
+	Group *string `form:"group,omitempty" json:"group,omitempty"`
+
+	// From Inclusive time bound in ISO 8601 with a timezone.
+	From *string `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Inclusive time bound in ISO 8601 with a timezone.
+	To *string `form:"to,omitempty" json:"to,omitempty"`
+
+	// Cursor Opaque cursor returned by the preceding history page.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Events Exact event names, repeated for multiple selections.
+	Events *[]string `form:"events,omitempty" json:"events,omitempty"`
+
+	// Limit Filter or page setting: limit.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetSystemLogViewerAssetParamsAsset defines parameters for GetSystemLogViewerAsset.
+type GetSystemLogViewerAssetParamsAsset string
 
 // ListTestNumbersParams defines parameters for ListTestNumbers.
 type ListTestNumbersParams struct {
@@ -3739,6 +4722,9 @@ type CreateAgentJSONRequestBody = AgentWrite
 
 // UpdateAgentJSONRequestBody defines body for UpdateAgent for application/json ContentType.
 type UpdateAgentJSONRequestBody = AgentWrite
+
+// SaveAlertPromptJSONRequestBody defines body for SaveAlertPrompt for application/json ContentType.
+type SaveAlertPromptJSONRequestBody = AlertPromptWrite
 
 // CreateAPIKeyJSONRequestBody defines body for CreateAPIKey for application/json ContentType.
 type CreateAPIKeyJSONRequestBody = APIKeyWrite
@@ -3806,6 +4792,15 @@ type UpdateFlowDraftJSONRequestBody = FlowDraftWrite
 // PublishFlowJSONRequestBody defines body for PublishFlow for application/json ContentType.
 type PublishFlowJSONRequestBody = FlowPublish
 
+// CreateModelAccountJSONRequestBody defines body for CreateModelAccount for application/json ContentType.
+type CreateModelAccountJSONRequestBody = ModelAccountCreate
+
+// UpdateModelAccountJSONRequestBody defines body for UpdateModelAccount for application/json ContentType.
+type UpdateModelAccountJSONRequestBody = ModelAccountUpdate
+
+// UpdateModelSettingsJSONRequestBody defines body for UpdateModelSettings for application/json ContentType.
+type UpdateModelSettingsJSONRequestBody = ModelSettingsUpdate
+
 // CreateQueueJSONRequestBody defines body for CreateQueue for application/json ContentType.
 type CreateQueueJSONRequestBody = QueueWrite
 
@@ -3817,6 +4812,15 @@ type StaffQueueJSONRequestBody = StaffQueueRequest
 
 // CreateRecordingReviewJSONRequestBody defines body for CreateRecordingReview for application/json ContentType.
 type CreateRecordingReviewJSONRequestBody = CreateReviewRequest
+
+// CreateScheduledTaskJSONRequestBody defines body for CreateScheduledTask for application/json ContentType.
+type CreateScheduledTaskJSONRequestBody = ScheduledTaskWrite
+
+// UpdateScheduledTaskJSONRequestBody defines body for UpdateScheduledTask for application/json ContentType.
+type UpdateScheduledTaskJSONRequestBody = ScheduledTaskWrite
+
+// MatchSwitchNumberJSONRequestBody defines body for MatchSwitchNumber for application/json ContentType.
+type MatchSwitchNumberJSONRequestBody = SwitchMatchRequest
 
 // CreateTestNumberJSONRequestBody defines body for CreateTestNumber for application/json ContentType.
 type CreateTestNumberJSONRequestBody = TestNumberWrite
@@ -3862,7 +4866,7 @@ type ServerInterface interface {
 	// CreateAgentSIPSession Issue the phone credentials for this agent
 	// (POST /agent/sip-session)
 	CreateAgentSIPSession(w http.ResponseWriter, r *http.Request)
-	// GetAgentWrapUp The after-call work waiting on the caller
+	// GetAgentWrapUp The agent's latest after-call record
 	// (GET /agent/wrap-up)
 	GetAgentWrapUp(w http.ResponseWriter, r *http.Request)
 	// AgentWrapUp Confirm after-call work
@@ -3883,6 +4887,15 @@ type ServerInterface interface {
 	// ForceLogoutAgent Sign somebody else out
 	// (POST /agents/{agentId}/force-logout)
 	ForceLogoutAgent(w http.ResponseWriter, r *http.Request, agentID openapi_types.UUID)
+	// ListAlertPrompts List upgrade-alert prompts
+	// (GET /alert-prompts)
+	ListAlertPrompts(w http.ResponseWriter, r *http.Request)
+	// DeleteAlertPrompt Delete an upgrade-alert prompt
+	// (DELETE /alert-prompts/{key})
+	DeleteAlertPrompt(w http.ResponseWriter, r *http.Request, key string)
+	// SaveAlertPrompt Create or replace an upgrade-alert prompt
+	// (PUT /alert-prompts/{key})
+	SaveAlertPrompt(w http.ResponseWriter, r *http.Request, key string)
 	// ListAPIKeys All API keys
 	// (GET /api-keys)
 	ListAPIKeys(w http.ResponseWriter, r *http.Request)
@@ -3910,6 +4923,12 @@ type ServerInterface interface {
 	// GetMe The signed-in identity
 	// (GET /auth/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListCallbackReconciliations Page callback reconciliation jobs
+	// (GET /callback-reconciliations)
+	ListCallbackReconciliations(w http.ResponseWriter, r *http.Request, params ListCallbackReconciliationsParams)
+	// GetCallbackReconciliation One callback reconciliation job
+	// (GET /callback-reconciliations/{callId})
+	GetCallbackReconciliation(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID)
 	// ListCallbacks Page the promise queue
 	// (GET /callbacks)
 	ListCallbacks(w http.ResponseWriter, r *http.Request, params ListCallbacksParams)
@@ -4105,6 +5124,30 @@ type ServerInterface interface {
 	// GetFlowRevision One revision, with its spec
 	// (GET /flows/{flowId}/revisions/{revisionId})
 	GetFlowRevision(w http.ResponseWriter, r *http.Request, flowID openapi_types.UUID, revisionID openapi_types.UUID)
+	// ListModelAccounts List model accounts
+	// (GET /model-accounts)
+	ListModelAccounts(w http.ResponseWriter, r *http.Request)
+	// CreateModelAccount Add a model account
+	// (POST /model-accounts)
+	CreateModelAccount(w http.ResponseWriter, r *http.Request)
+	// DeleteModelAccount Delete a model account
+	// (DELETE /model-accounts/{accountId})
+	DeleteModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID)
+	// UpdateModelAccount Update a model account
+	// (PATCH /model-accounts/{accountId})
+	UpdateModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID)
+	// TestModelAccount Test a model account connection
+	// (POST /model-accounts/{accountId}/test)
+	TestModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID)
+	// GetModelSettings Read model defaults
+	// (GET /model-settings)
+	GetModelSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateModelSettings Update model defaults
+	// (PUT /model-settings)
+	UpdateModelSettings(w http.ResponseWriter, r *http.Request)
+	// ListModelTpmEvents List TPM limit events
+	// (GET /model-tpm-events)
+	ListModelTpmEvents(w http.ResponseWriter, r *http.Request, params ListModelTpmEventsParams)
 	// GetOpenAPI This contract
 	// (GET /openapi.json)
 	GetOpenAPI(w http.ResponseWriter, r *http.Request)
@@ -4147,6 +5190,48 @@ type ServerInterface interface {
 	// GetReportQueues Per-queue aggregates
 	// (GET /reports/queues)
 	GetReportQueues(w http.ResponseWriter, r *http.Request, params GetReportQueuesParams)
+	// ListScheduledTasks List scheduled tasks
+	// (GET /scheduled-tasks)
+	ListScheduledTasks(w http.ResponseWriter, r *http.Request)
+	// CreateScheduledTask Create a scheduled task
+	// (POST /scheduled-tasks)
+	CreateScheduledTask(w http.ResponseWriter, r *http.Request)
+	// DeleteScheduledTask Delete a scheduled task
+	// (DELETE /scheduled-tasks/{taskId})
+	DeleteScheduledTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// UpdateScheduledTask Update a scheduled task
+	// (PUT /scheduled-tasks/{taskId})
+	UpdateScheduledTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// ListScheduledTaskDeliveries List recent notification deliveries
+	// (GET /scheduled-tasks/{taskId}/deliveries)
+	ListScheduledTaskDeliveries(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// TestScheduledTaskNotification Enqueue a test notification
+	// (POST /scheduled-tasks/{taskId}/test-notification)
+	TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// GetSwitch Read the switch SIP view
+	// (GET /switch)
+	GetSwitch(w http.ResponseWriter, r *http.Request)
+	// MatchSwitchNumber Test a number against the dialplan
+	// (POST /switch/match)
+	MatchSwitchNumber(w http.ResponseWriter, r *http.Request)
+	// GetSystemLogCallTrace Get a call trace
+	// (GET /system-logs/call-trace)
+	GetSystemLogCallTrace(w http.ResponseWriter, r *http.Request, params GetSystemLogCallTraceParams)
+	// GetSystemLogCallbackTasks Get a call's callback tasks
+	// (GET /system-logs/callback-tasks)
+	GetSystemLogCallbackTasks(w http.ResponseWriter, r *http.Request, params GetSystemLogCallbackTasksParams)
+	// StreamSystemLogs Stream application logs
+	// (GET /system-logs/events)
+	StreamSystemLogs(w http.ResponseWriter, r *http.Request, params StreamSystemLogsParams)
+	// GetSystemLogHistory Query retained application logs
+	// (GET /system-logs/history)
+	GetSystemLogHistory(w http.ResponseWriter, r *http.Request, params GetSystemLogHistoryParams)
+	// GetSystemLogViewer Get the system log viewer
+	// (GET /system-logs/viewer)
+	GetSystemLogViewer(w http.ResponseWriter, r *http.Request)
+	// GetSystemLogViewerAsset Get a system log viewer script
+	// (GET /system-logs/{asset})
+	GetSystemLogViewerAsset(w http.ResponseWriter, r *http.Request, asset GetSystemLogViewerAssetParamsAsset)
 	// GetSystemHealth Stream and trunk introspection
 	// (GET /system/health)
 	GetSystemHealth(w http.ResponseWriter, r *http.Request)
@@ -4237,7 +5322,7 @@ func (_ Unimplemented) CreateAgentSIPSession(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetAgentWrapUp The after-call work waiting on the caller
+// GetAgentWrapUp The agent's latest after-call record
 // (GET /agent/wrap-up)
 func (_ Unimplemented) GetAgentWrapUp(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -4276,6 +5361,24 @@ func (_ Unimplemented) UpdateAgent(w http.ResponseWriter, r *http.Request, agent
 // ForceLogoutAgent Sign somebody else out
 // (POST /agents/{agentId}/force-logout)
 func (_ Unimplemented) ForceLogoutAgent(w http.ResponseWriter, r *http.Request, agentID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListAlertPrompts List upgrade-alert prompts
+// (GET /alert-prompts)
+func (_ Unimplemented) ListAlertPrompts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteAlertPrompt Delete an upgrade-alert prompt
+// (DELETE /alert-prompts/{key})
+func (_ Unimplemented) DeleteAlertPrompt(w http.ResponseWriter, r *http.Request, key string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveAlertPrompt Create or replace an upgrade-alert prompt
+// (PUT /alert-prompts/{key})
+func (_ Unimplemented) SaveAlertPrompt(w http.ResponseWriter, r *http.Request, key string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4330,6 +5433,18 @@ func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request) {
 // GetMe The signed-in identity
 // (GET /auth/me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCallbackReconciliations Page callback reconciliation jobs
+// (GET /callback-reconciliations)
+func (_ Unimplemented) ListCallbackReconciliations(w http.ResponseWriter, r *http.Request, params ListCallbackReconciliationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCallbackReconciliation One callback reconciliation job
+// (GET /callback-reconciliations/{callId})
+func (_ Unimplemented) GetCallbackReconciliation(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4723,6 +5838,54 @@ func (_ Unimplemented) GetFlowRevision(w http.ResponseWriter, r *http.Request, f
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListModelAccounts List model accounts
+// (GET /model-accounts)
+func (_ Unimplemented) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateModelAccount Add a model account
+// (POST /model-accounts)
+func (_ Unimplemented) CreateModelAccount(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteModelAccount Delete a model account
+// (DELETE /model-accounts/{accountId})
+func (_ Unimplemented) DeleteModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateModelAccount Update a model account
+// (PATCH /model-accounts/{accountId})
+func (_ Unimplemented) UpdateModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestModelAccount Test a model account connection
+// (POST /model-accounts/{accountId}/test)
+func (_ Unimplemented) TestModelAccount(w http.ResponseWriter, r *http.Request, accountID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetModelSettings Read model defaults
+// (GET /model-settings)
+func (_ Unimplemented) GetModelSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateModelSettings Update model defaults
+// (PUT /model-settings)
+func (_ Unimplemented) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListModelTpmEvents List TPM limit events
+// (GET /model-tpm-events)
+func (_ Unimplemented) ListModelTpmEvents(w http.ResponseWriter, r *http.Request, params ListModelTpmEventsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetOpenAPI This contract
 // (GET /openapi.json)
 func (_ Unimplemented) GetOpenAPI(w http.ResponseWriter, r *http.Request) {
@@ -4804,6 +5967,90 @@ func (_ Unimplemented) GetReportOverview(w http.ResponseWriter, r *http.Request,
 // GetReportQueues Per-queue aggregates
 // (GET /reports/queues)
 func (_ Unimplemented) GetReportQueues(w http.ResponseWriter, r *http.Request, params GetReportQueuesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListScheduledTasks List scheduled tasks
+// (GET /scheduled-tasks)
+func (_ Unimplemented) ListScheduledTasks(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateScheduledTask Create a scheduled task
+// (POST /scheduled-tasks)
+func (_ Unimplemented) CreateScheduledTask(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteScheduledTask Delete a scheduled task
+// (DELETE /scheduled-tasks/{taskId})
+func (_ Unimplemented) DeleteScheduledTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateScheduledTask Update a scheduled task
+// (PUT /scheduled-tasks/{taskId})
+func (_ Unimplemented) UpdateScheduledTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListScheduledTaskDeliveries List recent notification deliveries
+// (GET /scheduled-tasks/{taskId}/deliveries)
+func (_ Unimplemented) ListScheduledTaskDeliveries(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestScheduledTaskNotification Enqueue a test notification
+// (POST /scheduled-tasks/{taskId}/test-notification)
+func (_ Unimplemented) TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSwitch Read the switch SIP view
+// (GET /switch)
+func (_ Unimplemented) GetSwitch(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// MatchSwitchNumber Test a number against the dialplan
+// (POST /switch/match)
+func (_ Unimplemented) MatchSwitchNumber(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogCallTrace Get a call trace
+// (GET /system-logs/call-trace)
+func (_ Unimplemented) GetSystemLogCallTrace(w http.ResponseWriter, r *http.Request, params GetSystemLogCallTraceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogCallbackTasks Get a call's callback tasks
+// (GET /system-logs/callback-tasks)
+func (_ Unimplemented) GetSystemLogCallbackTasks(w http.ResponseWriter, r *http.Request, params GetSystemLogCallbackTasksParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StreamSystemLogs Stream application logs
+// (GET /system-logs/events)
+func (_ Unimplemented) StreamSystemLogs(w http.ResponseWriter, r *http.Request, params StreamSystemLogsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogHistory Query retained application logs
+// (GET /system-logs/history)
+func (_ Unimplemented) GetSystemLogHistory(w http.ResponseWriter, r *http.Request, params GetSystemLogHistoryParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogViewer Get the system log viewer
+// (GET /system-logs/viewer)
+func (_ Unimplemented) GetSystemLogViewer(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemLogViewerAsset Get a system log viewer script
+// (GET /system-logs/{asset})
+func (_ Unimplemented) GetSystemLogViewerAsset(w http.ResponseWriter, r *http.Request, asset GetSystemLogViewerAssetParamsAsset) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5132,6 +6379,72 @@ func (siw *ServerInterfaceWrapper) ForceLogoutAgent(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListAlertPrompts operation middleware
+func (siw *ServerInterfaceWrapper) ListAlertPrompts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAlertPrompts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAlertPrompt operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAlertPrompt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAlertPrompt(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveAlertPrompt operation middleware
+func (siw *ServerInterfaceWrapper) SaveAlertPrompt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveAlertPrompt(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAPIKeys operation middleware
 func (siw *ServerInterfaceWrapper) ListAPIKeys(w http.ResponseWriter, r *http.Request) {
 
@@ -5369,6 +6682,143 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCallbackReconciliations operation middleware
+func (siw *ServerInterfaceWrapper) ListCallbackReconciliations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCallbackReconciliationsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hasCreatedCallbacks" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hasCreatedCallbacks", r.URL.Query(), &params.HasCreatedCallbacks, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hasCreatedCallbacks"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hasCreatedCallbacks", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCallbackReconciliations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCallbackReconciliation operation middleware
+func (siw *ServerInterfaceWrapper) GetCallbackReconciliation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "callId" -------------
+	var callID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "callId", chi.URLParam(r, "callId"), &callID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCallbackReconciliation(w, r, callID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7538,6 +8988,173 @@ func (siw *ServerInterfaceWrapper) GetFlowRevision(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListModelAccounts operation middleware
+func (siw *ServerInterfaceWrapper) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListModelAccounts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateModelAccount operation middleware
+func (siw *ServerInterfaceWrapper) CreateModelAccount(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateModelAccount(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteModelAccount operation middleware
+func (siw *ServerInterfaceWrapper) DeleteModelAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", chi.URLParam(r, "accountId"), &accountID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteModelAccount(w, r, accountID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateModelAccount operation middleware
+func (siw *ServerInterfaceWrapper) UpdateModelAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", chi.URLParam(r, "accountId"), &accountID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateModelAccount(w, r, accountID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestModelAccount operation middleware
+func (siw *ServerInterfaceWrapper) TestModelAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", chi.URLParam(r, "accountId"), &accountID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestModelAccount(w, r, accountID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetModelSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetModelSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetModelSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateModelSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateModelSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateModelSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListModelTpmEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListModelTpmEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListModelTpmEventsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListModelTpmEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOpenAPI operation middleware
 func (siw *ServerInterfaceWrapper) GetOpenAPI(w http.ResponseWriter, r *http.Request) {
 
@@ -7959,6 +9576,515 @@ func (siw *ServerInterfaceWrapper) GetReportQueues(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetReportQueues(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListScheduledTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListScheduledTasks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScheduledTasks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateScheduledTask operation middleware
+func (siw *ServerInterfaceWrapper) CreateScheduledTask(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateScheduledTask(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteScheduledTask operation middleware
+func (siw *ServerInterfaceWrapper) DeleteScheduledTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteScheduledTask(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateScheduledTask operation middleware
+func (siw *ServerInterfaceWrapper) UpdateScheduledTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateScheduledTask(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListScheduledTaskDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListScheduledTaskDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScheduledTaskDeliveries(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestScheduledTaskNotification operation middleware
+func (siw *ServerInterfaceWrapper) TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestScheduledTaskNotification(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSwitch operation middleware
+func (siw *ServerInterfaceWrapper) GetSwitch(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSwitch(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MatchSwitchNumber operation middleware
+func (siw *ServerInterfaceWrapper) MatchSwitchNumber(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MatchSwitchNumber(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogCallTrace operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogCallTrace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSystemLogCallTraceParams
+
+	// ------------- Required query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogCallTrace(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogCallbackTasks operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogCallbackTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSystemLogCallbackTasksParams
+
+	// ------------- Required query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogCallbackTasks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamSystemLogs operation middleware
+func (siw *ServerInterfaceWrapper) StreamSystemLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StreamSystemLogsParams
+
+	// ------------- Optional query parameter "tail" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tail", r.URL.Query(), &params.Tail, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tail"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tail", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Last-Event-ID" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Last-Event-ID")]; found {
+		var LastEventID string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Last-Event-ID", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Last-Event-ID", valueList[0], &LastEventID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Last-Event-ID", Err: err})
+			return
+		}
+
+		params.LastEventID = &LastEventID
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamSystemLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSystemLogHistoryParams
+
+	// ------------- Optional query parameter "text" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "text", r.URL.Query(), &params.Text, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "text"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "text", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sipCallId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sipCallId", r.URL.Query(), &params.SIPCallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sipCallId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sipCallId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "requestId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "requestId", r.URL.Query(), &params.RequestID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "requestId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "requestId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "channelId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "channelId", r.URL.Query(), &params.ChannelID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "channelId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channelId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "group" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group", r.URL.Query(), &params.Group, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "events" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "events", r.URL.Query(), &params.Events, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "events"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "events", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogHistory(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogViewer operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogViewer(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogViewer(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemLogViewerAsset operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemLogViewerAsset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "asset" -------------
+	var asset GetSystemLogViewerAssetParamsAsset
+
+	err = runtime.BindStyledParameterWithOptions("simple", "asset", chi.URLParam(r, "asset"), &asset, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "asset", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemLogViewerAsset(w, r, asset)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8465,6 +10591,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/agents/{agentId}/force-logout", wrapper.ForceLogoutAgent)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/alert-prompts", wrapper.ListAlertPrompts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/alert-prompts/{key}", wrapper.DeleteAlertPrompt)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/alert-prompts/{key}", wrapper.SaveAlertPrompt)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api-keys", wrapper.ListAPIKeys)
 	})
 	r.Group(func(r chi.Router) {
@@ -8490,6 +10625,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/auth/me", wrapper.GetMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/callback-reconciliations", wrapper.ListCallbackReconciliations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/callback-reconciliations/{callId}", wrapper.GetCallbackReconciliation)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/callbacks", wrapper.ListCallbacks)
@@ -8687,6 +10828,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/flows/{flowId}/revisions/{revisionId}", wrapper.GetFlowRevision)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/model-accounts", wrapper.ListModelAccounts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/model-accounts", wrapper.CreateModelAccount)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/model-accounts/{accountId}", wrapper.DeleteModelAccount)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/model-accounts/{accountId}", wrapper.UpdateModelAccount)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/model-accounts/{accountId}/test", wrapper.TestModelAccount)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/model-settings", wrapper.GetModelSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/model-settings", wrapper.UpdateModelSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/model-tpm-events", wrapper.ListModelTpmEvents)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/openapi.json", wrapper.GetOpenAPI)
 	})
 	r.Group(func(r chi.Router) {
@@ -8727,6 +10892,48 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/reports/queues", wrapper.GetReportQueues)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/scheduled-tasks", wrapper.ListScheduledTasks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/scheduled-tasks", wrapper.CreateScheduledTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/scheduled-tasks/{taskId}", wrapper.DeleteScheduledTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/scheduled-tasks/{taskId}", wrapper.UpdateScheduledTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/scheduled-tasks/{taskId}/deliveries", wrapper.ListScheduledTaskDeliveries)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/scheduled-tasks/{taskId}/test-notification", wrapper.TestScheduledTaskNotification)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/switch", wrapper.GetSwitch)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/switch/match", wrapper.MatchSwitchNumber)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/call-trace", wrapper.GetSystemLogCallTrace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/callback-tasks", wrapper.GetSystemLogCallbackTasks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/events", wrapper.StreamSystemLogs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/history", wrapper.GetSystemLogHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/viewer", wrapper.GetSystemLogViewer)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system-logs/{asset}", wrapper.GetSystemLogViewerAsset)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/system/health", wrapper.GetSystemHealth)

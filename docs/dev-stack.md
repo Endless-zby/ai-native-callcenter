@@ -117,6 +117,9 @@ do-not-call list holds numbers outside `+1`.
 Logs go to stderr **and** to `logs/aicc-<starttime>.log`. Read the file when
 analysing a run; it is the only copy that survives the terminal.
 
+For request IDs, call searches, browser diagnostics and audio-summary fields,
+see [Reading request and call logs](logging.md).
+
 An empty database needs a first account, and a DID needs a flow:
 
 ```sh

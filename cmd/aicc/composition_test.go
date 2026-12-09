@@ -29,6 +29,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/postcall"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
+	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
@@ -272,6 +273,13 @@ func (nullPub) Publish(context.Context, events.Event, events.Scope) events.Event
 	return events.Event{}
 }
 
+type fakeCallbackReconciler struct{ calls chan uuid.UUID }
+
+func (f fakeCallbackReconciler) Enqueue(_ context.Context, callID uuid.UUID) error {
+	f.calls <- callID
+	return nil
+}
+
 // Every connection, asserted by identity rather than by "something happened".
 //
 // This is the test that would have caught three shipped defects, all of the
@@ -362,6 +370,33 @@ func TestConnectMakesEveryConnection(t *testing.T) {
 		}
 		if len(f.transcripts.closed) != 1 {
 			t.Errorf("retired %v transcripts, want 1", f.transcripts.closed)
+		}
+	})
+
+	t.Run("a finished call enqueues callback reconciliation after retiring its transcript", func(t *testing.T) {
+		with := newWiringFixture(t)
+		calls := make(chan uuid.UUID, 1)
+		with.comp.CallbackReconciler = fakeCallbackReconciler{calls: calls}
+		with.comp.connect()
+		callID := uuid.Must(uuid.NewV7())
+		with.registry.OnCallFinished(telephony.Snapshot{CallID: callID,
+			Bot: telephony.BotShare{IsSessionStarted: true}})
+		select {
+		case got := <-calls:
+			if got != callID {
+				t.Errorf("enqueued %s, want %s", got, callID)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("callback reconciliation was not enqueued")
+		}
+		if len(with.transcripts.closed) != 1 || with.transcripts.closed[0] != callID {
+			t.Errorf("transcript closed = %v, want %s before enqueue", with.transcripts.closed, callID)
+		}
+		with.registry.OnCallFinished(telephony.Snapshot{CallID: uuid.Must(uuid.NewV7())})
+		select {
+		case got := <-calls:
+			t.Fatalf("a call with no started AI session was enqueued: %s", got)
+		case <-time.After(20 * time.Millisecond):
 		}
 	})
 
@@ -559,12 +594,14 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&campaign.Service{},
 		&store.LedgerStore{},
 		&store.FlowStore{},
+		&store.Store{},
 		&store.AccountStore{},
 		&telephony.Adapter{},
 		fakeStreamer{},
 		&store.LedgerStore{},
 		&outbound.Service{},
 		&store.WebhookStore{},
+		&scheduledtask.Service{},
 		httpapi.APIKeys{APIKeyStore: &store.APIKeyStore{}},
 		&sipsession.Service{},
 		&postcall.Service{},
@@ -610,8 +647,14 @@ func TestEveryBotDependencyIsPlumbed(t *testing.T) {
 		"86",
 		phonenum.FormNational,
 		ratemeter.New(nil, ratemeter.Config{}),
+		// A setting the command must carry through, not a zero value: the
+		// assertion below refuses a field left unset.
+		true,
 	)
 
+	// The caller supplies the database-backed source; botConfig itself is not
+	// allowed to know about the store, so the composition root sets it here.
+	cfg.ModelConfig = &store.Store{}
 	// The greeting gate is exempt only when unset, which is a real setting
 	// (today's behaviour); here it is set, so it has to arrive.
 	if missing := zeroFields(cfg, "Logger"); len(missing) > 0 {
@@ -675,7 +718,7 @@ func TestBotConfigCarriesTheGreetingMediaWait(t *testing.T) {
 			}
 			got := botConfig(botUAS(cfg, nil), nil, nil, nil, nil, nil, nil, provider.Profile{},
 				nil, nil, nil, nil, nil, cfg.IsBotGreetingGated, cfg.BotGreetingMediaWait, cfg.BotNoInputTimeout,
-				cfg.BotMaxCallDuration, cfg.BotEchoDumpDir, cfg.IsBotEchoSuppressionEnabled, cfg.DefaultCountryCode, cfg.OutboundDialForm, nil)
+				cfg.BotMaxCallDuration, cfg.BotEchoDumpDir, cfg.IsBotEchoSuppressionEnabled, cfg.DefaultCountryCode, cfg.OutboundDialForm, nil, false)
 			if got.IsGreetingGated != tc.wantGated || got.GreetingMediaWait != tc.wantWait {
 				t.Errorf("orchestrator gate = %v, %s, want %v, %s",
 					got.IsGreetingGated, got.GreetingMediaWait, tc.wantGated, tc.wantWait)
@@ -709,7 +752,7 @@ func TestBotConfigCarriesTheNoInputTimeout(t *testing.T) {
 			}
 			got := botConfig(botUAS(cfg, nil), nil, nil, nil, nil, nil, nil, provider.Profile{},
 				nil, nil, nil, nil, nil, cfg.IsBotGreetingGated, cfg.BotGreetingMediaWait, cfg.BotNoInputTimeout,
-				cfg.BotMaxCallDuration, cfg.BotEchoDumpDir, cfg.IsBotEchoSuppressionEnabled, cfg.DefaultCountryCode, cfg.OutboundDialForm, nil)
+				cfg.BotMaxCallDuration, cfg.BotEchoDumpDir, cfg.IsBotEchoSuppressionEnabled, cfg.DefaultCountryCode, cfg.OutboundDialForm, nil, false)
 			if got.NoInput != tc.want {
 				t.Errorf("orchestrator NoInput = %s, want %s", got.NoInput, tc.want)
 			}
@@ -744,9 +787,43 @@ func TestBotConfigCarriesTheMaxCallDuration(t *testing.T) {
 			got := botConfig(botUAS(cfg, nil), nil, nil, nil, nil, nil, nil, provider.Profile{},
 				nil, nil, nil, nil, nil, cfg.IsBotGreetingGated, cfg.BotGreetingMediaWait, cfg.BotNoInputTimeout,
 				cfg.BotMaxCallDuration, cfg.BotEchoDumpDir, cfg.IsBotEchoSuppressionEnabled, cfg.DefaultCountryCode,
-				cfg.OutboundDialForm, nil)
+				cfg.OutboundDialForm, nil, false)
 			if got.MaxCallDuration != tc.want {
 				t.Errorf("orchestrator MaxCallDuration = %s, want %s", got.MaxCallDuration, tc.want)
+			}
+		})
+	}
+}
+
+// The provider's own web search must come from configuration, off by default.
+func TestBotConfigCarriesTheSearchFlag(t *testing.T) {
+	cases := []struct {
+		name  string
+		value *string
+		want  bool
+	}{
+		{"unset is off", nil, false},
+		{"a deployment's value", ptr("true"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("AICC_ENV", "dev")
+			if tc.value == nil {
+				t.Setenv("AICC_ENABLE_SEARCH", "")
+				os.Unsetenv("AICC_ENABLE_SEARCH")
+			} else {
+				t.Setenv("AICC_ENABLE_SEARCH", *tc.value)
+			}
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatalf("load: %v", err)
+			}
+			got := botConfig(botUAS(cfg, nil), nil, nil, nil, nil, nil, nil, provider.Profile{},
+				nil, nil, nil, nil, nil, cfg.IsBotGreetingGated, cfg.BotGreetingMediaWait, cfg.BotNoInputTimeout,
+				cfg.BotMaxCallDuration, cfg.BotEchoDumpDir, cfg.IsBotEchoSuppressionEnabled, cfg.DefaultCountryCode,
+				cfg.OutboundDialForm, nil, cfg.EnableSearch)
+			if got.EnableSearch != tc.want {
+				t.Errorf("orchestrator EnableSearch = %v, want %v", got.EnableSearch, tc.want)
 			}
 		})
 	}

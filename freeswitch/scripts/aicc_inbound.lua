@@ -17,11 +17,40 @@ if session == nil then return end
 local did = session:getVariable("destination_number")
 -- Who is calling. A leg the platform originated for an agent (click-to-dial)
 -- carries the number it is *dialling* as its caller id, so it names its own
--- extension separately; every other leg's caller id is the caller.
+-- extension separately.
+--
+-- A PBX that registers as one SIP account often puts the room number in the
+-- From display name and the registration account in the From user
+-- ("2110" <sip:1088@...>). FreeSWITCH exposes those as caller_id_name and
+-- caller_id_number. For a numeric display name, prefer it: it is the room or
+-- extension the caller is actually on. A non-numeric display name is a person
+-- or business name, so the number remains the caller id.
 local ani = session:getVariable("aicc_extension")
+local number = session:getVariable("caller_id_number") or ""
+local display = session:getVariable("caller_id_name") or ""
+-- A registered PBX account gets aicc_extension equal to its own directory
+-- number (1088). In that case the From user is also 1088, while the room
+-- number is the numeric From display name (2110). A click-to-dial leg has
+-- aicc_extension set to the agent and caller_id_number set to the destination;
+-- those two differ, so its agent identity is preserved.
 if ani == nil or ani == "" then
-  ani = session:getVariable("caller_id_number") or ""
+  -- No platform identity: an ordinary inbound leg. Keep the exact old
+  -- behaviour and use its SIP number, even if its display name is numeric.
+  ani = number
+elseif ani == number then
+  -- A registered PBX account: the directory identity equals the From user,
+  -- so the numeric display name is the room. Click-to-dial has a different
+  -- aicc_extension and never enters this branch.
+  if display:match("^%d+$") then
+    ani = display
+  else
+    ani = number
+  end
 end
+-- Keep this on the session for the queue path too: a bot handover transfers
+-- the same channel, and aicc_queue.lua must not put the PBX account back on
+-- X-AICC-ANI.
+session:setVariable("aicc_ani", ani)
 
 local function log(level, message)
   freeswitch.consoleLog(level, "aicc_inbound: " .. message .. "\n")
@@ -93,7 +122,7 @@ session:setVariable("aicc_language", route.language)
 -- aicc_call_type is a hint set by whoever placed the call (click-to-dial, or
 -- the aicc dialplan for a phone dialling a DID: OUTBOUND either way). It is
 -- never set here: a carrier's caller sends none and the call is INBOUND.
-session:setVariable("export_vars", "aicc_call_id,aicc_did,aicc_language,aicc_call_type")
+session:setVariable("export_vars", "aicc_call_id,aicc_did,aicc_language,aicc_call_type,aicc_ani")
 
 -- The bot leg is G.711 only: it terminates RTP in the application, which
 -- speaks both laws and nothing else.

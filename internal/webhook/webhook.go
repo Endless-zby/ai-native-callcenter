@@ -63,7 +63,7 @@ const PerSubscriptionConcurrency = 4
 // Store is the slice of the outbox this package uses.
 type Store interface {
 	ClaimDue(ctx context.Context, n int) ([]store.WebhookDelivery, error)
-	Endpoint(ctx context.Context, subscriptionID uuid.UUID) (url, token string, err error)
+	Endpoint(ctx context.Context, subscriptionID uuid.UUID) (url, token, bodyTemplate string, err error)
 	// The three settle methods take the attempt number the claim returned and
 	// return store.ErrWebhookAttemptSuperseded when that attempt is no longer
 	// the delivery's current one.
@@ -87,11 +87,12 @@ type Metrics interface {
 // added. `revision` is in the body rather than only in a header so a payload
 // logged on its own still says which version of the call it is.
 type body struct {
-	DeliveryID     uuid.UUID       `json:"deliveryId"`
-	SubscriptionID uuid.UUID       `json:"subscriptionId"`
-	Revision       int             `json:"revision"`
-	Attempt        int             `json:"attempt"`
-	CDR            json.RawMessage `json:"cdr"`
+	DeliveryID     uuid.UUID           `json:"deliveryId"`
+	SubscriptionID uuid.UUID           `json:"subscriptionId"`
+	Revision       int                 `json:"revision"`
+	Attempt        int                 `json:"attempt"`
+	CDR            json.RawMessage     `json:"cdr"`
+	Tasks          []store.WebhookTask `json:"tasks,omitempty"`
 }
 
 // Worker drains the outbox.
@@ -199,22 +200,65 @@ func (w *Worker) drain(ctx context.Context) {
 }
 
 // deliver makes one attempt and records what came back.
+// deliveryPayload separates the frozen CDR from the callback tasks stored
+// beside it. Deliveries written before tasks existed have no tasks key and are
+// returned as the raw CDR unchanged.
+func deliveryPayload(raw []byte) (json.RawMessage, []store.WebhookTask, error) {
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return raw, nil, nil
+	}
+	taskRaw, ok := object["tasks"]
+	if !ok {
+		return raw, nil, nil
+	}
+	var tasks []store.WebhookTask
+	if err := json.Unmarshal(taskRaw, &tasks); err != nil {
+		return nil, nil, err
+	}
+	delete(object, "tasks")
+	cdr, err := json.Marshal(object)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cdr, tasks, nil
+}
+
 func (w *Worker) deliver(ctx context.Context, d store.WebhookDelivery) {
-	url, token, err := w.store.Endpoint(ctx, d.SubscriptionID)
+	url, token, bodyTemplate, err := w.store.Endpoint(ctx, d.SubscriptionID)
 	if err != nil {
 		w.settle(ctx, d, 0, fmt.Sprintf("cannot read the subscription: %v", err))
 		return
 	}
 
-	payload, err := json.Marshal(body{
-		DeliveryID: d.DeliveryID, SubscriptionID: d.SubscriptionID,
-		Revision: d.Revision, Attempt: d.AttemptCount, CDR: d.Payload,
-	})
+	cdrPayload, tasks, err := deliveryPayload(d.Payload)
 	if err != nil {
-		// Nothing a retry can mend, but the attempt cap ends it rather than a
-		// special case here: one way out, not two.
-		w.settle(ctx, d, 0, fmt.Sprintf("cannot encode the delivery: %v", err))
+		w.settle(ctx, d, 0, fmt.Sprintf("cannot decode the delivery payload: %v", err))
 		return
+	}
+	taskJSON, _ := json.Marshal(tasks)
+
+	var payload []byte
+	if bodyTemplate != "" {
+		payload, err = RenderTemplate(bodyTemplate, TemplateContext{
+			DeliveryID: d.DeliveryID, SubscriptionID: d.SubscriptionID,
+			Revision: d.Revision, Attempt: d.AttemptCount, CDR: cdrPayload, Tasks: taskJSON,
+		})
+		if err != nil {
+			w.settle(ctx, d, 0, fmt.Sprintf("cannot render the custom body: %v", err))
+			return
+		}
+	} else {
+		payload, err = json.Marshal(body{
+			DeliveryID: d.DeliveryID, SubscriptionID: d.SubscriptionID,
+			Revision: d.Revision, Attempt: d.AttemptCount, CDR: cdrPayload, Tasks: tasks,
+		})
+		if err != nil {
+			// Nothing a retry can mend, but the attempt cap ends it rather than a
+			// special case here: one way out, not two.
+			w.settle(ctx, d, 0, fmt.Sprintf("cannot encode the delivery: %v", err))
+			return
+		}
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))

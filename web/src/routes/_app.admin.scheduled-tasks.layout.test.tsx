@@ -1,0 +1,300 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { expect } from 'vitest'
+
+import i18n from '@/lib/i18n'
+import type { ScheduledTask, ScheduledTaskDelivery } from '@/lib/scheduled-tasks'
+import { renderApp } from '@/test/app'
+import { asciiRun, maxLengthOf } from '@/test/hostile'
+import { expectLayout, layoutTest, restoreLanguage } from '@/test/layout'
+
+const at = '2026-10-20T09:12:00Z'
+const id = (suffix: string) => `0199f3a2-7c41-7d22-9b1e-${suffix.padStart(12, '0')}`
+const taskId = id('1')
+const queueId = id('3')
+const otherQueueId = id('4')
+const flowId = id('6')
+const otherFlowId = id('8')
+const invalidFlowId = id('9')
+const overnightQueueId = id('12')
+const flowName = 'Hotel assistant'
+const otherFlowName = 'Support assistant'
+const invalidFlowName = 'Unrouted assistant'
+const firstQueueName = asciiRun(80, 2)
+const otherQueueName = 'Hotel front desk'
+const overnightQueueName = 'Overnight support'
+const lastError = asciiRun(600, 4)
+const savedSmsContent = '请景区前台查看接听状态。'
+
+const task: ScheduledTask = {
+  taskId,
+  name: maxLengthOf('ScheduledTaskWrite', 'name'),
+  type: 'BOT_QUEUE_UNAVAILABLE',
+  flowId: invalidFlowId,
+  queueId,
+  queueIds: [queueId, otherQueueId],
+  channel: 'SMS',
+  recipients: ['13800138000'],
+  smsContent: savedSmsContent,
+  thresholdSec: 1800,
+  isEnabled: true,
+  status: 'UNAVAILABLE',
+  availableAgentCount: 0,
+  unavailableSinceAt: at,
+  lastCheckedAt: at,
+  window: { startTime: '19:00', endTime: '08:00', timezone: 'Asia/Shanghai' },
+}
+const failedDelivery: ScheduledTaskDelivery = {
+  deliveryId: id('5'),
+  channel: task.channel,
+  recipient: asciiRun(120, 3),
+  isTest: false,
+  status: 'FAILED',
+  attempts: 3,
+  createdAt: at,
+  updatedAt: at,
+  lastError,
+}
+
+restoreLanguage()
+
+layoutTest('scheduled tasks with long values and a check window', async (ctx) => {
+  const deliveries = [failedDelivery]
+  const { user, backend } = renderApp('/admin/scheduled-tasks', {
+    handle: ({ path, method }) => {
+      if (method === 'GET') {
+        if (path === '/scheduled-tasks') return { items: [task], availableChannels: ['SMS', 'WEBHOOK'] }
+        if (path === '/flows') {
+          return { items: [
+            { flowId, name: flowName },
+            { flowId: otherFlowId, name: otherFlowName },
+            { flowId: invalidFlowId, name: invalidFlowName },
+          ] }
+        }
+        if (path === '/dids') {
+          return { items: [
+            {
+              id: id('2'), number: '95001', isEnabled: true, allowInbound: true,
+              flowId, fallbackQueueId: queueId,
+            },
+            {
+              id: id('13'), number: '95002', isEnabled: true, allowInbound: true,
+              flowId, fallbackQueueId: otherQueueId,
+            },
+            {
+              id: id('14'), number: '95003', isEnabled: true, allowInbound: true,
+              flowId, fallbackQueueId: otherQueueId,
+            },
+            { id: id('15'), number: '95004', isEnabled: true, allowInbound: true, flowId },
+            {
+              id: id('16'), number: '95005', isEnabled: true, allowInbound: true,
+              flowId: invalidFlowId, fallbackQueueId: id('11'),
+            },
+            {
+              id: id('17'), number: '95006', isEnabled: true, allowInbound: false,
+              flowId: invalidFlowId, fallbackQueueId: queueId,
+            },
+            {
+              id: id('18'), number: '95007', isEnabled: false, allowInbound: true,
+              flowId: invalidFlowId, fallbackQueueId: queueId,
+            },
+            {
+              id: id('19'), number: '95008', isEnabled: true, allowInbound: true,
+              flowId: otherFlowId, fallbackQueueId: overnightQueueId,
+            },
+          ] }
+        }
+        if (path === '/queues') {
+          return { items: [
+            { id: queueId, displayName: firstQueueName, isEnabled: true },
+            { id: otherQueueId, displayName: otherQueueName, isEnabled: true },
+            { id: id('11'), displayName: 'Disabled queue', isEnabled: false },
+            { id: overnightQueueId, displayName: overnightQueueName, isEnabled: true },
+          ] }
+        }
+        if (path === `/scheduled-tasks/${taskId}/deliveries`) return { items: deliveries }
+      }
+      if (method === 'POST') {
+        if (path === '/scheduled-tasks') return task
+        if (path === `/scheduled-tasks/${taskId}/test-notification`) {
+          const queued: ScheduledTaskDelivery = {
+            deliveryId: id('7'), channel: task.channel, recipient: task.recipients[0],
+            isTest: true, status: 'PENDING', attempts: 0, createdAt: at, updatedAt: at,
+          }
+          deliveries.unshift(queued)
+          return { items: [queued] }
+        }
+      }
+      return undefined
+    },
+  })
+  const t = i18n.t.bind(i18n)
+
+  await user.click(await screen.findByRole('button', { name: t('scheduledTasks.history') }))
+  await screen.findByText(lastError)
+  await screen.findByText(`${firstQueueName}, ${otherQueueName}`)
+  await expectLayout(ctx)
+
+  await user.click(screen.getByRole('button', { name: t('scheduledTasks.test') }))
+  await screen.findByText(t('scheduledTasks.deliveryStatus.PENDING'))
+  expect(backend.commands).toContainEqual({
+    method: 'POST', path: `/scheduled-tasks/${taskId}/test-notification`, body: undefined,
+  })
+
+  await user.click(screen.getByRole('button', { name: t('common.edit') }))
+  const editing = within(await screen.findByRole('dialog'))
+  const smsLabel = t('scheduledTasks.smsContent')
+  const channelLabel = t('scheduledTasks.channel')
+  expect(editing.getByRole<HTMLTextAreaElement>('textbox', { name: smsLabel }).value).toBe(savedSmsContent)
+  const invalidFlow = editing.getByRole<HTMLOptionElement>('option', {
+    name: t('scheduledTasks.unavailableFlow', { name: invalidFlowName }),
+  })
+  expect(invalidFlow.selected).toBe(true)
+  expect(invalidFlow.disabled).toBe(true)
+  expect(editing.getByText(t('scheduledTasks.noFallbackQueues'))).toBeVisible()
+  await user.click(editing.getByRole('button', { name: t('common.cancel') }))
+
+  await user.click(screen.getByRole('button', { name: t('scheduledTasks.add') }))
+  const dialog = await screen.findByRole('dialog')
+  const form = within(dialog)
+  await user.type(form.getByLabelText(t('scheduledTasks.name')), 'Hotel coverage')
+  const bot = form.getByRole('combobox', { name: t('scheduledTasks.flow') })
+  expect(within(bot).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    t('scheduledTasks.chooseFlow'), flowName, otherFlowName,
+  ])
+  const queueLabel = t('scheduledTasks.fallbackQueues')
+  const fallbackQueues = within(form.getByRole('list', { name: queueLabel }))
+  expect(form.queryByRole('combobox', { name: queueLabel })).toBeNull()
+  await user.selectOptions(bot, otherFlowId)
+  expect(fallbackQueues.getAllByRole('listitem').map((item) => item.textContent)).toEqual([overnightQueueName])
+  await user.selectOptions(bot, flowId)
+  expect(fallbackQueues.getAllByRole('listitem')).toHaveLength(2)
+  expect(fallbackQueues.getByText(firstQueueName)).toBeVisible()
+  expect(fallbackQueues.getByText(otherQueueName)).toBeVisible()
+  await user.type(form.getByLabelText(t('scheduledTasks.recipients')), '13800138000')
+  const customSms = '前台暂时无人接听，请检查坐席状态。'
+  await user.type(form.getByRole('textbox', { name: smsLabel }), customSms)
+  const channel = form.getByRole('combobox', { name: channelLabel })
+  await user.selectOptions(channel, 'WEBHOOK')
+  expect(form.queryByRole('textbox', { name: smsLabel })).toBeNull()
+  await user.selectOptions(channel, 'SMS')
+  expect(form.getByRole<HTMLTextAreaElement>('textbox', { name: smsLabel }).value).toBe(customSms)
+  await user.click(form.getByLabelText(t('scheduledTasks.limitHours')))
+  await expectLayout(ctx)
+  const bounds = dialog.getBoundingClientRect()
+  expect(bounds.top).toBeGreaterThanOrEqual(0)
+  expect(bounds.bottom).toBeLessThanOrEqual(ctx.viewport.height)
+
+  await user.click(form.getByRole('button', { name: t('common.save') }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(backend.commands).toContainEqual({
+    method: 'POST', path: '/scheduled-tasks',
+    body: {
+      name: 'Hotel coverage', type: 'BOT_QUEUE_UNAVAILABLE', flowId,
+      thresholdSec: 1800, recipients: ['13800138000'], channel: 'SMS', isEnabled: false, smsContent: customSms,
+      window: { startTime: '09:00', endTime: '18:00', timezone: 'Asia/Shanghai' },
+    },
+  })
+
+  await user.click(screen.getByRole('button', { name: t('scheduledTasks.add') }))
+  const webhookForm = within(await screen.findByRole('dialog'))
+  await user.type(webhookForm.getByLabelText(t('scheduledTasks.name')), 'Webhook coverage')
+  await user.selectOptions(webhookForm.getByRole('combobox', { name: t('scheduledTasks.flow') }), flowId)
+  await user.type(webhookForm.getByRole('textbox', { name: smsLabel }), customSms)
+  await user.selectOptions(webhookForm.getByRole('combobox', { name: channelLabel }), 'WEBHOOK')
+  expect(webhookForm.queryByRole('textbox', { name: smsLabel })).toBeNull()
+  await user.type(webhookForm.getByLabelText(t('scheduledTasks.recipients')), 'front-desk')
+  await user.click(webhookForm.getByRole('button', { name: t('common.save') }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(backend.commands).toContainEqual({
+    method: 'POST', path: '/scheduled-tasks',
+    body: {
+      name: 'Webhook coverage', type: 'BOT_QUEUE_UNAVAILABLE', flowId,
+      thresholdSec: 1800, recipients: ['front-desk'], channel: 'WEBHOOK', isEnabled: false,
+    },
+  })
+})
+
+layoutTest('DSH workbench audience, content, and channel switching', async (ctx) => {
+  const title = asciiRun(200, 5)
+  const text = asciiRun(2000, 6)
+  const workbenchTask: ScheduledTask = {
+    ...task, flowId, channel: 'DSH_WORKBENCH', recipients: ['2078974'],
+    smsContent: undefined, dshNotification: { targetType: 'USER', channelCode: '10190', title, text },
+  }
+  const { user, backend } = renderApp('/admin/scheduled-tasks', {
+    handle: ({ path, method }) => {
+      if (method === 'GET') {
+        if (path === '/scheduled-tasks') return { items: [workbenchTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path === '/flows') return { items: [{ flowId, name: flowName }] }
+        if (path === '/dids') return { items: [{ id: id('2'), isEnabled: true, allowInbound: true, flowId, fallbackQueueId: queueId }] }
+        if (path === '/queues') return { items: [{ id: queueId, displayName: otherQueueName, isEnabled: true }] }
+      }
+      if (method === 'PUT' && path === `/scheduled-tasks/${taskId}`) return workbenchTask
+      return undefined
+    },
+  })
+  const t = i18n.t.bind(i18n)
+  await screen.findByText(t('scheduledTasks.channels.DSH_WORKBENCH'))
+
+  async function verifyAudience(targetType: 'USER' | 'DEPARTMENT' | 'ALL') {
+    await user.click(screen.getByRole('button', { name: t('common.edit') }))
+    const dialog = await screen.findByRole('dialog')
+    const form = within(dialog)
+    const hotelChannel = form.getByRole<HTMLInputElement>('textbox', { name: t('scheduledTasks.dshChannelCode') })
+    expect(hotelChannel.value).toBe('10190')
+    await user.clear(hotelChannel)
+    await user.type(hotelChannel, '90001')
+    expect(form.getByRole<HTMLInputElement>('textbox', { name: t('scheduledTasks.dshTitle') }).value).toBe(title)
+    expect(form.getByRole<HTMLTextAreaElement>('textbox', { name: t('scheduledTasks.dshText') }).value).toBe(text)
+    await user.selectOptions(form.getByRole('combobox', { name: t('scheduledTasks.dshTargetType') }), targetType)
+    const recipient = targetType === 'DEPARTMENT' ? 'Customer support' : '2078974'
+    if (targetType === 'ALL') {
+      expect(form.queryByLabelText(t('scheduledTasks.dshUserUids'))).toBeNull()
+      expect(form.getByText(t('scheduledTasks.dshAllHint'))).toBeVisible()
+    } else {
+      const input = form.getByRole('textbox', { name: t(targetType === 'DEPARTMENT' ? 'scheduledTasks.dshDepartments' : 'scheduledTasks.dshUserUids') })
+      if (targetType === 'USER') {
+        await user.clear(input)
+        await user.type(input, '2078974_hotel_10190')
+        await user.click(form.getByRole('button', { name: t('common.save') }))
+        expect(form.getByText(t('errors.rules.INVALID_DSH_UID'))).toBeVisible()
+        expect(backend.commands.some((command) => command.method === 'PUT')).toBe(false)
+      }
+      await user.clear(input)
+      await user.type(input, recipient)
+    }
+    await expectLayout(ctx)
+    await user.click(form.getByRole('button', { name: t('common.save') }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(backend.commands).toContainEqual({
+      method: 'PUT', path: `/scheduled-tasks/${taskId}`,
+      body: {
+        name: workbenchTask.name, type: 'BOT_QUEUE_UNAVAILABLE', flowId,
+        thresholdSec: 1800, channel: 'DSH_WORKBENCH', isEnabled: true,
+        recipients: targetType === 'ALL' ? ['ALL'] : [recipient],
+        dshNotification: { targetType, channelCode: '90001', title, text }, window: workbenchTask.window,
+      },
+    })
+  }
+  await verifyAudience('USER')
+  await verifyAudience('DEPARTMENT')
+  await verifyAudience('ALL')
+
+  await user.click(screen.getByRole('button', { name: t('common.edit') }))
+  const form = within(await screen.findByRole('dialog'))
+  await user.selectOptions(form.getByRole('combobox', { name: t('scheduledTasks.channel') }), 'SMS')
+  expect(form.queryByRole('combobox', { name: t('scheduledTasks.dshTargetType') })).toBeNull()
+  const phone = form.getByRole<HTMLInputElement>('textbox', { name: t('scheduledTasks.recipients') })
+  expect(phone.value).toBe('')
+  await user.type(phone, '13800138000')
+  await user.click(form.getByRole('button', { name: t('common.save') }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(backend.commands).toContainEqual({
+    method: 'PUT', path: `/scheduled-tasks/${taskId}`,
+    body: {
+      name: workbenchTask.name, type: 'BOT_QUEUE_UNAVAILABLE', flowId,
+      thresholdSec: 1800, channel: 'SMS', isEnabled: true,
+      recipients: ['13800138000'], window: workbenchTask.window,
+    },
+  })
+})

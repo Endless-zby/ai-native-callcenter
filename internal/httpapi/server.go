@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,10 +17,12 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
+	"github.com/rasonyang/ai-native-callcenter/internal/alertprompts"
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
+	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
@@ -77,34 +80,39 @@ type SIPSessionService interface {
 // gateway is defined in the switch's own configuration, not here.
 type TrunkReader interface {
 	Trunks() ([]telephony.Trunk, error)
+	Registrations(profile string) ([]telephony.Registration, error)
 }
 
 // Server owns the HTTP surface: REST, SSE and the embedded SPA.
 type Server struct {
-	cfg         config.Config
-	auth        *auth.Service
-	hub         *events.Hub
-	agents      AgentService
-	agentDir    AgentDirectory
-	calls       CallService
-	transcripts TranscriptStates
-	catalog     CatalogService
-	contacts    ContactService
-	dnc         DNCService
-	testNumbers TestNumberService
-	campaigns   CampaignService
-	ledger      *store.LedgerStore
-	postCall    PostCallTranscriber
-	flows       FlowService
-	accounts    AccountService
-	trunks      TrunkReader
-	recordings  RecordingStreamer
-	auditor     Auditor
-	outbound    OutboundService
-	webhooks    WebhookService
-	keys        KeyService
-	sipSessions SIPSessionService
-	spa         http.Handler
+	systemLogs     *systemLogViewer
+	cfg            config.Config
+	auth           *auth.Service
+	hub            *events.Hub
+	agents         AgentService
+	agentDir       AgentDirectory
+	calls          CallService
+	transcripts    TranscriptStates
+	catalog        CatalogService
+	contacts       ContactService
+	dnc            DNCService
+	testNumbers    TestNumberService
+	campaigns      CampaignService
+	ledger         *store.LedgerStore
+	postCall       PostCallTranscriber
+	flows          FlowService
+	modelConfig    ModelConfigService
+	accounts       AccountService
+	trunks         TrunkReader
+	recordings     RecordingStreamer
+	auditor        Auditor
+	outbound       OutboundService
+	webhooks       WebhookService
+	alertPrompts   *alertprompts.Store
+	scheduledTasks *scheduledtask.Service
+	keys           KeyService
+	sipSessions    SIPSessionService
+	spa            http.Handler
 
 	// auditTimeout bounds one audit write; zero means auditWriteTimeout.
 	auditTimeout time.Duration
@@ -137,6 +145,9 @@ type Deps struct {
 	// Flows are the conversations the bot runs; nil hides the flow endpoints
 	// and leaves `aicc flowadd` as the only way in.
 	Flows FlowService
+	// ModelConfig manages provider accounts and inherited model defaults; nil
+	// hides those endpoints.
+	ModelConfig ModelConfigService
 	// Accounts provisions people; nil leaves `aicc useradd` as the only way in.
 	Accounts AccountService
 	// Trunks reports the gateways the switch holds; nil leaves the card empty.
@@ -149,7 +160,8 @@ type Deps struct {
 	Outbound OutboundService
 	// Webhooks tells a customer's own system about finished calls; nil hides
 	// the subscription endpoints.
-	Webhooks WebhookService
+	Webhooks       WebhookService
+	ScheduledTasks *scheduledtask.Service
 	// Keys authenticates bearer API keys and owns the key management
 	// endpoints. Nil means the deployment issues none, every bearer is
 	// answered with the same 401, and the /api-keys operations are not
@@ -167,30 +179,34 @@ type Deps struct {
 // New builds the server.
 func New(cfg config.Config, deps Deps) *Server {
 	return &Server{
-		cfg:         cfg,
-		auth:        deps.Auth,
-		hub:         deps.Hub,
-		agents:      deps.Agents,
-		agentDir:    deps.AgentDir,
-		calls:       deps.Calls,
-		transcripts: deps.Transcripts,
-		catalog:     deps.Catalog,
-		contacts:    deps.Contacts,
-		dnc:         deps.DNC,
-		testNumbers: deps.TestNumbers,
-		campaigns:   deps.Campaigns,
-		ledger:      deps.Ledger,
-		postCall:    deps.PostCall,
-		flows:       deps.Flows,
-		accounts:    deps.Accounts,
-		trunks:      deps.Trunks,
-		recordings:  deps.Recordings,
-		auditor:     deps.Auditor,
-		outbound:    deps.Outbound,
-		webhooks:    deps.Webhooks,
-		keys:        deps.Keys,
-		sipSessions: deps.SIPSessions,
-		spa:         deps.SPA,
+		systemLogs:     newSystemLogViewer(cfg.SystemLogsPort),
+		cfg:            cfg,
+		auth:           deps.Auth,
+		hub:            deps.Hub,
+		agents:         deps.Agents,
+		agentDir:       deps.AgentDir,
+		calls:          deps.Calls,
+		transcripts:    deps.Transcripts,
+		catalog:        deps.Catalog,
+		contacts:       deps.Contacts,
+		dnc:            deps.DNC,
+		testNumbers:    deps.TestNumbers,
+		campaigns:      deps.Campaigns,
+		ledger:         deps.Ledger,
+		postCall:       deps.PostCall,
+		flows:          deps.Flows,
+		modelConfig:    deps.ModelConfig,
+		accounts:       deps.Accounts,
+		trunks:         deps.Trunks,
+		recordings:     deps.Recordings,
+		auditor:        deps.Auditor,
+		outbound:       deps.Outbound,
+		webhooks:       deps.Webhooks,
+		alertPrompts:   alertprompts.New(cfg.AlertPromptsDir),
+		scheduledTasks: deps.ScheduledTasks,
+		keys:           deps.Keys,
+		sipSessions:    deps.SIPSessions,
+		spa:            deps.SPA,
 	}
 }
 
@@ -204,6 +220,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) router() chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
+	r.Use(accessLog(slog.Default()))
 	// middleware.RealIP is deliberately not used: it trusts client-supplied
 	// forwarding headers. Deployments behind a proxy configure it there.
 	r.Use(middleware.Recoverer)
@@ -345,6 +362,17 @@ func (s *Server) router() chi.Router {
 					private.Get("/flows/{flowId}/revisions/{revisionId}", op.GetFlowRevision)
 				}
 
+				if s.modelConfig != nil {
+					private.Get("/model-accounts", op.ListModelAccounts)
+					private.Post("/model-accounts", op.CreateModelAccount)
+					private.Patch("/model-accounts/{accountId}", op.UpdateModelAccount)
+					private.Delete("/model-accounts/{accountId}", op.DeleteModelAccount)
+					private.Post("/model-accounts/{accountId}/test", op.TestModelAccount)
+					private.Get("/model-tpm-events", op.ListModelTpmEvents)
+					private.Get("/model-settings", op.GetModelSettings)
+					private.Put("/model-settings", op.UpdateModelSettings)
+				}
+
 				if s.ledger != nil {
 					private.Get("/cdrs/mine", op.ListMyCDRs)
 					private.Get("/dispositions", op.ListDispositions)
@@ -371,6 +399,8 @@ func (s *Server) router() chi.Router {
 					private.Get("/reports/daily", op.GetReportDaily)
 
 					private.Get("/callbacks", op.ListCallbacks)
+					private.Get("/callback-reconciliations", op.ListCallbackReconciliations)
+					private.Get("/callback-reconciliations/{callId}", op.GetCallbackReconciliation)
 					private.Post("/callbacks/{callbackId}/claim", op.ClaimCallback)
 					private.Post("/callbacks/{callbackId}/release", op.ReleaseCallback)
 					private.Post("/callbacks/{callbackId}/complete", op.CompleteCallback)
@@ -420,6 +450,10 @@ func (s *Server) router() chi.Router {
 				// the contract could not state it, and it is now config:write
 				// like the rest.
 				if s.webhooks != nil {
+					private.Get("/alert-prompts", op.ListAlertPrompts)
+					private.Put("/alert-prompts/{key}", op.SaveAlertPrompt)
+					private.Delete("/alert-prompts/{key}", op.DeleteAlertPrompt)
+
 					private.Get("/webhook-subscriptions", op.ListWebhookSubscriptions)
 					private.Post("/webhook-subscriptions", op.CreateWebhookSubscription)
 					private.Get("/webhook-subscriptions/{subscriptionId}", op.GetWebhookSubscription)
@@ -433,6 +467,19 @@ func (s *Server) router() chi.Router {
 				}
 
 				private.Get("/system/health", op.GetSystemHealth)
+				private.Get("/scheduled-tasks", op.ListScheduledTasks)
+				private.Post("/scheduled-tasks", op.CreateScheduledTask)
+				private.Put("/scheduled-tasks/{taskId}", op.UpdateScheduledTask)
+				private.Delete("/scheduled-tasks/{taskId}", op.DeleteScheduledTask)
+				private.Get("/scheduled-tasks/{taskId}/deliveries", op.ListScheduledTaskDeliveries)
+				private.Post("/scheduled-tasks/{taskId}/test-notification", op.TestScheduledTaskNotification)
+				private.Get("/system-logs/viewer", op.GetSystemLogViewer)
+				private.Get("/system-logs/{asset}", op.GetSystemLogViewerAsset)
+				private.Get("/system-logs/history", op.GetSystemLogHistory)
+				private.Get("/system-logs/call-trace", op.GetSystemLogCallTrace)
+				private.Get("/system-logs/callback-tasks", op.GetSystemLogCallbackTasks)
+				private.Get("/switch", op.GetSwitch)
+				private.Post("/switch/match", op.MatchSwitchNumber)
 
 				if s.keys != nil {
 					private.Get("/api-keys", op.ListAPIKeys)
@@ -443,6 +490,8 @@ func (s *Server) router() chi.Router {
 				}
 			})
 		})
+
+		v1.With(s.authenticate).Get("/system-logs/events", op.StreamSystemLogs)
 
 		// Long-lived stream: no timeout, it ends with the client connection.
 		//

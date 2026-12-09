@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<include>
+  <context name="public">
+    <extension name="upgrade-alert">
+      <condition field="destination_number" expression="^.*$">
+        <action application="lua" data="aicc_alert.lua"/>
+        <action application="playback" data="/usr/local/freeswitch/sounds/en/us/callie/ivr/ivr-thank_you_for_calling.wav"/>
+        <action application="hangup" data="NORMAL_CLEARING"/>
+      </condition>
+    </extension>
+  </context>
+</include>

@@ -27,8 +27,12 @@ export type Scope =
     | 'history:read:all'
     | 'history:read:own'
     | 'keys:manage'
+    | 'logs:read'
     | 'quality:review'
     | 'reports:read'
+    | 'scheduledtasks:read'
+    | 'scheduledtasks:write'
+    | 'switch:read'
     | 'testnumbers:read'
     | 'testnumbers:write'
     | 'users:write'
@@ -56,8 +60,12 @@ export const SCOPES: readonly Scope[] = [
     'history:read:all',
     'history:read:own',
     'keys:manage',
+    'logs:read',
     'quality:review',
     'reports:read',
+    'scheduledtasks:read',
+    'scheduledtasks:write',
+    'switch:read',
     'testnumbers:read',
     'testnumbers:write',
     'users:write',
@@ -86,8 +94,12 @@ export const SCOPE_DESCRIPTIONS: Record<Scope, string> = {
     'history:read:all': "Read what happened on every call, whoever took it. Widens history:read:own rather than replacing it.",
     'history:read:own': "Read what happened on this subject's own calls: CDRs, recordings, transcripts and their own day's numbers.",
     'keys:manage': "Create, disable and revoke API keys.",
+    'logs:read': "Read application and telephony diagnostics through the system log viewer, including call transcripts and tool results.",
     'quality:review': "Read and write quality reviews of recorded calls.",
     'reports:read': "Read the floor's aggregates: overview, per-queue and daily.",
+    'scheduledtasks:read': "Read scheduled tasks, recipients and notification delivery history.",
+    'scheduledtasks:write': "Manage scheduled tasks and send test notifications.",
+    'switch:read': "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",
     'testnumbers:read': "Read the list of test numbers.",
     'testnumbers:write': "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
     'users:write': "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.",

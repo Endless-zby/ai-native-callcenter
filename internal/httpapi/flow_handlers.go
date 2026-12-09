@@ -18,6 +18,7 @@ import (
 
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
+	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 )
 
@@ -94,11 +95,66 @@ func (s *Server) GetFlow(w http.ResponseWriter, r *http.Request, flowID uuid.UUI
 			IsPublished: rev.IsPublished,
 		})
 	}
+	s.setModelDefaultsHeader(w, r)
 	writeJSON(w, http.StatusOK, api.FlowDetail{
 		Flow:      flowOut(detail.Flow),
 		DraftSpec: spec,
 		Revisions: revisions,
 	})
+}
+
+// setModelDefaultsHeader carries the deployment's inherited model settings to
+// the flow editor beside the flow it is editing. It is a response header, not
+// a field of FlowDetail: the flow contract is about one flow, while these are
+// properties of the installation, and an older client may ignore them.
+func (s *Server) setModelDefaultsHeader(w http.ResponseWriter, r *http.Request) {
+	profile := provider.QwenProfile()
+	if !strings.EqualFold(strings.TrimSpace(s.cfg.Provider), provider.NameQwen) {
+		profile = provider.Profile{Name: s.cfg.Provider, Model: s.cfg.ProviderModel}
+	}
+	model := s.cfg.ProviderModel
+	if model == "" {
+		model = profile.Model
+	}
+	voice := profile.Voice
+	turnType, silence := s.cfg.TurnMode, s.cfg.TurnSilenceMs
+	threshold := any(nil)
+	if s.cfg.IsTurnThresholdSet {
+		threshold = s.cfg.TurnThreshold
+	}
+	search := s.cfg.EnableSearch
+	var temperature *float64
+	if s.modelConfig != nil {
+		if settings, err := s.modelConfig.Settings(r.Context()); err == nil {
+			model, voice = settings.Model, settings.Voice
+			turnType, silence, search = settings.TurnType, settings.SilenceMs, settings.EnableSearch
+			threshold = nil
+			if settings.Threshold != nil {
+				threshold = *settings.Threshold
+			}
+			temperature = settings.Temperature
+		}
+	}
+	payload := map[string]any{
+		"provider":        profile.Name,
+		"model":           model,
+		"voice":           voice,
+		"searchAvailable": search,
+		"enableSearch":    search,
+		"temperature":     temperature,
+		"turnDetection": map[string]any{
+			"type":      turnType,
+			"silenceMs": silence,
+		},
+	}
+	if threshold != nil {
+		payload["turnDetection"].(map[string]any)["threshold"] = threshold
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	w.Header().Set("X-AICC-Model-Defaults", string(encoded))
 }
 
 // GetFlowRevision serves one revision with the spec it stored, as stored.

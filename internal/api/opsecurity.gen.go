@@ -64,6 +64,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"DELETE /alert-prompts/{key}": {
+		OperationID:   "deleteAlertPrompt",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"DELETE /campaigns/{campaignId}": {
 		OperationID:   "deleteCampaign",
 		SessionScopes: []string{"campaigns:write"},
@@ -94,6 +100,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"DELETE /model-accounts/{accountId}": {
+		OperationID:   "DeleteModelAccount",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"DELETE /queues/{queueId}": {
 		OperationID:   "deleteQueue",
 		SessionScopes: []string{"config:write"},
@@ -104,6 +116,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "unstaffQueue",
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"DELETE /scheduled-tasks/{taskId}": {
+		OperationID:   "deleteScheduledTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
 		NeedsCSRF:     true,
 	},
 	"DELETE /test-numbers/{number}": {
@@ -133,6 +151,11 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"agent:manage"},
 		KeyScopes:     []string{"agent:manage"},
 	},
+	"GET /alert-prompts": {
+		OperationID:   "listAlertPrompts",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
 	"GET /api-keys": {
 		OperationID:   "listAPIKeys",
 		SessionScopes: []string{"keys:manage"},
@@ -152,6 +175,16 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "getMe",
 		SessionScopes: []string{},
 		KeyScopes:     []string{},
+	},
+	"GET /callback-reconciliations": {
+		OperationID:   "listCallbackReconciliations",
+		SessionScopes: []string{"audit:read"},
+		KeyScopes:     []string{"audit:read"},
+	},
+	"GET /callback-reconciliations/{callId}": {
+		OperationID:   "getCallbackReconciliation",
+		SessionScopes: []string{"audit:read"},
+		KeyScopes:     []string{"audit:read"},
 	},
 	"GET /callbacks": {
 		OperationID:   "listCallbacks",
@@ -293,6 +326,21 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"config:read"},
 		KeyScopes:     []string{"config:read"},
 	},
+	"GET /model-accounts": {
+		OperationID:   "ListModelAccounts",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
+	"GET /model-settings": {
+		OperationID:   "GetModelSettings",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
+	"GET /model-tpm-events": {
+		OperationID:   "ListModelTpmEvents",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
 	"GET /openapi.json": {
 		OperationID:   "getOpenAPI",
 		IsAnonymous:   true,
@@ -333,6 +381,51 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "getReportQueues",
 		SessionScopes: []string{"reports:read"},
 		KeyScopes:     []string{"reports:read"},
+	},
+	"GET /scheduled-tasks": {
+		OperationID:   "listScheduledTasks",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
+	},
+	"GET /scheduled-tasks/{taskId}/deliveries": {
+		OperationID:   "listScheduledTaskDeliveries",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
+	},
+	"GET /switch": {
+		OperationID:   "getSwitch",
+		SessionScopes: []string{"switch:read"},
+		KeyScopes:     []string{"switch:read"},
+	},
+	"GET /system-logs/call-trace": {
+		OperationID:   "getSystemLogCallTrace",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/callback-tasks": {
+		OperationID:   "getSystemLogCallbackTasks",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/events": {
+		OperationID:   "streamSystemLogs",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/history": {
+		OperationID:   "getSystemLogHistory",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/viewer": {
+		OperationID:   "getSystemLogViewer",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
+	},
+	"GET /system-logs/{asset}": {
+		OperationID:   "getSystemLogViewerAsset",
+		SessionScopes: []string{"logs:read"},
+		KeyScopes:     []string{"logs:read"},
 	},
 	"GET /system/health": {
 		OperationID:   "getSystemHealth",
@@ -380,6 +473,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "updateCampaign",
 		SessionScopes: []string{"campaigns:write"},
 		KeyScopes:     []string{"campaigns:write"},
+		NeedsCSRF:     true,
+	},
+	"PATCH /model-accounts/{accountId}": {
+		OperationID:   "UpdateModelAccount",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
 	"POST /agent/login": {
@@ -616,6 +715,18 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"POST /model-accounts": {
+		OperationID:   "CreateModelAccount",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"POST /model-accounts/{accountId}/test": {
+		OperationID:   "TestModelAccount",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"POST /queues": {
 		OperationID:   "createQueue",
 		SessionScopes: []string{"config:write"},
@@ -626,6 +737,24 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "createRecordingReview",
 		SessionScopes: []string{"quality:review"},
 		KeyScopes:     nil,
+		NeedsCSRF:     true,
+	},
+	"POST /scheduled-tasks": {
+		OperationID:   "createScheduledTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
+	"POST /scheduled-tasks/{taskId}/test-notification": {
+		OperationID:   "testScheduledTaskNotification",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
+	"POST /switch/match": {
+		OperationID:   "matchSwitchNumber",
+		SessionScopes: []string{"switch:read"},
+		KeyScopes:     []string{"switch:read"},
 		NeedsCSRF:     true,
 	},
 	"POST /test-numbers": {
@@ -658,6 +787,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"PUT /alert-prompts/{key}": {
+		OperationID:   "saveAlertPrompt",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"PUT /contacts/{contactId}": {
 		OperationID:   "updateContact",
 		SessionScopes: []string{"contacts:write"},
@@ -682,6 +817,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"PUT /model-settings": {
+		OperationID:   "UpdateModelSettings",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"PUT /queues/{queueId}": {
 		OperationID:   "updateQueue",
 		SessionScopes: []string{"config:write"},
@@ -692,6 +833,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "staffQueue",
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"PUT /scheduled-tasks/{taskId}": {
+		OperationID:   "updateScheduledTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
 		NeedsCSRF:     true,
 	},
 	"PUT /users/{userId}": {

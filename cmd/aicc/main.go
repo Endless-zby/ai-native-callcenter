@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -28,10 +29,13 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/esl"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/outbound"
+	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
 	"github.com/rasonyang/ai-native-callcenter/internal/recording"
+	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/seed"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -44,6 +48,13 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/webhook"
 	"github.com/rasonyang/ai-native-callcenter/web"
 )
+
+func positiveOr(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
 
 func main() {
 	// Subcommands come before the server so an operator can bootstrap the
@@ -134,6 +145,23 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("AICC_PROVIDER: %w", err)
 	}
+	importKey := os.Getenv(profile.APIKeyEnv)
+	if strings.EqualFold(profile.Name, provider.NameQwen) {
+		importKey = os.Getenv("ALIYUN_API_KEY")
+	}
+	defaults := modelconfig.Settings{
+		Provider: profile.Name, Model: profile.Model, Voice: profile.Voice,
+		TurnType: cfg.TurnMode, SilenceMs: cfg.TurnSilenceMs,
+		EnableSearch: cfg.EnableSearch, Strategy: modelconfig.StrategyRoundRobin,
+	}
+	if cfg.IsTurnThresholdSet {
+		v := cfg.TurnThreshold
+		defaults.Threshold = &v
+	}
+	if err := st.EnsureModelConfig(ctx, defaults, importKey, cfg.ProviderEndpoint,
+		positiveOr(profile.TokenLimit, 100000), positiveOr(profile.SessionLimit, 60)); err != nil {
+		return fmt.Errorf("model accounts: %w", err)
+	}
 	st.FlowPublishRules = flowPublishRules(cfg, profile)
 	st.FlowDraftChecks = flowDraftChecks(cfg)
 	// The ledger writes an outbound call's callee in canonical form (the daily
@@ -161,6 +189,7 @@ func run() error {
 
 	authSvc := auth.NewService(st.Queries, cfg.SessionTTL)
 	hub := events.NewHub(events.NewSequence(seqReserver{st}, "events"))
+	go modelUsageSampler(ctx, st, hub, 2*time.Second, slog.Default())
 	// A callback learns how its last attempt went when that call's CDR lands;
 	// every screen that can act on one is told the same moment.
 	st.OnCallbackSettled = settledCallback(ctx, hub)
@@ -217,7 +246,8 @@ func run() error {
 	registry := telephony.NewRegistry(hub)
 	defer registry.Shutdown()
 
-	agentSvc := agents.NewService(st.Agents(), adapter, hub)
+	taskReadyHistory := new(scheduledtask.ReadyHistory)
+	agentSvc := agents.NewService(st.Agents(), adapter, taskAvailabilityPublisher{hub, taskReadyHistory})
 	// The agent's phone credential. It needs the directory to know which
 	// extension is theirs and the switch to end a registration the previous
 	// session was holding, so it is built beside both.
@@ -468,36 +498,42 @@ func run() error {
 
 	switchUUID := newSwitchUUIDCheck(adapter.UUIDVersion, slog.Default())
 	botRTPRange := newBotRTPRangeCheck(adapter.SwitchRTPRange, cfg.BotRTPPortLow, cfg.BotRTPPortHigh, cfg.IsBotEnabled, slog.Default())
+	taskSwitch := &scheduledTaskSwitch{}
+	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default())
+	go callbackRepair.Run(ctx)
 
 	// Every connection between the parts, in one place that a test can drive
 	// with fakes. Nothing above this line joins two services together.
 	composition{
-		Registry:    registry,
-		Coordinator: coordinator,
-		Agents:      agentSvc,
-		Catalog:     catalogSvc,
-		Link:        link,
-		CDR:         cdrAssembler,
-		Queues:      queueCatalog{catalogSvc},
-		WrapUps:     st.Ledger(),
-		Drafter:     wrapUpDrafter(cfg, st.Ledger(), hub, os.Getenv, slog.Default()),
-		Transcripts: transcripts,
-		Audiences:   transcripts,
-		Taps:        tap,
-		Lines:       outboundSvc,
+		Registry:           registry,
+		Coordinator:        coordinator,
+		Agents:             agentSvc,
+		Catalog:            catalogSvc,
+		Link:               link,
+		CDR:                cdrAssembler,
+		Queues:             queueCatalog{catalogSvc},
+		WrapUps:            st.Ledger(),
+		Drafter:            wrapUpDrafter(cfg, st.Ledger(), hub, os.Getenv, slog.Default()),
+		CallbackReconciler: callbackRepair,
+		Transcripts:        transcripts,
+		Audiences:          transcripts,
+		Taps:               tap,
+		Lines:              outboundSvc,
 		Registrations: func() ([]telephony.Registration, error) {
 			return adapter.Registrations(cfg.SIPProfile)
 		},
-		Events:      hub,
-		Log:         slog.Default(),
-		SwitchUUID:  switchUUID,
-		BotRTPRange: botRTPRange,
-		Spool:       spoolProbe,
+		OnRegistrationsReconciled: taskSwitch.registrationsReconciled,
+		Events:                    hub,
+		Log:                       slog.Default(),
+		SwitchUUID:                switchUUID,
+		BotRTPRange:               botRTPRange,
+		Spool:                     spoolProbe,
 		CallCaps: newSwitchCallCaps(adapter.SetMaxCallDurations,
 			cfg.BotMaxCallDuration, cfg.AgentMaxCallDuration, slog.Default()),
 		Reconcile: reconcileLive(coordinator, outboundSvc, hasBotSession,
 			link.IsUp, slog.Default(), reconcileBackoffMin),
 	}.connect()
+	agentSvc.ResumeAutomaticWrapUps(ctx)
 
 	// Business data a request attached to a call reaches the call itself here,
 	// and the bot's own session below. It deliberately never goes through the
@@ -510,6 +546,7 @@ func run() error {
 
 	// After connect(), so the reconnect pass has run before these are added.
 	link.OnConnect(mirrorOnFirstConnect(repairedAgents, agentSvc.MirrorAgent))
+	taskSwitch.connect(link)
 
 	go link.Run(ctx)
 	go dispatchSwitchEvents(ctx, link, coordinator, agentSvc, outboundSvc)
@@ -529,13 +566,15 @@ func run() error {
 			"quota", providerQuotaSummary(cfg, profile))
 		obs.SetProviderQuota(profile.Name, perMinute(profile.SessionLimit, profile.SessionPeriod),
 			perMinute(profile.TokenLimit, profile.TokenPeriod))
-		reportMissingProviderKey(slog.Default(), profile, os.Getenv)
+		if accounts, err := st.ListAccounts(ctx); err != nil || len(accounts) == 0 {
+			reportMissingProviderKey(slog.Default(), profile, os.Getenv)
+		}
 
 		backend, err := toolBackend(cfg)
 		if err != nil {
 			return err
 		}
-		orchestrator, err := aicall.NewOrchestrator(botConfig(
+		botCfg := botConfig(
 			botUAS(cfg, botSlots),
 			catalogSvc,
 			st.Flows(),
@@ -558,7 +597,17 @@ func run() error {
 			cfg.DefaultCountryCode,
 			cfg.OutboundDialForm,
 			quotaMeter,
-		))
+			cfg.EnableSearch,
+			provider.TurnDetection{
+				Type:           cfg.TurnMode,
+				SilenceMs:      cfg.TurnSilenceMs,
+				Threshold:      cfg.TurnThreshold,
+				IsThresholdSet: cfg.IsTurnThresholdSet,
+			},
+		)
+		botCfg.ModelConfig = st
+		botCfg.Sessions = voiceSessionsWithUsage(quotaMeter, st.RecordUsage)
+		orchestrator, err := aicall.NewOrchestrator(botCfg)
 		if err != nil {
 			return fmt.Errorf("build ai voice leg: %w", err)
 		}
@@ -577,6 +626,8 @@ func run() error {
 		DefaultCountryCode: cfg.DefaultCountryCode,
 	}).WithDialer(campaignProgress, campaignObserver).WithCreatedHook(campaignReporter.Touch).WithPlacer(outboundSvc)
 	campaignService.Store(campaignSvc)
+	scheduledTasks := newScheduledTasks(cfg, st, catalogSvc, agentSvc, taskReadyHistory, slog.Default())
+	go scheduledTasks.Run(ctx, taskSwitch.epoch, slog.Default())
 
 	var spa http.Handler
 	if dist, err := web.Dist(); err == nil {
@@ -588,31 +639,36 @@ func run() error {
 
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
-		Handler: httpapi.New(cfg, apiDeps(
-			authSvc,
-			hub,
-			agentSvc,
-			agentDirectory{st},
-			coordinator,
-			transcripts,
-			catalogSvc,
-			st.Contacts(),
-			st.DNC(),
-			st.TestNumbers(),
-			campaignSvc,
-			st.Ledger(),
-			st.Flows(),
-			st.Accounts(),
-			adapter,
-			recordings,
-			st.Ledger(),
-			outboundSvc,
-			st.Webhooks(),
-			httpapi.APIKeys{APIKeyStore: st.APIKeys()},
-			sipSessions,
-			postCallAPI,
-			spa,
-		)).Handler(),
+		Handler: func() http.Handler {
+			deps := apiDeps(
+				authSvc,
+				hub,
+				agentSvc,
+				agentDirectory{st},
+				coordinator,
+				transcripts,
+				catalogSvc,
+				st.Contacts(),
+				st.DNC(),
+				st.TestNumbers(),
+				campaignSvc,
+				st.Ledger(),
+				st.Flows(),
+				st,
+				st.Accounts(),
+				adapter,
+				recordings,
+				st.Ledger(),
+				outboundSvc,
+				st.Webhooks(),
+				scheduledTasks,
+				httpapi.APIKeys{APIKeyStore: st.APIKeys()},
+				sipSessions,
+				postCallAPI,
+				spa,
+			)
+			return httpapi.New(cfg, deps).Handler()
+		}(),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: the event stream is long-lived.
 		IdleTimeout: 120 * time.Second,

@@ -16,6 +16,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/phonenum"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
@@ -198,9 +199,19 @@ type OrchestratorConfig struct {
 	// IsEchoSuppressionEnabled is AICC_BOT_ECHO_SUPPRESS; see
 	// Config.IsEchoSuppressionEnabled. False is off.
 	IsEchoSuppressionEnabled bool
-	// Profile is the provider this deployment runs, resolved at startup. The
-	// same one answers every call, whatever language it is in.
+	// Profile is the deployment's provider shape. The credential and the
+	// model defaults may come from ModelConfig for each call.
 	Profile provider.Profile
+	// ModelConfig supplies the account pool and inherited defaults. Nil keeps
+	// the pre-account-pool behaviour: Profile and the fields below.
+	ModelConfig modelconfig.Source
+	// Turn is the deployment's turn-detection choice. Zero means the
+	// provider's default (server_vad at 500 ms).
+	Turn provider.TurnDetection
+	// EnableSearch asks the provider to ground answers with its own web
+	// search on every call (AICC_ENABLE_SEARCH); the provider's profile
+	// decides whether it takes the field.
+	EnableSearch bool
 	// DefaultCountryCode and DialForm are the deployment's
 	// AICC_DEFAULT_COUNTRY_CODE and AICC_OUTBOUND_DIAL_FORM: take_message
 	// checks a callback number against the one and writes it in the other, so
@@ -241,6 +252,9 @@ type activeCall struct {
 	// callID is the ledger identity the switch stamped on the INVITE; Nil
 	// when the header is missing or unreadable.
 	callID uuid.UUID
+	// accountID is the model account serving this call, if the deployment
+	// uses the account pool. It is released when the call ends.
+	accountID string
 }
 
 // NewOrchestrator prepares the AI side. Nothing listens until Start.
@@ -363,15 +377,24 @@ func (o *Orchestrator) onCallEnded(dialog *voice.Dialog) {
 	if call != nil {
 		call.cancel()
 		obs.OutboundForget(call.callID)
+		if call.accountID != "" {
+			if release, ok := o.cfg.ModelConfig.(modelconfig.ReleaseSource); ok {
+				release.ReleaseAccount(call.accountID)
+			}
+		}
 	}
 
 	obs.CallEnded(obs.CallKindBot)
 	// The media counters are atomics the session kept all along; teardown is
 	// where reading them costs nothing and where they are finally complete.
 	if dialog.RTP != nil {
-		sent, _, late := dialog.RTP.Health()
+		sent, idle, late := dialog.RTP.Health()
 		lost, dropped, filled := dialog.RTP.JitterStats()
 		obs.RecordRTPHealth(sent, late, lost, dropped, filled)
+		dialog.Logger().Info("ai rtp summary", "event", "AUDIO_SUMMARY",
+			"framesSent", sent, "idleFrames", idle, "lateTicks", late,
+			"framesLost", lost, "framesDroppedLate", dropped, "framesFilled", filled,
+			"framesDroppedRx", dialog.RTP.RxDropped())
 	}
 }
 
@@ -483,7 +506,13 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 		runtime.OfferRecordLead(ctx)
 	}
 
-	profile := o.cfg.Profile
+	settings := o.settingsFor(ctx)
+	profile := o.profileFor(ctx, spec, settings, ledgerCallID, didNumber, spec.ID, log)
+	o.mu.Lock()
+	if call := o.calls[dialog.SIPCallID]; call != nil {
+		call.accountID = profile.AccountID
+	}
+	o.mu.Unlock()
 	if err := o.startSession(ctx, actions.isCampaign(), log); err != nil {
 		// The call ended while its start waited: no start was counted and
 		// there is nobody to rescue.
@@ -502,7 +531,18 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 		})
 	}
 
-	sessionCfg := o.sessionConfig(sessionConfigFor(spec, runtime, language), actions.isArmed, log)
+	sessionCfg := o.sessionConfig(sessionConfigFor(spec, runtime, language, o.searchFor(spec, settings), o.turnFor(spec, settings)), actions.isArmed, log)
+	if sessionCfg.Session.Voice == "" {
+		sessionCfg.Session.Voice = settings.Voice
+	}
+	if sessionCfg.Session.Temperature == nil {
+		sessionCfg.Session.Temperature = settings.Temperature
+	}
+	if profile.Name == provider.NameQwen && spec.Global.Voice != "" && !provider.VoiceSupported(profile, profile.Model, spec.Global.Voice) {
+		log.Warn("flow voice is not offered by the selected model; using the provider default",
+			"voice", spec.Global.Voice, "model", profile.Model)
+		sessionCfg.Session.Voice = ""
+	}
 	sessionCfg.OnCutAcknowledged = actions.onCutAcknowledged
 	// Listen before opening only on a call this platform placed to a customer:
 	// on an inbound or internal call the caller expects to be greeted, and a
@@ -553,6 +593,126 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 	return nil
 }
 
+// settingsFor reads the deployment defaults for one call. A database error
+// falls back to the environment values the process started with, so a
+// configuration read failure does not make every call unusable.
+func (o *Orchestrator) settingsFor(ctx context.Context) modelconfig.Settings {
+	settings := modelconfig.Settings{
+		Provider: o.cfg.Profile.Name, Model: o.cfg.Profile.Model, Voice: o.cfg.Profile.Voice,
+		TurnType: o.cfg.Turn.Type, SilenceMs: o.cfg.Turn.SilenceMs,
+		EnableSearch: o.cfg.EnableSearch, Strategy: modelconfig.StrategyRoundRobin,
+	}
+	if o.cfg.Turn.IsThresholdSet {
+		v := o.cfg.Turn.Threshold
+		settings.Threshold = &v
+	}
+	if o.cfg.ModelConfig == nil {
+		return settings
+	}
+	stored, err := o.cfg.ModelConfig.Settings(ctx)
+	if err != nil {
+		o.log.Warn("cannot read model defaults; using startup defaults", "error", err)
+		return settings
+	}
+	return stored
+}
+
+// profileFor is the deployment profile with the selected account, the
+// deployment model and the flow's model applied. Publish validates the flow
+// name; a stored revision with an unknown one keeps running on the deployment
+// default rather than failing every call.
+func (o *Orchestrator) profileFor(ctx context.Context, spec *flow.Spec, settings modelconfig.Settings, callID uuid.UUID, did, flowSlug string, log *slog.Logger) provider.Profile {
+	profile := o.cfg.Profile
+	if o.cfg.ModelConfig != nil {
+		if account, err := o.cfg.ModelConfig.SelectAccount(ctx); err != nil {
+			log.Warn("no model account is available; using the startup provider profile", "error", err)
+			if sink, ok := o.cfg.ModelConfig.(modelconfig.TpmEventSink); ok && errors.Is(err, store.ErrNoAccountQuota) {
+				var eventCallID *uuid.UUID
+				if callID != uuid.Nil {
+					eventCallID = &callID
+				}
+				_ = sink.RecordTpmEvent(ctx, modelconfig.TpmEvent{
+					OccurredAt: time.Now(), CallID: eventCallID, FlowSlug: flowSlug, DID: did,
+					Reason: modelconfig.TpmReasonNoQuota,
+				})
+			}
+		} else {
+			profile.APIKey = account.APIKey
+			profile.AccountID = account.ID.String()
+			if account.Endpoint != "" {
+				profile.Endpoint = account.Endpoint
+			}
+			if account.TPMLimit > 0 {
+				profile.TokenLimit = account.TPMLimit
+			}
+			if account.SessionLimit > 0 {
+				profile.SessionLimit = account.SessionLimit
+			}
+		}
+	}
+	profile.CallID = callID.String()
+	baseModel := profile.Model
+	if settings.Model != "" && provider.ModelSupported(profile, settings.Model) {
+		baseModel = settings.Model
+	}
+	profile.Model = baseModel
+	if spec.Global.Model == "" || spec.Global.Model == profile.Model {
+		return profile
+	}
+	if !provider.ModelSupported(profile, spec.Global.Model) {
+		log.Warn("flow names a model this deployment does not offer; using the deployment model",
+			"model", spec.Global.Model, "deploymentModel", profile.Model)
+		return profile
+	}
+	profile.Model = spec.Global.Model
+	return profile
+}
+
+// turnFor is the flow's turn detection, or the deployment default from the
+// model settings when it names none.
+func (o *Orchestrator) turnFor(spec *flow.Spec, settings modelconfig.Settings) provider.TurnDetection {
+	turn := o.cfg.Turn
+	if settings.TurnType != "" {
+		turn.Type = settings.TurnType
+		if settings.Threshold != nil {
+			turn.Threshold = *settings.Threshold
+			turn.IsThresholdSet = true
+		} else {
+			turn.Threshold = 0
+			turn.IsThresholdSet = false
+		}
+		turn.SilenceMs = settings.SilenceMs
+	}
+	detection := spec.Global.TurnDetection
+	if detection == nil {
+		return turn
+	}
+	turn.Type = detection.Type
+	if detection.Threshold != nil {
+		turn.Threshold = *detection.Threshold
+		turn.IsThresholdSet = true
+	} else {
+		turn.Threshold = 0
+		turn.IsThresholdSet = false
+	}
+	if detection.SilenceMs != nil {
+		turn.SilenceMs = *detection.SilenceMs
+	}
+	return turn
+}
+
+// searchFor applies the flow's search choice under the deployment default.
+// A deployment with search off never lets a flow turn it on.
+func (o *Orchestrator) searchFor(spec *flow.Spec, settings modelconfig.Settings) bool {
+	if !settings.EnableSearch {
+		return false
+	}
+	if spec.Global.EnableSearch == nil {
+		return true
+	}
+	return *spec.Global.EnableSearch
+}
+
 // sessionConfigFor is everything the model needs before it hears anything: who
 // it is, what phase it is in, what it may call — and the entry phase's own
 // opening line, where the flow named one.
@@ -563,17 +723,35 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 // bridge is running, the greeting is already being made. Session.Start adds
 // the opening gate (SessionConfig.OpeningGate) when the deployment holds the
 // greeting for the caller's media; it is not part of what a flow decides.
-func sessionConfigFor(spec *flow.Spec, runtime *flow.Runtime, language string) provider.SessionConfig {
+//
+// enableSearch is the deployment's AICC_ENABLE_SEARCH; a provider whose
+// profile does not accept the field ignores it.
+func turnOrDefault(turn provider.TurnDetection) provider.TurnDetection {
+	if turn.Type == "" && turn.SilenceMs == 0 && !turn.IsThresholdSet {
+		return provider.DefaultTurnDetection()
+	}
+	if turn.Type == "" {
+		turn.Type = provider.TurnServerVAD
+	}
+	return turn
+}
+
+func sessionConfigFor(spec *flow.Spec, runtime *flow.Runtime, language string, enableSearch bool, turns ...provider.TurnDetection) provider.SessionConfig {
+	turn := provider.DefaultTurnDetection()
+	if len(turns) > 0 {
+		turn = turns[0]
+	}
 	return provider.SessionConfig{
 		Instructions: runtime.Instructions(),
 		Language:     language,
 		// The bot's own voice, published with the flow. Empty falls back
 		// to the provider profile's default.
-		Voice:       spec.Global.Voice,
-		Temperature: spec.Global.Temperature,
-		Turn:        provider.DefaultTurnDetection(),
-		Tools:       runtime.Tools(),
-		OpeningText: runtime.Announce(),
+		Voice:        spec.Global.Voice,
+		Temperature:  spec.Global.Temperature,
+		Turn:         turnOrDefault(turn),
+		Tools:        runtime.Tools(),
+		OpeningText:  runtime.Announce(),
+		EnableSearch: enableSearch,
 	}
 }
 
@@ -1049,6 +1227,17 @@ func (o *Orchestrator) answerToolCall(ctx context.Context, event Event, batch *t
 	node := runtime.Engine().NodeID()
 	var output, moved string
 	isGuardRefusal, isReplayOwed := false, false
+	started := time.Now()
+	log.Info("model tool requested", "event", "TOOL_CALL_REQUESTED",
+		"turn", event.Turn, "tool", event.ToolName[:min(len(event.ToolName), 128)], "toolCallId", event.ToolCallID[:min(len(event.ToolCallID), 128)],
+		"node", node)
+	defer func() {
+		log.Info("model tool handled", "event", "TOOL_CALL_HANDLED",
+			"turn", event.Turn, "tool", event.ToolName[:min(len(event.ToolName), 128)], "toolCallId", event.ToolCallID[:min(len(event.ToolCallID), 128)],
+			"node", node, "movedTo", moved, "isGuardRefusal", isGuardRefusal,
+			"isOk", flow.IsToolOutputOK(output),
+			"durationMs", time.Since(started).Milliseconds())
+	}()
 	var replay *openCut
 	switch {
 	case o.refusesHangup(event, guard, runtime, actions, log):

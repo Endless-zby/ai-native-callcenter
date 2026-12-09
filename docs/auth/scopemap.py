@@ -47,6 +47,9 @@ VOCAB = {
     "users:write":      "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.",
     "keys:manage":      "Create, disable and revoke API keys.",
     "audit:read":       "Read the audit trail.",
+    "logs:read":        "Read system logs.",
+    "scheduledtasks:read": "Read scheduled tasks, recipients and notification delivery history.",
+    "scheduledtasks:write": "Manage scheduled tasks and send test notifications.",
 }
 
 # operationId -> (scopes, the rank floor that could reach it before scopes,
@@ -106,6 +109,8 @@ OPS = {
     "claimCallback":            (["calls:control"], N, True),
     "releaseCallback":          (["calls:control"], N, True),
     "completeCallback":         (["calls:control"], N, True),
+    "listCallbackReconciliations": (["audit:read"], A, True),
+    "getCallbackReconciliation":  (["audit:read"], A, True),
 
     # History.
     "listMyCDRs":               (["history:read:own"], A, True),
@@ -144,6 +149,14 @@ OPS = {
     "getWebhookSubscription":   (["config:read"], D, True),
     "listWebhookDeliveries":    (["config:read"], D, True),
 
+    # Scheduled task configuration and outbound notifications.
+    "listScheduledTasks":           (["scheduledtasks:read"], D, True),
+    "listScheduledTaskDeliveries":  (["scheduledtasks:read"], D, True),
+    "createScheduledTask":          (["scheduledtasks:write"], D, True),
+    "updateScheduledTask":          (["scheduledtasks:write"], D, True),
+    "deleteScheduledTask":          (["scheduledtasks:write"], D, True),
+    "testScheduledTaskNotification": (["scheduledtasks:write"], D, True),
+
     # Configuration: writing.
     "createExtension":          (["config:write"], D, True),
     "updateExtension":          (["config:write"], D, True),
@@ -165,6 +178,9 @@ OPS = {
     "deleteAgent":              (["config:write"], D, True),
     "createWebhookSubscription":(["config:write"], D, True),   # P5 lifted
     "updateWebhookSubscription":(["config:write"], D, True),
+    "listAlertPrompts":        (["config:read"], D, False),
+    "saveAlertPrompt":         (["config:write"], D, True),
+    "deleteAlertPrompt":       (["config:write"], D, True),
     "deleteWebhookSubscription":(["config:write"], D, True),
 
     # Do-not-call list: a compliance control, supervisors and above.
@@ -202,6 +218,13 @@ OPS = {
 
     # Audit.
     "listAuditLogs":            (["audit:read"], D, True),
+
+    "getSystemLogViewer":      (["logs:read"], D, True),
+    "getSystemLogViewerAsset": (["logs:read"], D, True),
+    "streamSystemLogs":        (["logs:read"], D, True),
+    "getSystemLogHistory":     (["logs:read"], D, True),
+    "getSystemLogCallTrace":   (["logs:read"], D, True),
+    "getSystemLogCallbackTasks": (["logs:read"], D, True),
 
     # New: the contract serves itself.
     "getOpenAPI":               ([], ANON, False),

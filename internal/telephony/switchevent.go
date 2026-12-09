@@ -84,6 +84,12 @@ const (
 // variable names stop at this boundary.
 type BotShare struct {
 	Sec int
+	// ANI is the caller identity the bot received on X-AICC-ANI. A PBX can
+	// register under one SIP account while sending the room number only in
+	// From display; the bot leg carries the resolved room, while the
+	// originator channel carries the registration account. The CDR uses this
+	// value when it differs from the originator.
+	ANI string
 	// FlowID is the conversation this call was for: the DID's flow, stamped on
 	// the customer leg when an AI outbound call is placed, and by the bot on
 	// the caller's channel when it starts the conversation. A flow being known
@@ -151,6 +157,9 @@ func (b *BotShare) Merge(other BotShare) {
 	if b.Sec == 0 {
 		b.Sec = other.Sec
 	}
+	if b.ANI == "" {
+		b.ANI = other.ANI
+	}
 	if b.FlowID == nil {
 		b.FlowID = other.FlowID
 	}
@@ -214,6 +223,10 @@ func botShareFrom(get func(string) string) BotShare {
 		if parsed, err := uuid.Parse(raw); err == nil {
 			out.FlowID = &parsed
 		}
+	}
+	out.ANI = get("sip_h_X-AICC-ANI")
+	if out.ANI == "" {
+		out.ANI = get("aicc_ani")
 	}
 	out.IsSessionStarted = get(botStartedVar) != ""
 	out.FlowSlug = get("aicc_flow_slug")
