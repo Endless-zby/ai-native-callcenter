@@ -3,6 +3,10 @@
 This stack runs the whole product on one host: PostgreSQL, FreeSWITCH and the
 application, seeded with a demo dataset.
 
+For this fork's complete fresh-host startup sheet -- the current 5072 switch,
+host mounts, `/data/aicc/alert-prompts`, and the upgrade-alert switch -- see
+[`../DEPLOYMENT.md`](../DEPLOYMENT.md).
+
 There are two ways to install it:
 
 - [The one-line installer](#install-with-one-command) downloads a release's

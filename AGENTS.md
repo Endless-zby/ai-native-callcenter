@@ -68,6 +68,15 @@ AICC_TEST_DATABASE_URL='postgres://aicc:aicc@127.0.0.1:5432/aicc?sslmode=disable
 
 **A migration is not reviewed until it has run.** The store tests apply every migration from zero, roll them all back, re-apply them, and migrate databases that already hold rows. A migration that narrows a CHECK must rewrite existing rows before installing the constraint, or PostgreSQL rejects it ("is violated by some row") on every deployment with history. A migration that changes an enum's allowed values gets a fixture test in `migrate_test.go` or a sibling `migrate_*_test.go`: migrate to the previous version, insert old-shape rows, migrate up, assert.
 
+
+## Deployment documentation
+
+`DEPLOYMENT.md` at the repository root is the source of truth for a new host:
+startup parameters, compose services, images, ports, environment variables and
+bind/named mounts. Any change to one of those, or to the startup command, must
+update `DEPLOYMENT.md` in the same commit. This applies to agents and humans
+alike; the file's own maintenance checklist is part of the contract.
+
 ## Config
 
 `AICC_*` environment variables; `.env` in the working directory is loaded and the real environment wins. `.env.example` is the registry of every setting with its real default, kept in step with `internal/config/config.go`. An empty value means unset, so a non-empty default cannot be blanked. There is no inline-comment syntax. Provider API keys are not `AICC_*`: `OPENAI_API_KEY`, `XAI_API_KEY` (grok), `ALIYUN_API_KEY`, `REALTIME_API_KEY` (gateway), `DOUBAO_API_KEY`. ESL is at `127.0.0.1:18021`, not the stock 8021.
