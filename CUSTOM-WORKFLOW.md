@@ -34,9 +34,20 @@
 | 本地源码 | `~/Product/aicc-project`（开发、提交、推送） |
 | 生产源码 | `/opt/aicc`（生产机自己的 git clone，构建用） |
 | `origin` | `git@github.com:Endless-zby/ai-native-callcenter.git`（你的 fork） |
-| `upstream` | `https://github.com/rasonyang/ai-native-callcenter.git` |
-| `main` | 只镜像上游，fast-forward，不直接改 |
-| `custom` | 我们的二次开发，生产部署分支 |
+| `upstream` | `https://github.com/rasonyang/ai-native-callcenter.git`，只读参考 |
+| `main` | fork 主线/发布基线，不直接开发，不再同步上游 |
+| `custom` | 我们的开发 + 生产分支，所有提交和部署都在这里 |
+
+分支策略：
+
+```text
+上游改动不再合并进 main
+custom 是唯一开发和部署分支
+main 只保留 fork 发布基线
+```
+
+不允许执行 `git merge upstream/main` 或旧的 `scripts/fork-sync.sh`。
+需要参考上游时，只 fetch 后用 `git log/show` 阅读。
 
 镜像：
 
