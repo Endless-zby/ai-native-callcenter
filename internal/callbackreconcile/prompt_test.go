@@ -32,12 +32,36 @@ func TestParseAnswerRequiresCustomerEvidenceAndDeduplicates(t *testing.T) {
 	for _, bad := range []string{
 		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[2],"policyEvidence":"成人拖鞋"}]}`,
 		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[],"policyEvidence":"成人拖鞋"}]}`,
-		`{"expectedCount":1,"missingCallbacks":[{"message":"送拖鞋","evidenceSeqs":[1]}]}`,
 		`{"expectedCount":1,"missingCallbacks":[],"extra":true}`,
 	} {
 		if _, err := parseAnswer(bad, lines); err == nil {
 			t.Errorf("accepted invalid answer %s", bad)
 		}
+	}
+}
+
+func TestNonDeliveryCallbackMayLeavePolicyEvidenceEmpty(t *testing.T) {
+	lines := []store.TranscriptLine{{Seq: 1, Speaker: store.SpeakerCustomer,
+		Kind: store.TranscriptKindText, Content: map[string]any{"text": "空调不制冷，请安排维修"}}}
+	answer, err := parseAnswer(`{"expectedCount":1,"missingCallbacks":[{"message":"913房，空调不制冷，请安排维修","evidenceSeqs":[1],"policyEvidence":""}]}`, lines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"【可送物品】\n矿泉水"}}}}`)
+	if err := validateMessageFacts(answer, lines, flowPolicy, "913"); err != nil {
+		t.Fatalf("non-delivery callback with empty policy evidence was refused: %v", err)
+	}
+}
+
+func TestNonEmptyPolicyEvidenceStillRequiresADeliverableItem(t *testing.T) {
+	lines := []store.TranscriptLine{{Seq: 1, Speaker: store.SpeakerCustomer,
+		Kind: store.TranscriptKindText, Content: map[string]any{"text": "空调不制冷，请安排维修"}}}
+	answer := modelAnswer{MissingCallbacks: []missingCallback{{
+		Message: "913房，空调不制冷，请安排维修", EvidenceSeqs: []int{1}, PolicyEvidence: "空调维修",
+	}}}
+	flowPolicy := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"【可送物品】\n矿泉水"}}}}`)
+	if err := validateMessageFacts(answer, lines, flowPolicy, "913"); err == nil {
+		t.Fatal("non-empty policy evidence outside deliverableItems was accepted")
 	}
 }
 
@@ -83,6 +107,8 @@ func TestSystemPromptCombinesSupportedItemsIntoOneMissingCallback(t *testing.T) 
 		"message 用逗号分隔",
 		"不得漏项、重复或拆分为多条",
 		"没有缺失事项时，missingCallbacks 必须为空",
+		"所有非送物事项的 policyEvidence 必须为空字符串",
+		"policyEvidence 为空时不做送物清单校验",
 	} {
 		if !strings.Contains(systemPrompt, want) {
 			t.Errorf("system prompt lacks %q", want)

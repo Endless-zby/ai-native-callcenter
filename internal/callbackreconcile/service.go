@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	PromptVersion     = "CALLBACK_RECONCILE_V5"
+	PromptVersion     = "CALLBACK_RECONCILE_V6"
 	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 	textModelName     = "deepseek-v4.1-flash"
 	defaultTimeout    = 20 * time.Second
@@ -230,13 +230,6 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return err
 	}
-	deliverables, err := deliverableItemList(rawSpec)
-	if err != nil {
-		return err
-	}
-	if len(deliverables) == 0 {
-		return s.completeSkipped(ctx, j)
-	}
 	callbacks, total, err := s.ledger.ListCallbacks(ctx, "", &j.CallID, 200, 0)
 	if err != nil {
 		return fmt.Errorf("read callbacks: %w", err)
@@ -398,9 +391,6 @@ func parseAnswer(raw string, lines []store.TranscriptLine) (modelAnswer, error) 
 		if item.Message == "" || utf8.RuneCountInString(item.Message) > maxMessageRunes {
 			return modelAnswer{}, errors.New("a missing callback has an empty or overlong message")
 		}
-		if item.PolicyEvidence == "" {
-			return modelAnswer{}, errors.New("a missing callback has no flow policy evidence")
-		}
 		if len(item.EvidenceSeqs) == 0 {
 			return modelAnswer{}, errors.New("a missing callback has no customer evidence")
 		}
@@ -505,7 +495,7 @@ func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flow
 				return fmt.Errorf("callback evidence seq %d has no customer text", seq)
 			}
 		}
-		if !deliverables[normalizePolicyItem(item.PolicyEvidence)] {
+		if item.PolicyEvidence != "" && !deliverables[normalizePolicyItem(item.PolicyEvidence)] {
 			return fmt.Errorf("callback policy evidence is not present in the published flow: %q", item.PolicyEvidence)
 		}
 	}
