@@ -364,7 +364,9 @@ var errModelAccountNotFound = errors.New("model account not found")
 // tracing.
 var (
 	ErrNoEnabledAccount = errors.New("model account: no enabled account")
-	ErrNoAccountQuota   = errors.New("model account: no enabled account with quota")
+	// ErrNoAccountQuota means no account has room in its session-start
+	// window. TPM never produces this error: it is reported, not enforced.
+	ErrNoAccountQuota = errors.New("model account: no enabled account with quota")
 )
 
 // IsModelAccountNotFound reports whether err is the store's missing-account
@@ -513,10 +515,13 @@ func (s *Store) UpdateSettings(ctx context.Context, in modelconfig.SettingsInput
 	return s.Settings(ctx)
 }
 
-// SelectAccount returns an enabled account with room in its rolling minute.
+// SelectAccount returns an enabled account. TPM is deliberately not an
+// admission gate: the rolling token count is reported through
+// RecordUsage/ACCOUNT_TPM_LIMIT, but the provider decides whether a request is
+// over its quota. The session-start count remains an admission gate because it
+// is a concurrency control, not a TPM claim.
 // round_robin rotates; least_tpm picks the lowest current utilization
-// (TPMUsed/TPMLimit), with active sessions and priority breaking ties. For
-// equal limits that is exactly "the lowest current TPM".
+// (TPMUsed/TPMLimit), with active sessions and priority breaking ties.
 func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) {
 	accounts, err := s.cachedAccounts(ctx)
 	if err != nil {
@@ -538,9 +543,8 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 		hasEnabled = true
 		usage := s.usageLocked(account.ID, now)
 		tokens, starts := usageTotals(usage)
-		if account.TPMLimit > 0 && tokens >= int64(account.TPMLimit) {
-			continue
-		}
+		// TPM is observed, never enforced here: a request over the local
+		// limit still goes to the provider, whose response is authoritative.
 		if account.SessionLimit > 0 && starts >= account.SessionLimit {
 			continue
 		}

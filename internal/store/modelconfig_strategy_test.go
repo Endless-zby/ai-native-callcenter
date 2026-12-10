@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -50,5 +51,51 @@ func TestFirstEnabledAccountIsStableAndDoesNotAdvanceRealtimeSelection(t *testin
 	}
 	if st.modelNext != before || len(st.modelUsage) != 0 || len(st.modelActive) != 0 {
 		t.Fatalf("text lookup changed realtime state: next=%d usage=%v active=%v", st.modelNext, st.modelUsage, st.modelActive)
+	}
+}
+
+func TestAnAccountOverItsTPMLimitIsStillSelected(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	now := time.Now()
+	s := &Store{
+		modelAccounts: []modelconfig.Account{{
+			ID: id, Provider: "qwen", Name: "over its local TPM", APIKey: "sk-test",
+			IsEnabled: true, TPMLimit: 1000, SessionLimit: 60,
+		}},
+		modelAccountsAt: now,
+		modelSettings:   modelconfig.Settings{Strategy: modelconfig.StrategyRoundRobin},
+		modelSettingsAt: now,
+		modelUsage: map[uuid.UUID]*accountUsage{
+			id: {tokens: []usageEvent{{at: now, tokens: 5000}}},
+		},
+		modelActive: map[uuid.UUID]int{},
+	}
+	got, err := s.SelectAccount(context.Background())
+	if err != nil {
+		t.Fatalf("SelectAccount returned %v; an over-TPM account must still reach the provider", err)
+	}
+	if got.ID != id {
+		t.Fatalf("selected account = %s, want %s", got.ID, id)
+	}
+}
+
+func TestAnAccountOverItsSessionStartLimitIsStillNotSelected(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	now := time.Now()
+	s := &Store{
+		modelAccounts: []modelconfig.Account{{
+			ID: id, Provider: "qwen", Name: "over its local sessions", APIKey: "sk-test",
+			IsEnabled: true, TPMLimit: 1000, SessionLimit: 1,
+		}},
+		modelAccountsAt: now,
+		modelSettings:   modelconfig.Settings{Strategy: modelconfig.StrategyRoundRobin},
+		modelSettingsAt: now,
+		modelUsage: map[uuid.UUID]*accountUsage{
+			id: {starts: []time.Time{now}},
+		},
+		modelActive: map[uuid.UUID]int{},
+	}
+	if _, err := s.SelectAccount(context.Background()); err != ErrNoAccountQuota {
+		t.Fatalf("SelectAccount error = %v, want ErrNoAccountQuota from the session-start gate", err)
 	}
 }
