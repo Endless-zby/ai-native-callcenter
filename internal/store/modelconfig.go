@@ -175,6 +175,20 @@ func (s *Store) RecordUsage(accountID, callID string, tokens int) {
 
 // RecordTpmEvent inserts one trace row.
 func (s *Store) RecordTpmEvent(ctx context.Context, event modelconfig.TpmEvent) error {
+	if event.AccountID != nil && (event.AccountName == "" || event.KeyHint == "") {
+		accounts, _ := s.cachedAccounts(ctx)
+		for i := range accounts {
+			if accounts[i].ID == *event.AccountID {
+				if event.AccountName == "" {
+					event.AccountName = accounts[i].Name
+				}
+				if event.KeyHint == "" {
+					event.KeyHint = accounts[i].KeyHint
+				}
+				break
+			}
+		}
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return err
@@ -199,13 +213,14 @@ func (s *Store) ListTpmEvents(ctx context.Context, page, pageSize int) ([]modelc
 		pageSize = 10
 	}
 	var total int
-	if err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM model_tpm_events`).Scan(&total); err != nil {
+	if err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM model_tpm_events WHERE reason = $1`,
+		modelconfig.TpmReasonProviderQuota).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count model TPM events: %w", err)
 	}
 	rows, err := s.Pool.Query(ctx, `
 		SELECT id, occurred_at, account_id, account_name, key_hint, call_id, flow_slug, did, reason, tpm_used, tpm_limit, tokens
-		FROM model_tpm_events ORDER BY occurred_at DESC, id DESC LIMIT $1 OFFSET $2`,
-		pageSize, (page-1)*pageSize)
+		FROM model_tpm_events WHERE reason = $1 ORDER BY occurred_at DESC, id DESC LIMIT $2 OFFSET $3`,
+		modelconfig.TpmReasonProviderQuota, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list model TPM events: %w", err)
 	}

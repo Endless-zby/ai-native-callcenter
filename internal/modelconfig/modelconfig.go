@@ -49,6 +49,9 @@ type Account struct {
 const (
 	TpmReasonAccountLimit = "ACCOUNT_TPM_LIMIT"
 	TpmReasonNoQuota      = "NO_ACCOUNT_QUOTA"
+	// TpmReasonProviderQuota is the provider's own quota refusal, recorded
+	// with the call that was refused. It is authoritative for the UI.
+	TpmReasonProviderQuota = "PROVIDER_QUOTA_EXCEEDED"
 )
 
 // TpmEvent is a persisted trace of the account pool crossing a TPM limit. It

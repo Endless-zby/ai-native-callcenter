@@ -1622,8 +1622,8 @@
     "tpmChart": "近 2 分钟 TPM 使用量",
     "rpmChart": "近 2 分钟 RPM（连接数）",
     "active": "{{count}} 个活跃连接",
-    "tpmEventsTitle": "TPM 限额触发记录",
-    "tpmEventsHint": "账户额度耗尽或通话触发滚动分钟 TPM 上限时记录。每页 10 条，最新在前。",
+    "tpmEventsTitle": "供应商配额超限记录",
+    "tpmEventsHint": "记录模型供应商官方返回配额超限的通话。每页 10 条，最新在前。",
     "refresh": "刷新",
     "occurredAt": "时间",
     "account": "账户",
@@ -1632,6 +1632,7 @@
     "tokens": "本次 token",
     "reasonNoQuota": "没有账户有剩余 TPM",
     "reasonAccountLimit": "账户 TPM 达到上限",
+    "reasonProviderQuota": "供应商官方配额超限",
     "pageOf": "第 {{page}} / {{pages}} 页",
     "tpmEventsEmpty": "还没有 TPM 限额触发记录。"
   },

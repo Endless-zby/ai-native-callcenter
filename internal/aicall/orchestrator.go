@@ -562,6 +562,7 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 	o.mu.Unlock()
 
 	if err := session.Start(ctx); err != nil {
+		o.recordProviderQuota(profile, ledgerCallID, spec.ID, didNumber, err)
 		return err
 	}
 	obs.OutboundSessionReady(ledgerCallID, time.Now())
@@ -615,6 +616,29 @@ func (o *Orchestrator) settingsFor(ctx context.Context) modelconfig.Settings {
 		return settings
 	}
 	return stored
+}
+
+// recordProviderQuota stores the provider's own quota refusal so the account
+// screen shows the refusal that actually happened, with the call that met it.
+// A local TPM crossing is not this event and is never a substitute for it.
+func (o *Orchestrator) recordProviderQuota(profile provider.Profile, callID uuid.UUID, flowSlug, did string, err error) {
+	if !errors.Is(err, provider.ErrQuotaExceeded) {
+		return
+	}
+	sink, ok := o.cfg.ModelConfig.(modelconfig.TpmEventSink)
+	if !ok {
+		return
+	}
+	var accountID *uuid.UUID
+	if profile.AccountID != "" {
+		if parsed, parseErr := uuid.Parse(profile.AccountID); parseErr == nil {
+			accountID = &parsed
+		}
+	}
+	_ = sink.RecordTpmEvent(context.Background(), modelconfig.TpmEvent{
+		OccurredAt: time.Now(), AccountID: accountID, CallID: &callID,
+		FlowSlug: flowSlug, DID: did, Reason: modelconfig.TpmReasonProviderQuota,
+	})
 }
 
 // profileFor is the deployment profile with the selected account, the

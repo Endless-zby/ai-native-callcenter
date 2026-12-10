@@ -15,6 +15,11 @@ with lower current utilization; it does not exclude an over-limit account.
 `ErrNoAccountQuota` is no longer returned. `NO_ACCOUNT_QUOTA` rows already in
 `model_tpm_events` are historical; the current code does not create them.
 
+The model-account screen lists provider quota refusals only. A provider
+refusal is recorded as `PROVIDER_QUOTA_EXCEEDED`, with the call ID and the
+selected account. Local `ACCOUNT_TPM_LIMIT` rows remain for diagnostics but
+are not shown there.
+
 ## What is recorded
 
 `Store.RecordUsage` maintains the process-local rolling-minute token count and

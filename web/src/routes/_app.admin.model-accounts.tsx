@@ -282,7 +282,7 @@ function ModelAccountsPage() {
         </TBody>
       </DataTable>
 
-      <section className="mt-6 max-w-4xl rounded-md border bg-card p-4">
+      <section className="mt-6 w-full rounded-md border bg-card p-4">
         <h2 className="text-sm font-medium">{t('modelAccounts.defaultsTitle')}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{t('modelAccounts.defaultsHint')}</p>
         {settings.isPending && <p className="mt-3 text-xs text-muted-foreground">{t('common.loading')}</p>}
@@ -392,7 +392,7 @@ function ModelAccountsPage() {
         </div>
       </section>
 
-      <section className="mt-6 max-w-5xl rounded-md border bg-card p-4">
+      <section className="mt-6 w-full rounded-md border bg-card p-4">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-medium">{t('modelAccounts.tpmEventsTitle')}</h2>
@@ -421,20 +421,28 @@ function ModelAccountsPage() {
               <Tr key={event.id}>
                 <Td className="text-xs text-muted-foreground">{timeFormat.format(new Date(event.occurredAt))}</Td>
                 <Td>
-                  <div className="font-medium">{event.accountName || '—'}</div>
+                  <div className="font-medium">{event.accountName || event.accountId || '—'}</div>
                   <div className="font-mono text-xs text-muted-foreground">{event.keyHint || '—'}</div>
                 </Td>
                 <Td className="text-xs">
-                  {event.reason === 'NO_ACCOUNT_QUOTA'
-                    ? t('modelAccounts.reasonNoQuota')
-                    : t('modelAccounts.reasonAccountLimit')}
+                  {event.reason === 'PROVIDER_QUOTA_EXCEEDED'
+                    ? t('modelAccounts.reasonProviderQuota')
+                    : event.reason === 'NO_ACCOUNT_QUOTA'
+                      ? t('modelAccounts.reasonNoQuota')
+                      : t('modelAccounts.reasonAccountLimit')}
                 </Td>
                 <Td className="text-xs text-muted-foreground">
                   <div className="font-mono">{event.callId || '—'}</div>
                   <div>{event.flowSlug || '—'} · {event.did || '—'}</div>
                 </Td>
-                <Td className="tabular text-xs">{event.tpmUsed.toLocaleString()} / {event.tpmLimit.toLocaleString()}</Td>
-                <Td className="tabular text-xs">{event.tokens.toLocaleString()}</Td>
+                <Td className="tabular text-xs">
+                  {event.reason === 'PROVIDER_QUOTA_EXCEEDED'
+                    ? '—'
+                    : `${event.tpmUsed.toLocaleString()} / ${event.tpmLimit.toLocaleString()}`}
+                </Td>
+                <Td className="tabular text-xs">
+                  {event.reason === 'PROVIDER_QUOTA_EXCEEDED' ? '—' : event.tokens.toLocaleString()}
+                </Td>
               </Tr>
             ))}
           </TBody>

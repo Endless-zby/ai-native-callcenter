@@ -8735,8 +8735,8 @@
         "tags": [
           "model-config"
         ],
-        "summary": "List TPM limit events",
-        "description": "Newest first, ten per page. Rows never contain an API key.",
+        "summary": "List provider quota events",
+        "description": "Provider quota refusals, newest first, ten per page. Each row carries the call ID and never contains an API key.",
         "security": [
           {
             "cookieSession": [
