@@ -76,6 +76,20 @@ func TestPromptKeepsOnlyDeliverableItemsFromTheFlow(t *testing.T) {
 	}
 }
 
+func TestSystemPromptCombinesSupportedItemsIntoOneMissingCallback(t *testing.T) {
+	for _, want := range []string{
+		"逐项分析客户提出的多个需酒店人员处理的组合需求",
+		"合并为一条 missingCallback",
+		"message 用逗号分隔",
+		"不得漏项、重复或拆分为多条",
+		"没有缺失事项时，missingCallbacks 必须为空",
+	} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Errorf("system prompt lacks %q", want)
+		}
+	}
+}
+
 func TestPromptCarriesTheTrustedCallerWithoutTheFlowTemplate(t *testing.T) {
 	raw := json.RawMessage(`{"nodes":{"welcome":{"instruction":{"zh":"message以{slots.caller}房开头"}}}}`)
 	prompt, err := buildPrompt(store.CDR{CallType: "INBOUND", FromNumber: "913"}, raw, nil, nil, 24000)

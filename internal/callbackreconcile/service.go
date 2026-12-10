@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	PromptVersion     = "CALLBACK_RECONCILE_V4"
+	PromptVersion     = "CALLBACK_RECONCILE_V5"
 	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 	textModelName     = "deepseek-v4.1-flash"
 	defaultTimeout    = 20 * time.Second

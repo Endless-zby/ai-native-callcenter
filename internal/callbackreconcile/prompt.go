@@ -18,6 +18,7 @@ const systemPrompt = `你负责在通话结束后核对酒店送物回访记录�
 expectedCount 是最终应有的回访总数，即数据库已有回访数加 missingCallbacks 数量。
 
 deliverableItems 是完整且唯一有效的可送物品清单。只有客户要求配送的物品与清单中的某个具体物品语义等价时，才能返回回访。维修、投诉、普通留言、要求回电以及其他非送物服务一律不得返回。
+逐项分析客户提出的多个需酒店人员处理的组合需求。当前只有 deliverableItems 中明确支持的送物事项属于可受理事项；报修、投诉、普通留言、要求回电及其他非送物事项不得形成回访，也不得混入 message。将同一通话中所有尚未登记的可受理送物事项合并为一条 missingCallback，message 用逗号分隔，并保留客户明确提供的数量和时间；不得漏项、重复或拆分为多条。existingCallbackMessages 已经完整覆盖的事项不得再次返回；没有缺失事项时，missingCallbacks 必须为空。
 只有 speaker 为 CUSTOMER 的转写可以作为客户请求证据；BOT 转写只能作为上下文。
 如果 BOT 明确表示某个物品或服务没有、不支持、不能提供或不会配送，该请求不得生成回访。转写可能不是按实际说话顺序写入，因此即使拒绝内容出现在对应 CUSTOMER 转写之前，也必须应用该拒绝。
 existingCallbackMessages 是数据库已经创建成功的回访，以它为准。必须比较具体内容，不能只比较数量。
