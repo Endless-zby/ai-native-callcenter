@@ -79,7 +79,7 @@ func TestAnAccountOverItsTPMLimitIsStillSelected(t *testing.T) {
 	}
 }
 
-func TestAnAccountOverItsSessionStartLimitIsStillNotSelected(t *testing.T) {
+func TestAnAccountOverItsSessionStartLimitIsStillSelected(t *testing.T) {
 	id := uuid.Must(uuid.NewV7())
 	now := time.Now()
 	s := &Store{
@@ -95,7 +95,11 @@ func TestAnAccountOverItsSessionStartLimitIsStillNotSelected(t *testing.T) {
 		},
 		modelActive: map[uuid.UUID]int{},
 	}
-	if _, err := s.SelectAccount(context.Background()); err != ErrNoAccountQuota {
-		t.Fatalf("SelectAccount error = %v, want ErrNoAccountQuota from the session-start gate", err)
+	got, err := s.SelectAccount(context.Background())
+	if err != nil {
+		t.Fatalf("SelectAccount returned %v; an over-session account must still reach the provider", err)
+	}
+	if got.ID != id {
+		t.Fatalf("selected account = %s, want %s", got.ID, id)
 	}
 }

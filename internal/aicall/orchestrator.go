@@ -626,16 +626,6 @@ func (o *Orchestrator) profileFor(ctx context.Context, spec *flow.Spec, settings
 	if o.cfg.ModelConfig != nil {
 		if account, err := o.cfg.ModelConfig.SelectAccount(ctx); err != nil {
 			log.Warn("no model account is available; using the startup provider profile", "error", err)
-			if sink, ok := o.cfg.ModelConfig.(modelconfig.TpmEventSink); ok && errors.Is(err, store.ErrNoAccountQuota) {
-				var eventCallID *uuid.UUID
-				if callID != uuid.Nil {
-					eventCallID = &callID
-				}
-				_ = sink.RecordTpmEvent(ctx, modelconfig.TpmEvent{
-					OccurredAt: time.Now(), CallID: eventCallID, FlowSlug: flowSlug, DID: did,
-					Reason: modelconfig.TpmReasonNoQuota,
-				})
-			}
 		} else {
 			profile.APIKey = account.APIKey
 			profile.AccountID = account.ID.String()

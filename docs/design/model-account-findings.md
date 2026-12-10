@@ -1,39 +1,39 @@
-# Model account pool — TPM is observational (2026-12-10)
+# Model account pool — local quota is observational (2026-12-10)
 
-This note replaces the earlier open finding that made local TPM a pre-session
-admission gate. The code now separates the two limits:
+This note replaces the earlier open finding that made local TPM or session
+counts a pre-session admission gate. Account selection now treats both as
+observations; the provider decides whether a request is over quota.
 
-```text
-TPM       observed and recorded; never blocks a request
-sessions  still a local admission gate (starts per period)
-```
+## Account selection
 
-## TPM
+`Store.SelectAccount` selects an enabled account without excluding it because
+its rolling-minute token count reached `tpm_limit` or its session-start count
+reached `session_limit`. The request still goes to the provider, and the
+provider response is authoritative. `least_tpm` may still prefer the account
+with lower current utilization; it does not exclude an over-limit account.
 
-`Store.RecordUsage` feeds a process-local rolling-minute token count and writes
-one `ACCOUNT_TPM_LIMIT` row when an account crosses its configured limit. That
-row is tracing only. `Store.SelectAccount` does not skip an account because
-`tokens >= tpm_limit`; the request still goes to the provider, and the provider
-response decides whether the account is over quota.
+`ErrNoAccountQuota` is no longer returned. `NO_ACCOUNT_QUOTA` rows already in
+`model_tpm_events` are historical; the current code does not create them.
 
-A TPM crossing during a live call therefore changes nothing about that call:
-its model session and responses continue.
+## What is recorded
 
-## Session starts
+`Store.RecordUsage` maintains the process-local rolling-minute token count and
+writes one `ACCOUNT_TPM_LIMIT` row when an account crosses its configured TPM
+limit. Session starts and active sessions remain visible through the account
+usage snapshot and metrics.
 
-`Store.SelectAccount` still skips an account whose rolling-minute session-start
-count reached `SessionLimit`. That is a local concurrency/start control, not a
-TPM claim. When every enabled account is at that gate, the selector returns
-`ErrNoAccountQuota`; the orchestrator records `NO_ACCOUNT_QUOTA` and follows the
-existing startup-profile / fallback-queue path.
+A TPM crossing during a live call changes nothing about that call: its model
+session and responses continue.
 
-Keeping this gate means `NO_ACCOUNT_QUOTA` can still occur from session starts,
-but never from the local token count.
+## Provider refusal
 
-## Consequences
+A provider refusal (HTTP 429, `CLOSE_1007`, vendor quota text) remains
+authoritative. It takes the existing `rescue` path: an inbound call can be
+transferred to the number's fallback queue, and a call with no fallback queue
+follows its dialplan or prompt.
 
-- A local TPM event no longer prevents a new call from reaching the provider.
-- A provider refusal (429, `CLOSE_1007`, etc.) remains authoritative and takes
-  the existing `rescue` path to the number's fallback queue.
-- `least_tpm` selection may still prefer the account with the lower current
-  utilization, but it does not exclude an account that is over its TPM limit.
+## Campaign pacing
+
+The separate campaign admission rate meter is not account selection. It still
+paces campaign calls; that control can be revisited independently if the
+deployment wants every campaign start sent without local pacing.

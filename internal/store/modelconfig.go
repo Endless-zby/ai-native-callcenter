@@ -359,15 +359,8 @@ func scanModelAccount(row pgx.Row) (modelconfig.Account, error) {
 
 var errModelAccountNotFound = errors.New("model account not found")
 
-// ErrNoEnabledAccount and ErrNoAccountQuota distinguish "nothing is configured"
-// from "every account is at its rolling-minute limit" for the orchestrator's
-// tracing.
-var (
-	ErrNoEnabledAccount = errors.New("model account: no enabled account")
-	// ErrNoAccountQuota means no account has room in its session-start
-	// window. TPM never produces this error: it is reported, not enforced.
-	ErrNoAccountQuota = errors.New("model account: no enabled account with quota")
-)
+// ErrNoEnabledAccount means nothing is configured for the account pool.
+var ErrNoEnabledAccount = errors.New("model account: no enabled account")
 
 // IsModelAccountNotFound reports whether err is the store's missing-account
 // sentinel, letting the HTTP layer answer 404 without guessing from a string.
@@ -518,8 +511,8 @@ func (s *Store) UpdateSettings(ctx context.Context, in modelconfig.SettingsInput
 // SelectAccount returns an enabled account. TPM is deliberately not an
 // admission gate: the rolling token count is reported through
 // RecordUsage/ACCOUNT_TPM_LIMIT, but the provider decides whether a request is
-// over its quota. The session-start count remains an admission gate because it
-// is a concurrency control, not a TPM claim.
+// over its quota. Session starts are counted for the account UI too, but they
+// do not exclude an account from selection.
 // round_robin rotates; least_tpm picks the lowest current utilization
 // (TPMUsed/TPMLimit), with active sessions and priority breaking ties.
 func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) {
@@ -542,19 +535,14 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 		}
 		hasEnabled = true
 		usage := s.usageLocked(account.ID, now)
-		tokens, starts := usageTotals(usage)
-		// TPM is observed, never enforced here: a request over the local
-		// limit still goes to the provider, whose response is authoritative.
-		if account.SessionLimit > 0 && starts >= account.SessionLimit {
-			continue
-		}
+		tokens, _ := usageTotals(usage)
+		// TPM and session starts are observed, never enforced here: a
+		// request still goes to the provider, whose response is
+		// authoritative.
 		eligible = append(eligible, modelAccountCandidate{account: account, tokens: tokens})
 	}
 	if !hasEnabled {
 		return modelconfig.Account{}, ErrNoEnabledAccount
-	}
-	if len(eligible) == 0 {
-		return modelconfig.Account{}, ErrNoAccountQuota
 	}
 
 	index := 0
