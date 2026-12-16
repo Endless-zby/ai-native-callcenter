@@ -178,6 +178,11 @@ WHERE (sqlc.arg('status')::text = '' OR c.status = sqlc.arg('status'))
 ORDER BY c.created_at DESC
 LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
 
+-- name: ListCallbackMessagesForCall :many
+SELECT message FROM callbacks
+WHERE call_id = sqlc.arg('call_id')::uuid
+ORDER BY created_at, id;
+
 -- name: CountCallbacks :one
 SELECT count(*) FROM callbacks c
 WHERE (sqlc.arg('status')::text = '' OR c.status = sqlc.arg('status'))

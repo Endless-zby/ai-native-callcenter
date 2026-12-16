@@ -169,7 +169,7 @@ func testOrchestrator(t *testing.T, sw *fakeSwitch) *Orchestrator {
 
 type fakeFlows struct{}
 
-func (fakeFlows) PublishedSpec(context.Context, uuid.UUID) (*flow.Spec, error) {
+func (fakeFlows) PublishedSpecForCall(context.Context, uuid.UUID, uuid.UUID) (*flow.Spec, error) {
 	return nil, nil
 }
 

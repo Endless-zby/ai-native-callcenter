@@ -38,7 +38,7 @@ func TestASpecOfTheWrongShapeIsRefusedNamingTheField(t *testing.T) {
 				s := &Server{flows: f}
 				rec := httptest.NewRecorder()
 				if op == "create" {
-					s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","spec":`+tc.spec+`}`))
+					s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","platformId":"10001","spec":`+tc.spec+`}`))
 				} else {
 					s.UpdateFlowDraft(rec, post(`{"name":"Probe","spec":`+tc.spec+`}`), f.summary.ID)
 				}
@@ -84,7 +84,7 @@ func TestATruncatedBodyStaysMalformedAndAValidSpecStillSaves(t *testing.T) {
 		t.Errorf("truncated update = %d, want 400", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","spec":`+validSpecBody+`}`))
+	s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","platformId":"10001","spec":`+validSpecBody+`}`))
 	if rec.Code != http.StatusCreated {
 		t.Errorf("valid create = %d, want 201: %s", rec.Code, rec.Body.String())
 	}

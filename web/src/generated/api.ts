@@ -1107,7 +1107,7 @@ export interface paths {
         put?: never;
         /**
          * Create a flow
-         * @description Stores a new draft. The spec must already be one the loader accepts — there is no point keeping what could never publish — so a rejected spec comes back as 422 with params.problems listing everything wrong with it.
+         * @description Stores a new draft and its required hotel platform ID. A missing or invalid platform ID returns 422 with params.field set to platformId. A rejected spec returns 422 with params.problems.
          */
         post: operations["createFlow"];
         delete?: never;
@@ -1127,9 +1127,9 @@ export interface paths {
         get: operations["getFlow"];
         /**
          * Replace the draft
-         * @description Edits the draft, not what answers the phone: the published revision keeps running until the draft is published. Validation is the loader's, so a rejected spec comes back as 422 with params.problems.
+         * @description Saves the draft and optionally updates the hotel platform ID. Calls continue to run the published spec. The hotel binding takes effect for calls that select the flow after the save. A rejected spec returns 422 with params.problems.
          *
-         *     This is also the second half of restoring an earlier revision: send the `spec` `getFlowRevision` served. A revision the loader no longer accepts is refused like any other spec, and the draft is unchanged.
+         *     To restore an earlier revision to the draft, send the `spec` served by `getFlowRevision`. The loader validates it before saving.
          */
         put: operations["updateFlowDraft"];
         post?: never;
@@ -3197,6 +3197,8 @@ export interface components {
             /** @description Stable identifier chosen at creation and never changed: it is the key `aicc flowadd` updates an existing flow by. */
             slug: string;
             name: string;
+            /** @description The hotel's platform identifier, if bound. The binding applies to calls that select this flow after it is saved. */
+            platformId?: string;
             /**
              * Format: uuid
              * @description The revision live calls run. Absent while the flow has never been published — a number pointing at it reaches no bot.
@@ -3243,11 +3245,15 @@ export interface components {
         FlowCreate: {
             slug: string;
             name: string;
+            /** @description The hotel's platform identifier. Leading and trailing whitespace is trimmed. */
+            platformId: string;
             spec: components["schemas"]["FlowSpec"];
         };
-        /** @description Replaces the draft wholesale. The slug is not editable: it is the identity automation updates the flow by, and renaming it would quietly create a second flow on the next `aicc flowadd`. Live calls are unaffected until the draft is published. */
+        /** @description Replaces the draft wholesale. The slug is the immutable flow identifier used by `aicc flowadd`. Calls run the published spec. A supplied hotel binding applies to calls that select the flow after the save. */
         FlowDraftWrite: {
             name: string;
+            /** @description Updates the hotel's platform identifier. Leading and trailing whitespace is trimmed. Omit to preserve the current binding. */
+            platformId?: string;
             spec: components["schemas"]["FlowSpec"];
         };
         /** @description Take the current draft live. */

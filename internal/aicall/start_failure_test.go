@@ -57,7 +57,7 @@ type startFailFlows struct {
 	err  error
 }
 
-func (f startFailFlows) PublishedSpec(context.Context, uuid.UUID) (*flow.Spec, error) {
+func (f startFailFlows) PublishedSpecForCall(context.Context, uuid.UUID, uuid.UUID) (*flow.Spec, error) {
 	return f.spec, f.err
 }
 

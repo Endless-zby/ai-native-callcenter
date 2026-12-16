@@ -51,23 +51,27 @@ func (f *stubFlows) Revision(context.Context, uuid.UUID, uuid.UUID) (store.FlowR
 	return f.revision, f.err
 }
 
-func (f *stubFlows) Create(_ context.Context, slug, name string, draft []byte) (uuid.UUID, error) {
+func (f *stubFlows) CreateWithPlatform(_ context.Context, slug, name string, draft []byte, platformID *string) (uuid.UUID, error) {
 	if f.load {
 		if _, err := flow.Load(draft); err != nil {
 			return uuid.Nil, err
 		}
 	}
 	f.createdSlug, f.createdName, f.draft = slug, name, draft
+	f.summary.PlatformID = platformID
 	return f.summary.ID, f.err
 }
 
-func (f *stubFlows) UpdateDraft(_ context.Context, _ uuid.UUID, name string, draft []byte) error {
+func (f *stubFlows) UpdateDraftWithPlatform(_ context.Context, _ uuid.UUID, name string, draft []byte, platformID *string) error {
 	if f.load {
 		if _, err := flow.Load(draft); err != nil {
 			return err
 		}
 	}
 	f.createdName, f.draft = name, draft
+	if platformID != nil {
+		f.summary.PlatformID = platformID
+	}
 	return f.err
 }
 
@@ -79,6 +83,39 @@ func (f *stubFlows) Publish(_ context.Context, _ uuid.UUID, note string) error {
 const validSpecBody = `{"id":"probe","specVersion":"v2","initialNode":"welcome",` +
 	`"global":{"persona":"A helpful assistant."},` +
 	`"nodes":{"welcome":{"instruction":"Greet the caller."}}}`
+
+func TestFlowPlatformBinding(t *testing.T) {
+	f := flowStub()
+	s := &Server{flows: f}
+
+	for _, field := range []string{"", `,"platformId":"  "`} {
+		rec := httptest.NewRecorder()
+		s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","spec":`+validSpecBody+field+`}`))
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"field":"platformId"`) {
+			t.Fatalf("missing or blank platform ID: %d %s", rec.Code, rec.Body.String())
+		}
+		if f.draft != nil {
+			t.Fatal("created a flow without a platform ID")
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","platformId":"  00123  ","spec":`+validSpecBody+`}`))
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"platformId":"00123"`) {
+		t.Fatalf("create flow: %d %s", rec.Code, rec.Body.String())
+	}
+
+	for _, tc := range []struct{ field, want string }{
+		{"", "00123"},
+		{`,"platformId":"00456"`, "00456"},
+	} {
+		rec = httptest.NewRecorder()
+		s.UpdateFlowDraft(rec, post(`{"name":"Probe","spec":`+validSpecBody+tc.field+`}`), f.summary.ID)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"platformId":"`+tc.want+`"`) {
+			t.Fatalf("update flow: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+}
 
 func flowStub() *stubFlows {
 	return &stubFlows{summary: store.FlowSummary{
@@ -135,7 +172,7 @@ func TestARefusedSpecCarriesEveryProblem(t *testing.T) {
 	s := &Server{flows: f}
 	rec := httptest.NewRecorder()
 
-	s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","spec":`+validSpecBody+`}`))
+	s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","platformId":"10001","spec":`+validSpecBody+`}`))
 
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422: %s", rec.Code, rec.Body.String())
@@ -207,7 +244,7 @@ func TestASlugMustBeOneAutomationCanName(t *testing.T) {
 			s := &Server{flows: f}
 			rec := httptest.NewRecorder()
 			body, _ := json.Marshal(map[string]any{
-				"slug": tc.slug, "name": "Probe", "spec": json.RawMessage(validSpecBody),
+				"slug": tc.slug, "name": "Probe", "platformId": "10001", "spec": json.RawMessage(validSpecBody),
 			})
 			s.CreateFlow(rec, post(string(body)))
 			if rec.Code != tc.want {
@@ -225,7 +262,7 @@ func TestCreatingAFlowDoesNotPublishIt(t *testing.T) {
 	s := &Server{flows: f}
 	rec := httptest.NewRecorder()
 
-	s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","spec":`+validSpecBody+`}`))
+	s.CreateFlow(rec, post(`{"slug":"probe","name":"Probe","platformId":"10001","spec":`+validSpecBody+`}`))
 
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201: %s", rec.Code, rec.Body.String())

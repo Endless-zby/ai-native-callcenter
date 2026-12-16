@@ -37,3 +37,7 @@ api POST /calls/{callId}/transfer request-property-pattern-added added the patte
 # VALIDATION_FAILED (rule UUID_V7) before anything is dialled. The field stays optional: left out,
 # the server mints a v7. Response schemas carry no pattern, because older calls keep their v4 ids.
 api POST /calls request-property-pattern-added added the pattern `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$` to the request property `callId`
+#
+# 2026-12-16 — New flows require the hotel's platform ID. Existing flows can
+# continue to run with an unbound platform ID and can be bound by editing them.
+api POST /flows new-required-request-property added the new required request property `platformId`

@@ -499,7 +499,16 @@ func run() error {
 	switchUUID := newSwitchUUIDCheck(adapter.UUIDVersion, slog.Default())
 	botRTPRange := newBotRTPRangeCheck(adapter.SwitchRTPRange, cfg.BotRTPPortLow, cfg.BotRTPPortHigh, cfg.IsBotEnabled, slog.Default())
 	taskSwitch := &scheduledTaskSwitch{}
-	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default())
+	var onCallbackReconciled func(uuid.UUID)
+	if cfg.IsRClawSyncEnabled {
+		syncer, err := rclawSyncer(cfg, st, slog.Default())
+		if err != nil {
+			return fmt.Errorf("configure RClaw callback sync: %w", err)
+		}
+		go syncer.Run(ctx)
+		onCallbackReconciled = syncer.Enqueue
+	}
+	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default(), onCallbackReconciled)
 	go callbackRepair.Run(ctx)
 
 	// Every connection between the parts, in one place that a test can drive

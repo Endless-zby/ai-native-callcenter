@@ -62,6 +62,7 @@ type FlowSummary struct {
 	ID                  uuid.UUID
 	Slug                string
 	Name                string
+	PlatformID          *string
 	PublishedRevisionID *uuid.UUID
 	// PublishedAt is nil while the flow has never gone live.
 	PublishedAt *time.Time
@@ -109,6 +110,17 @@ type FlowDetail struct {
 // loader's rules is how version drift becomes a mid-call surprise.
 func (f *FlowStore) PublishedSpec(ctx context.Context, flowID uuid.UUID) (*flow.Spec, error) {
 	raw, err := f.q.GetPublishedSpec(ctx, flowID)
+	return publishedFlow(ctx, flowID, raw, err)
+}
+
+// PublishedSpecForCall selects the flow and captures its hotel binding in one
+// statement. Repeated selection for a call keeps its first binding.
+func (f *FlowStore) PublishedSpecForCall(ctx context.Context, flowID, callID uuid.UUID) (*flow.Spec, error) {
+	raw, err := f.q.GetPublishedSpecForCall(ctx, queries.GetPublishedSpecForCallParams{FlowID: flowID, CallID: callID})
+	return publishedFlow(ctx, flowID, raw, err)
+}
+
+func publishedFlow(ctx context.Context, flowID uuid.UUID, raw []byte, err error) (*flow.Spec, error) {
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrFlowNotPublished
@@ -120,6 +132,16 @@ func (f *FlowStore) PublishedSpec(ctx context.Context, flowID uuid.UUID) (*flow.
 		return nil, fmt.Errorf("published flow %s: %w", flowID, err)
 	}
 	return spec, nil
+}
+
+// CallPlatformID returns the binding captured for this call. Older calls and
+// flows that had no binding at selection both return nil.
+func (l *LedgerStore) CallPlatformID(ctx context.Context, callID uuid.UUID) (*string, error) {
+	id, err := l.q.GetCallPlatformID(ctx, callID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return id, err
 }
 
 // loadStoredRevision loads a published revision on a read path: a call
@@ -143,6 +165,11 @@ func loadStoredRevision(ctx context.Context, flowID uuid.UUID, raw []byte) (*flo
 // Create stores a new flow with a draft. The draft must already be a valid
 // spec: there is no point storing what could never publish.
 func (f *FlowStore) Create(ctx context.Context, slug, name string, draft []byte) (uuid.UUID, error) {
+	return f.CreateWithPlatform(ctx, slug, name, draft, nil)
+}
+
+// CreateWithPlatform stores a draft and its hotel binding together.
+func (f *FlowStore) CreateWithPlatform(ctx context.Context, slug, name string, draft []byte, platformID *string) (uuid.UUID, error) {
 	spec, err := flow.Load(draft)
 	if err != nil {
 		return uuid.Nil, err
@@ -153,7 +180,7 @@ func (f *FlowStore) Create(ctx context.Context, slug, name string, draft []byte)
 		return uuid.Nil, err
 	}
 	_, err = f.q.CreateFlow(ctx, queries.CreateFlowParams{
-		ID: id, Slug: slug, Name: name, DraftSpec: draft,
+		ID: id, Slug: slug, Name: name, DraftSpec: draft, PlatformID: platformID,
 	})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create flow %s: %w", slug, err)
@@ -219,13 +246,18 @@ func (f *FlowStore) Publish(ctx context.Context, flowID uuid.UUID, note string) 
 // presses Publish. The name travels with it because both are what an author
 // edits; the slug does not, being the identity automation updates the flow by.
 func (f *FlowStore) UpdateDraft(ctx context.Context, flowID uuid.UUID, name string, draft []byte) error {
+	return f.UpdateDraftWithPlatform(ctx, flowID, name, draft, nil)
+}
+
+// UpdateDraftWithPlatform saves a draft and optionally updates the binding.
+func (f *FlowStore) UpdateDraftWithPlatform(ctx context.Context, flowID uuid.UUID, name string, draft []byte, platformID *string) error {
 	spec, err := flow.Load(draft)
 	if err != nil {
 		return err
 	}
 	f.warnAboutDraft(ctx, flowID.String(), spec)
 	if _, err := f.q.UpdateFlowDraft(ctx, queries.UpdateFlowDraftParams{
-		ID: flowID, Name: name, DraftSpec: draft,
+		ID: flowID, Name: name, DraftSpec: draft, PlatformID: platformID,
 	}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrFlowNotFound
@@ -245,6 +277,7 @@ func (f *FlowStore) List(ctx context.Context) ([]FlowSummary, error) {
 	for _, row := range rows {
 		out = append(out, FlowSummary{
 			ID: row.ID, Slug: row.Slug, Name: row.Name,
+			PlatformID:            row.PlatformID,
 			PublishedRevisionID:   row.PublishedRevisionID,
 			PublishedAt:           timeOrNil(row.PublishedAt),
 			HasUnpublishedChanges: row.HasUnpublishedChanges,
@@ -266,6 +299,7 @@ func (f *FlowStore) Summary(ctx context.Context, flowID uuid.UUID) (FlowSummary,
 	}
 	return FlowSummary{
 		ID: row.ID, Slug: row.Slug, Name: row.Name,
+		PlatformID:            row.PlatformID,
 		PublishedRevisionID:   row.PublishedRevisionID,
 		PublishedAt:           timeOrNil(row.PublishedAt),
 		HasUnpublishedChanges: row.HasUnpublishedChanges,

@@ -869,6 +869,11 @@ func (l *LedgerStore) ListCallbacks(ctx context.Context, status string, callID *
 	return l.ListCallbacksFor(ctx, status, callID, nil, true, limit, offset)
 }
 
+// ListCallbackMessagesForCall reads all callback messages in creation order.
+func (l *LedgerStore) ListCallbackMessagesForCall(ctx context.Context, callID uuid.UUID) ([]string, error) {
+	return l.q.ListCallbackMessagesForCall(ctx, callID)
+}
+
 // ListCallbacksFor pages the work queue under a queue scope. A non-nil agentID
 // restricts the rows to the queues that agent staffs; includeUnassigned admits
 // rows whose queue_id is null (a number with no fallback queue), which only an

@@ -338,6 +338,10 @@ AICC_SEED=
 - `AICC_SEED` 不设置时是 demo；要空数据必须显式写 `AICC_SEED=`。
 - provider key 属于 `deploy/.env`，不要只 export 到 shell。
 
+RClaw callback sync defaults to off. Set `AICC_RCLAW_SYNC_ENABLED=true` after a test hotel confirms the work order receipt format. Set `AICC_RCLAW_BASE_URL` to the HTTPS gateway root including its deployment prefix (for example `https://rclaw.ymtcloud.com/agents`). Set `AICC_RCLAW_AGENT_ID`, `AICC_RCLAW_API_KEY_ID`, `AICC_RCLAW_API_SECRET`, `AICC_RCLAW_EXTERNAL_USER_ID`, `AICC_RCLAW_EXTERNAL_LOGIN_TYPE`, and the approved `AICC_RCLAW_SOURCE_TAG` in the AICC server environment. The optional `AICC_RCLAW_OUTBOUND_ROOMS` is a JSON object keyed by platform ID, then the exact CDR destination number, with the verified room extension as a string value. Inbound ANI must be published by the hotel switch as its room extension. The worker logs one result per attempt. Its queue is in memory and is discarded on restart.
+
+For fixed test assignment, set both `AICC_RCLAW_FIXED_PLATFORM_ID` and `AICC_RCLAW_FIXED_EXECUTOR_ID` in the test server environment. Use the full RClaw hotel user ID for the executor. Calls for another platform are skipped. The agent is instructed to use the sole executor and the client verifies this assignment in the receipt. Leave both settings empty for hotel-managed assignment.
+
 ### 4.3 启动参数分组
 
 | 组 | 主要变量 |
