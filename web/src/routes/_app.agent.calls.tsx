@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Headphones } from 'lucide-react'
+import { Headphones, ScrollText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Fragment, useEffect, useState } from 'react'
 
@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/page-header'
 import { Select } from '@/components/record-dialog'
 import { RecordingPlayer } from '@/components/recording-player'
 import { CellText, DataTable, DetailRow, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
+import { FinishedCallTranscriptDialog } from '@/components/transcript-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { describeError } from '@/lib/errors'
@@ -22,8 +23,8 @@ import {
  *
  * The agent is the session, never a filter — there is no way to ask this page
  * for somebody else's calls. It is deliberately not the CDR explorer: no
- * transcripts, no other people's work. Recordings appear exactly as far as
- * the calls do — the agent replays their own, nobody else's.
+ * other people's work. Recordings and transcripts appear exactly as far as
+ * the calls do — the agent replays and reads their own, nobody else's.
  */
 export const Route = createFileRoute('/_app/agent/calls')({
   beforeLoad: ({ context }) => requireRole(context.user, 'AGENT'),
@@ -49,6 +50,7 @@ function MyCallsPage() {
   })
 
   const [openCallId, setOpenCallId] = useState<string | null>(null)
+  const [transcriptFor, setTranscriptFor] = useState<CDR | null>(null)
   const rows = data?.items ?? []
   const total = data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -97,7 +99,7 @@ function MyCallsPage() {
           <Th>{t('myCalls.note')}</Th>
           <Th align="right">{t('myCalls.talkTime')}</Th>
           <Th align="right">{t('myCalls.totalTime')}</Th>
-          <Th align="right">{t('cdr.playColumn')}</Th>
+          <Th align="right" className="px-2">{t('myCalls.actions')}</Th>
         </THead>
         <TBody>
           {isPending && <TableMessage colSpan={COLUMN_COUNT}>{t('common.loading')}</TableMessage>}
@@ -133,22 +135,34 @@ function MyCallsPage() {
               <Td align="right" className="tabular">
                 {formatDuration(row.totalSec)}
               </Td>
-              <Td align="right">
-                {row.hasRecording && (
+              <Td align="right" className="px-2">
+                <span className="inline-flex items-center gap-0.5">
                   <Button
                     size="sm"
                     variant="ghost"
                     className="size-8 p-0"
-                    title={t('myCalls.listen')}
-                    aria-label={t('myCalls.listen')}
-                    aria-expanded={openCallId === row.callId}
-                    onClick={() =>
-                      setOpenCallId((current) => (current === row.callId ? null : row.callId))
-                    }
+                    title={t('myCalls.viewTranscript')}
+                    aria-label={t('myCalls.viewTranscript')}
+                    onClick={() => setTranscriptFor(row)}
                   >
-                    <Headphones className={openCallId === row.callId ? 'text-primary' : ''} />
+                    <ScrollText />
                   </Button>
-                )}
+                  {row.hasRecording && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="size-8 p-0"
+                      title={t('myCalls.listen')}
+                      aria-label={t('myCalls.listen')}
+                      aria-expanded={openCallId === row.callId}
+                      onClick={() =>
+                        setOpenCallId((current) => (current === row.callId ? null : row.callId))
+                      }
+                    >
+                      <Headphones className={openCallId === row.callId ? 'text-primary' : ''} />
+                    </Button>
+                  )}
+                </span>
               </Td>
             </Tr>
             {openCallId === row.callId && (
@@ -178,6 +192,14 @@ function MyCallsPage() {
             </Button>
           </span>
         </div>
+      )}
+
+      {transcriptFor && (
+        <FinishedCallTranscriptDialog
+          callId={transcriptFor.callId}
+          startedAt={transcriptFor.startedAt}
+          onClose={() => setTranscriptFor(null)}
+        />
       )}
     </>
   )

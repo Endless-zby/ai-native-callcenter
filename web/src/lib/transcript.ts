@@ -44,6 +44,44 @@ export function fetchTranscript(callId: string, sinceSeq = 0, limit = 500) {
   return request<CallTranscript>(`/calls/${callId}/transcript?${query}`)
 }
 
+/**
+ * The whole transcript of a finished call.
+ *
+ * The snapshot endpoint pages, so a long conversation is read to its end
+ * rather than silently cut at the default 500 lines. The query is separate
+ * from the live one: a finished call has no tail to merge and no state to
+ * report.
+ */
+export const FINISHED_TRANSCRIPT_KEY = (callId: string) =>
+  ['transcript', callId, 'finished'] as const
+
+/** One page of a finished call's transcript; the server's maximum. */
+const FINISHED_PAGE = 1000
+
+export function useFinishedTranscript(callId: string | undefined) {
+  return useQuery({
+    queryKey: FINISHED_TRANSCRIPT_KEY(callId ?? ''),
+    enabled: Boolean(callId),
+    retry: false,
+    queryFn: async () => {
+      const lines: TranscriptLine[] = []
+      let since = 0
+      let hasMore = true
+      while (hasMore) {
+        // Sequential on purpose: this page starts where the previous one ended.
+        // oxlint-disable-next-line no-await-in-loop
+        const page = await fetchTranscript(callId as string, since, FINISHED_PAGE)
+        lines.push(...page.items)
+        // A short page is the end: nextSinceSeq is where the server stopped,
+        // not a promise that more exists after it.
+        hasMore = page.items.length === FINISHED_PAGE && page.nextSinceSeq > since
+        since = page.nextSinceSeq
+      }
+      return lines
+    },
+  })
+}
+
 function lineFromRow(row: TranscriptLine): Line {
   return {
     utteranceId: row.utteranceId || `seq-${row.seq}`,
