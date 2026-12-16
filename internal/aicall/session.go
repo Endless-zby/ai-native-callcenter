@@ -1076,7 +1076,10 @@ func (s *Session) playAudio(audio []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.isCutOff {
+	// MuteTurn can arrive after the provider has declared the response done.
+	// A provider may still deliver a late audio delta for that response; the
+	// muted turn must never leak that audio after its queue has been flushed.
+	if s.isCutOff || s.mutedTurn == s.turnSeq {
 		s.cutOffChunks++
 		return
 	}
