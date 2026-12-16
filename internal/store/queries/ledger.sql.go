@@ -994,6 +994,32 @@ func (q *Queries) ListCDRs(ctx context.Context, arg ListCDRsParams) ([]Cdr, erro
 	return items, nil
 }
 
+const listCallbackMessagesForCall = `-- name: ListCallbackMessagesForCall :many
+SELECT message FROM callbacks
+WHERE call_id = $1::uuid
+ORDER BY created_at, id
+`
+
+func (q *Queries) ListCallbackMessagesForCall(ctx context.Context, callID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCallbackMessagesForCall, callID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var message string
+		if err := rows.Scan(&message); err != nil {
+			return nil, err
+		}
+		items = append(items, message)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCallbacks = `-- name: ListCallbacks :many
 SELECT c.id, c.call_id, c.queue_id, c.phone_number, c.message, c.status, c.created_at, c.handled_by, c.handled_at, c.last_attempt_call_id, c.last_attempt_at, c.last_attempt_status, u.display_name AS handled_by_name
 FROM callbacks c

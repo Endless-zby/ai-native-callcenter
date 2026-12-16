@@ -66,6 +66,11 @@ type AuditLog struct {
 	AgentID     *uuid.UUID         `json:"agentId"`
 }
 
+type CallPlatformBinding struct {
+	ID         uuid.UUID `json:"id"`
+	PlatformID *string   `json:"platformId"`
+}
+
 type CallTranscription struct {
 	CallID        uuid.UUID          `json:"callId"`
 	RecordingID   uuid.UUID          `json:"recordingId"`
@@ -309,6 +314,7 @@ type Flow struct {
 	PublishedAt         pgtype.Timestamptz `json:"publishedAt"`
 	CreatedAt           pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt           pgtype.Timestamptz `json:"updatedAt"`
+	PlatformID          *string            `json:"platformId"`
 }
 
 type FlowRevision struct {

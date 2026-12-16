@@ -36,7 +36,7 @@ func TestADraftWithAnUnknownFieldIsRefusedNamingIt(t *testing.T) {
 	admin := f.seedAdmin()
 
 	created := f.do(call{method: http.MethodPost, path: "/flows", cookie: admin, body: map[string]any{
-		"slug": "novanet-upgrade", "name": "Upgrade",
+		"slug": "novanet-upgrade", "name": "Upgrade", "platformId": "10001",
 		"spec": json.RawMessage(strings.Replace(string(unknownFieldSpec("")), `"anounce"`, `"announce"`, 1)),
 	}})
 	if created.status != http.StatusCreated {

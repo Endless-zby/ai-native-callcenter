@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 
 import { PageHeader } from '@/components/page-header'
-import { Field, Input, RecordDialog } from '@/components/record-dialog'
+import { Field, Input, RecordDialog, useRecordForm } from '@/components/record-dialog'
 import { DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
 import { Button } from '@/components/ui/button'
 import { useDIDs } from '@/lib/catalog'
@@ -30,7 +30,8 @@ function BotFlowsPage() {
   const { data, isPending, isError, error } = useFlows()
   const { data: dids } = useDIDs()
   const { create } = useFlowMutations()
-  const [draft, setDraft] = useState<{ slug: string; name: string } | null>(null)
+  const [draft, setDraft] = useRecordForm<{ slug: string; name: string; platformId: string }>(create)
+  const [showPlatformError, setShowPlatformError] = useState(false)
 
   const rows = data?.items ?? []
 
@@ -54,8 +55,13 @@ function BotFlowsPage() {
   const submit = () => {
     if (!draft) return
     const slug = draft.slug.trim()
+    const platformId = draft.platformId.trim()
+    if (!platformId) {
+      setShowPlatformError(true)
+      return
+    }
     create.mutate(
-      { slug, name: draft.name.trim() || slug, spec: starterSpec(slug) },
+      { slug, name: draft.name.trim() || slug, platformId, spec: starterSpec(slug) },
       {
         onSuccess: (flow) => {
           setDraft(null)
@@ -71,7 +77,10 @@ function BotFlowsPage() {
         title={t('nav.bots')}
         description={t('bots.hint')}
         actions={
-          <Button size="sm" onClick={() => setDraft({ slug: '', name: '' })}>
+          <Button size="sm" onClick={() => {
+            setShowPlatformError(false)
+            setDraft({ slug: '', name: '', platformId: '' })
+          }}>
             <Plus />
             {t('bots.newFlow')}
           </Button>
@@ -132,14 +141,28 @@ function BotFlowsPage() {
         <Field label={t('bots.slug')} error={fieldErrorText(create.error, 'slug', t)} hint={t('bots.slugHint')}>
           <Input
             value={draft?.slug ?? ''}
-            onChange={(e) => setDraft({ slug: e.target.value, name: draft?.name ?? '' })}
+            onChange={(e) => draft && setDraft({ ...draft, slug: e.target.value })}
             placeholder="novanet_support"
           />
         </Field>
         <Field label={t('bots.name')} error={fieldErrorText(create.error, 'name', t)}>
           <Input
             value={draft?.name ?? ''}
-            onChange={(e) => setDraft({ slug: draft?.slug ?? '', name: e.target.value })}
+            onChange={(e) => draft && setDraft({ ...draft, name: e.target.value })}
+          />
+        </Field>
+        <Field
+          label={t('bots.platformId')}
+          hint={t('bots.platformIdHint')}
+          error={showPlatformError && !draft?.platformId.trim()
+            ? t('bots.platformIdRequired')
+            : fieldErrorText(create.error, 'platformId', t)}
+        >
+          <Input
+            aria-required="true"
+            maxLength={128}
+            value={draft?.platformId ?? ''}
+            onChange={(e) => draft && setDraft({ ...draft, platformId: e.target.value })}
           />
         </Field>
       </RecordDialog>

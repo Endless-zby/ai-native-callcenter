@@ -69,7 +69,7 @@ type Catalog interface {
 
 // FlowSource resolves a DID's flow to a runnable spec.
 type FlowSource interface {
-	PublishedSpec(ctx context.Context, flowID uuid.UUID) (*flow.Spec, error)
+	PublishedSpecForCall(ctx context.Context, flowID, callID uuid.UUID) (*flow.Spec, error)
 }
 
 // Switch is what the orchestrator does to the caller's own leg on the
@@ -436,7 +436,7 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 	if did.FlowID == nil {
 		return fmt.Errorf("number %s has no flow assigned", didNumber)
 	}
-	spec, err := o.cfg.Flows.PublishedSpec(ctx, *did.FlowID)
+	spec, err := o.cfg.Flows.PublishedSpecForCall(ctx, *did.FlowID, ledgerCallID)
 	if err != nil {
 		return err
 	}

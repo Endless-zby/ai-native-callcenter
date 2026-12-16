@@ -167,7 +167,7 @@ func TestAFlowNameIsCountedInCharacters(t *testing.T) {
 				s := &Server{flows: f}
 				rec := httptest.NewRecorder()
 				body := jsonBody(t, map[string]any{
-					"slug": "novanet_support", "name": tc.flowName, "spec": json.RawMessage(validSpecBody),
+					"slug": "novanet_support", "name": tc.flowName, "platformId": "10001", "spec": json.RawMessage(validSpecBody),
 				})
 
 				write.do(s, f, rec, body)

@@ -55,6 +55,7 @@ function FlowDesigner() {
   const { save, publish, restore } = useFlowMutations(flowId)
 
   const [name, setName] = useState('')
+  const [platformIdEdit, setPlatformIdEdit] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [lang, setLang] = useState<SpecLang>(i18n.language.startsWith('zh') ? 'zh' : 'en')
   // A reader who switches the interface to Chinese wants the Chinese copy of
@@ -90,6 +91,7 @@ function FlowDesigner() {
     if (!data || loaded.current === flowId) return
     loaded.current = flowId
     setName(data.flow.name)
+    setPlatformIdEdit(null)
     setText(JSON.stringify(data.draftSpec, null, 2))
     setSpec(data.draftSpec as FlowSpec)
   }, [data, flowId])
@@ -129,13 +131,25 @@ function FlowDesigner() {
   // the server's key order rather than the author's, and comparing the text
   // would leave every saved flow marked unsaved — and Publish, which wants a
   // clean draft, permanently disabled.
-  const isDirty = name !== data.flow.name || parseError !== null || !sameSpec(spec, data.draftSpec)
+  const savedPlatformId = data.flow.platformId ?? ''
+  const platformId = platformIdEdit ?? savedPlatformId
+  const platformIdChanged = platformId.trim() !== savedPlatformId
+  const isPlatformIdBlank = platformIdChanged && !platformId.trim()
+  const platformIdError = isPlatformIdBlank
+    ? t('bots.platformIdRequired')
+    : fieldErrorText(save.error, 'platformId', t)
+  const isDirty = name !== data.flow.name || platformIdChanged || parseError !== null || !sameSpec(spec, data.draftSpec)
+  const draftWrite = {
+    name: name.trim() || data.flow.name,
+    spec,
+    ...(platformIdChanged ? { platformId: platformId.trim() } : {}),
+  }
 
   const onSave = () => {
-    if (parseError) return
+    if (parseError || isPlatformIdBlank) return
     restore.reset()
     save.mutate(
-      { name: name.trim() || data.flow.name, spec },
+      draftWrite,
       { onSuccess: () => setRestoredFrom(null) },
     )
   }
@@ -152,11 +166,11 @@ function FlowDesigner() {
   // "Apply" in the model tab means the human's next call should run it, not
   // merely that a draft was saved. Save first, then publish the saved draft.
   const applyModel = async () => {
-    if (parseError) return
+    if (parseError || isPlatformIdBlank) return
     setApplying(true)
     try {
       restore.reset()
-      await save.mutateAsync({ name: name.trim() || data.flow.name, spec })
+      await save.mutateAsync(draftWrite)
       await publish.mutateAsync(t('bots.modelApplyNote'))
       setRestoredFrom(null)
       setTab('model')
@@ -181,6 +195,7 @@ function FlowDesigner() {
       {
         onSuccess: ({ spec: restored }) => {
           setName(data.flow.name)
+          setPlatformIdEdit(null)
           setText(JSON.stringify(restored, null, 2))
           setSpec(restored)
           setParseError(null)
@@ -231,7 +246,7 @@ function FlowDesigner() {
             <Button
               size="sm"
               variant="ghost"
-              disabled={!isDirty || parseError !== null || save.isPending}
+              disabled={!isDirty || parseError !== null || isPlatformIdBlank || save.isPending}
               onClick={onSave}
             >
               {t('bots.saveDraft')}
@@ -243,7 +258,7 @@ function FlowDesigner() {
         }
       />
 
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <label htmlFor="flow-name" className="text-xs text-muted-foreground">
           {t('bots.name')}
         </label>
@@ -253,6 +268,20 @@ function FlowDesigner() {
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
+        <label htmlFor="flow-platform-id" className="text-xs text-muted-foreground">
+          {t('bots.platformId')}
+        </label>
+        <Input
+          id="flow-platform-id"
+          className="h-8 w-44"
+          maxLength={128}
+          value={platformId}
+          placeholder={t('bots.platformIdUnbound')}
+          title={t('bots.platformIdEditHint')}
+          aria-invalid={Boolean(platformIdError)}
+          aria-describedby={platformIdError ? 'flow-platform-id-error' : undefined}
+          onChange={(e) => setPlatformIdEdit(e.target.value)}
+        />
         {isDirty && <span className="text-xs text-muted-foreground">{t('bots.unsaved')}</span>}
         {restoredFrom && !isDirty && data.flow.hasUnpublishedChanges && (
           <span role="status" className="text-xs text-muted-foreground">
@@ -261,6 +290,7 @@ function FlowDesigner() {
         )}
       </div>
 
+      {platformIdError && <p id="flow-platform-id-error" role="alert" className="mb-3 text-xs text-destructive">{platformIdError}</p>}
       {parseError && <Notice tone="breach">{t('bots.notJson', { message: parseError })}</Notice>}
       {save.isError && (
         <Notice tone="breach">
@@ -333,7 +363,7 @@ function FlowDesigner() {
             onChange={updateSpec}
             onApply={applyModel}
             isApplying={applying || save.isPending || publish.isPending}
-            disabled={parseError !== null}
+            disabled={parseError !== null || isPlatformIdBlank}
           />
         </TabsContent>
 

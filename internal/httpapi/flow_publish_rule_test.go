@@ -94,7 +94,7 @@ func TestThePublishRuleFollowsTheDeploymentsEngine(t *testing.T) {
 			s := &Server{flows: st.Flows()}
 
 			created := httptest.NewRecorder()
-			s.CreateFlow(created, post(`{"slug":"billing","name":"Billing","spec":`+flowWithOneSilentEnding+`}`))
+			s.CreateFlow(created, post(`{"slug":"billing","name":"Billing","platformId":"10001","spec":`+flowWithOneSilentEnding+`}`))
 			if created.Code != http.StatusCreated {
 				t.Fatalf("create: status = %d: %s", created.Code, created.Body.String())
 			}
@@ -156,7 +156,7 @@ func TestAPublishAboveTheCallCapIsAValidationFailure(t *testing.T) {
 
 	spec := strings.Replace(flowWithOneSilentEnding, `"alwaysAllowedTools"`, `"maxDurationSec": 900, "alwaysAllowedTools"`, 1)
 	created := httptest.NewRecorder()
-	s.CreateFlow(created, post(`{"slug":"billing","name":"Billing","spec":`+spec+`}`))
+	s.CreateFlow(created, post(`{"slug":"billing","name":"Billing","platformId":"10001","spec":`+spec+`}`))
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d: %s", created.Code, created.Body.String())
 	}

@@ -2853,6 +2853,9 @@ type Flow struct {
 	HasUnpublishedChanges bool   `json:"hasUnpublishedChanges"`
 	Name                  string `json:"name"`
 
+	// PlatformID The hotel's platform identifier, if bound. The binding applies to calls that select this flow after it is saved.
+	PlatformID *string `json:"platformId,omitempty"`
+
 	// PublishedAt When the current revision went live. Absent while nothing is published.
 	PublishedAt *time.Time `json:"publishedAt,omitempty"`
 
@@ -2867,7 +2870,10 @@ type Flow struct {
 // FlowCreate A new flow, stored as a draft. Creating does not publish: a number pointing at an unpublished flow reaches no bot, so going live stays a separate, deliberate act.
 type FlowCreate struct {
 	Name string `json:"name"`
-	Slug string `json:"slug"`
+
+	// PlatformID The hotel's platform identifier. Leading and trailing whitespace is trimmed.
+	PlatformID string `json:"platformId"`
+	Slug       string `json:"slug"`
 
 	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
 	//
@@ -2893,9 +2899,12 @@ type FlowDetail struct {
 	Revisions []FlowRevision `json:"revisions"`
 }
 
-// FlowDraftWrite Replaces the draft wholesale. The slug is not editable: it is the identity automation updates the flow by, and renaming it would quietly create a second flow on the next `aicc flowadd`. Live calls are unaffected until the draft is published.
+// FlowDraftWrite Replaces the draft wholesale. The slug is the immutable flow identifier used by `aicc flowadd`. Calls run the published spec. A supplied hotel binding applies to calls that select the flow after the save.
 type FlowDraftWrite struct {
 	Name string `json:"name"`
+
+	// PlatformID Updates the hotel's platform identifier. Leading and trailing whitespace is trimmed. Omit to preserve the current binding.
+	PlatformID *string `json:"platformId,omitempty"`
 
 	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
 	//
