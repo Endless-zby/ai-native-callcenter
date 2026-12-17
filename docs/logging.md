@@ -155,6 +155,7 @@ Linux examples:
 ```sh
 rg 'MODEL_' logs/ -g 'aicc-*.log'
 rg --fixed-strings 'CALL-UUID-HERE' logs/ -g 'aicc-*.log'
+rg --fixed-strings '送物机器人' logs/ -g 'aicc-*.log'
 ```
 
 ## Start with the failed request or call
@@ -188,6 +189,7 @@ $latestLog = Get-ChildItem ./logs/aicc-*.log | Sort-Object LastWriteTime -Descen
 Get-Content -LiteralPath $latestLog.FullName -Tail 100 -Wait
 Select-String -Path ./logs/aicc-*.log -SimpleMatch 'REQUEST-ID-HERE'
 Select-String -Path ./logs/aicc-*.log -SimpleMatch 'CALL-UUID-HERE'
+Select-String -Path ./logs/aicc-*.log -SimpleMatch '送物机器人'
 ```
 
 The follow command runs until interrupted. Use another terminal for searches.

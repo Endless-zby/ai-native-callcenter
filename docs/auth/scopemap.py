@@ -111,6 +111,17 @@ OPS = {
     "completeCallback":         (["calls:control"], N, True),
     "listCallbackReconciliations": (["audit:read"], A, True),
     "getCallbackReconciliation":  (["audit:read"], A, True),
+    "listHotelDeliveryOrders":   (["history:read:all"], S, True),
+    "getHotelDeliveryOrder":     (["history:read:all"], S, True),
+    "listHotels":                (["config:read"], S, True),
+    "createHotel":               (["config:write"], D, True),
+    "getHotelForEdit":           (["config:write"], D, True),
+    "updateHotel":               (["config:write"], D, True),
+    "listHotelKeenonStores":     (["config:write"], D, True),
+    "listHotelKeenonScenes":     (["config:write"], D, True),
+    "listHotelKeenonCaseTypes":  (["config:write"], D, True),
+    "listHotelKeenonPoints":     (["config:write"], D, True),
+    "receiveKeenonOrderStatus":  ([], ANON, False),
 
     # History.
     "listMyCDRs":               (["history:read:own"], A, True),

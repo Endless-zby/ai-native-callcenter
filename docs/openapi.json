@@ -124,6 +124,10 @@
     {
       "name": "switch",
       "description": "Read-only SIP registrations, gateways and the static dialplan."
+    },
+    {
+      "name": "hotel-delivery",
+      "description": "Hotel configuration and Keenon delivery orders."
     }
   ],
   "paths": {
@@ -8949,6 +8953,784 @@
           }
         }
       }
+    },
+    "/hotels": {
+      "get": {
+        "operationId": "listHotels",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "List hotel delivery configurations",
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List hotel delivery configurations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HotelList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createHotel",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "Create a hotel delivery configuration",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HotelCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Create a hotel delivery configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hotel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/hotels/{hotelId}": {
+      "get": {
+        "operationId": "getHotelForEdit",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "Read a hotel configuration including its client secret",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hotelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a hotel configuration including its client secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HotelEdit"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateHotel",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "Update a hotel delivery configuration",
+        "description": "Enabling automatic delivery requires valid Keenon credentials, an authorized store, a scene in that store and a unique pickup point in that scene. When clientSecret is omitted, the existing value is used.",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hotelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HotelUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Update a hotel delivery configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hotel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/hotels/{hotelId}/keenon/stores": {
+      "get": {
+        "operationId": "listHotelKeenonStores",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "List authorized Keenon stores",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hotelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List authorized Keenon stores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeenonStoreList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/hotels/{hotelId}/keenon/scenes": {
+      "get": {
+        "operationId": "listHotelKeenonScenes",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "List authorized Keenon scenes",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hotelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List authorized Keenon scenes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeenonSceneList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/hotels/{hotelId}/keenon/case-types": {
+      "get": {
+        "operationId": "listHotelKeenonCaseTypes",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "List authorized Keenon case-types",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hotelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "required": true
+          },
+          {
+            "name": "sceneCode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List authorized Keenon case-types",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeenonCaseTypeList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/hotels/{hotelId}/keenon/points": {
+      "get": {
+        "operationId": "listHotelKeenonPoints",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "List authorized Keenon points",
+        "security": [
+          {
+            "cookieSession": [
+              "config:write"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hotelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "required": true
+          },
+          {
+            "name": "sceneCode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "required": true
+          },
+          {
+            "name": "caseType",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List authorized Keenon points",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeenonPointList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/hotel-delivery-orders": {
+      "get": {
+        "operationId": "listHotelDeliveryOrders",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "List hotel delivery orders newest first",
+        "security": [
+          {
+            "cookieSession": [
+              "history:read:all"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "history:read:all"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hotelId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/HotelDeliveryStatus"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List hotel delivery orders newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HotelDeliveryOrderList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/hotel-delivery-orders/{callId}": {
+      "get": {
+        "operationId": "getHotelDeliveryOrder",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "Read the delivery order for a call",
+        "security": [
+          {
+            "cookieSession": [
+              "history:read:all"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "history:read:all"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the delivery order for a call",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HotelDeliveryOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/webhooks/keenon/hotels/{hotelId}": {
+      "post": {
+        "operationId": "receiveKeenonOrderStatus",
+        "tags": [
+          "hotel-delivery"
+        ],
+        "summary": "Receive a signed Keenon hotel order status update",
+        "security": [],
+        "parameters": [
+          {
+            "name": "hotelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Nonce",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeenonOrderStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Receive a signed Keenon hotel order status update"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "description": "Keenon authenticates this callback with the three signature headers and the exact request body. A 200 acknowledges a durably recorded callback."
+      }
     }
   },
   "webhooks": {
@@ -15787,6 +16569,499 @@
           "audioBase64": {
             "type": "string",
             "description": "Base64-encoded mono 16-bit PCM WAV, at most 16 MiB after decoding."
+          }
+        }
+      },
+      "HotelCreate": {
+        "type": "object",
+        "required": [
+          "platformId",
+          "name",
+          "clientId",
+          "clientSecret"
+        ],
+        "properties": {
+          "platformId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "clientId": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "clientSecret": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      },
+      "HotelUpdate": {
+        "type": "object",
+        "required": [
+          "name",
+          "clientId",
+          "storeId",
+          "sceneCode",
+          "caseType",
+          "startPointId",
+          "isDeliveryEnabled"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "clientId": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "storeId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "sceneCode": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "caseType": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "startPointId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "isDeliveryEnabled": {
+            "type": "boolean"
+          },
+          "clientSecret": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      },
+      "Hotel": {
+        "type": "object",
+        "required": [
+          "hotelId",
+          "platformId",
+          "hasClientSecret",
+          "startPointName",
+          "name",
+          "clientId",
+          "storeId",
+          "sceneCode",
+          "caseType",
+          "startPointId",
+          "isDeliveryEnabled",
+          "updatedAt"
+        ],
+        "properties": {
+          "hotelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platformId": {
+            "type": "string"
+          },
+          "hasClientSecret": {
+            "type": "boolean"
+          },
+          "startPointName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "clientId": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "storeId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "sceneCode": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "caseType": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "startPointId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "isDeliveryEnabled": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HotelEdit": {
+        "type": "object",
+        "required": [
+          "hotelId",
+          "platformId",
+          "hasClientSecret",
+          "startPointName",
+          "name",
+          "clientId",
+          "storeId",
+          "sceneCode",
+          "caseType",
+          "startPointId",
+          "isDeliveryEnabled",
+          "updatedAt",
+          "clientSecret",
+          "webhookPath"
+        ],
+        "properties": {
+          "hotelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platformId": {
+            "type": "string"
+          },
+          "hasClientSecret": {
+            "type": "boolean"
+          },
+          "startPointName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "clientId": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "storeId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "sceneCode": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "caseType": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "startPointId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "isDeliveryEnabled": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clientSecret": {
+            "type": "string"
+          },
+          "webhookPath": {
+            "type": "string"
+          }
+        }
+      },
+      "HotelList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hotel"
+            }
+          }
+        }
+      },
+      "KeenonStore": {
+        "type": "object",
+        "required": [
+          "storeId",
+          "storeName"
+        ],
+        "properties": {
+          "storeId": {
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          }
+        }
+      },
+      "KeenonScene": {
+        "type": "object",
+        "required": [
+          "sceneCode",
+          "sceneName"
+        ],
+        "properties": {
+          "sceneCode": {
+            "type": "string"
+          },
+          "sceneName": {
+            "type": "string"
+          }
+        }
+      },
+      "KeenonCaseType": {
+        "type": "object",
+        "required": [
+          "caseType",
+          "caseDesc"
+        ],
+        "properties": {
+          "caseType": {
+            "type": "string"
+          },
+          "caseDesc": {
+            "type": "string"
+          }
+        }
+      },
+      "KeenonPoint": {
+        "type": "object",
+        "required": [
+          "pointId",
+          "pointName",
+          "area",
+          "uuid",
+          "caseType"
+        ],
+        "properties": {
+          "pointId": {
+            "type": "string"
+          },
+          "pointName": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          },
+          "caseType": {
+            "type": "string"
+          }
+        }
+      },
+      "HotelDeliveryStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "SUBMITTING",
+          "SUBMITTED",
+          "QUEUED",
+          "GOING_TO_PICKUP",
+          "AT_PICKUP",
+          "WAITING_FOR_DELIVERY",
+          "DELIVERING",
+          "AT_ROOM",
+          "COMPLETED",
+          "FAILED",
+          "CANCELED",
+          "NEEDS_REVIEW",
+          "SKIPPED"
+        ]
+      },
+      "HotelDeliveryOrder": {
+        "type": "object",
+        "required": [
+          "callId",
+          "hotelId",
+          "hotelName",
+          "roomNumber",
+          "remark",
+          "startPointId",
+          "startPointName",
+          "endPointId",
+          "vendorOrderId",
+          "status",
+          "reason",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hotelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hotelName": {
+            "type": "string"
+          },
+          "roomNumber": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "startPointId": {
+            "type": "string"
+          },
+          "startPointName": {
+            "type": "string"
+          },
+          "endPointId": {
+            "type": "string"
+          },
+          "vendorOrderId": {
+            "type": "string"
+          },
+          "vendorOrderStatus": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HotelDeliveryStatus"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HotelDeliveryOrderList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HotelDeliveryOrder"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "KeenonLogistics": {
+        "type": "object",
+        "required": [
+          "logisticsNo",
+          "logisticsStatus"
+        ],
+        "properties": {
+          "logisticsNo": {
+            "type": "string"
+          },
+          "logisticsStatus": {
+            "type": "integer"
+          },
+          "cabin": {
+            "type": "integer"
+          },
+          "cabinType": {
+            "type": "integer"
+          }
+        }
+      },
+      "KeenonOrderStatus": {
+        "type": "object",
+        "required": [
+          "orderNo",
+          "orderStatus"
+        ],
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "orderStatus": {
+            "type": "integer"
+          },
+          "logisticsList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeenonLogistics"
+            }
+          }
+        }
+      },
+      "KeenonStoreList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeenonStore"
+            }
+          }
+        }
+      },
+      "KeenonSceneList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeenonScene"
+            }
+          }
+        }
+      },
+      "KeenonCaseTypeList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeenonCaseType"
+            }
+          }
+        }
+      },
+      "KeenonPointList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeenonPoint"
+            }
           }
         }
       }

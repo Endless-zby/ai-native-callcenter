@@ -22,6 +22,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
+	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -110,6 +111,7 @@ type Server struct {
 	webhooks       WebhookService
 	alertPrompts   *alertprompts.Store
 	scheduledTasks *scheduledtask.Service
+	hotelDelivery  *keenon.Dispatch
 	keys           KeyService
 	sipSessions    SIPSessionService
 	spa            http.Handler
@@ -162,6 +164,7 @@ type Deps struct {
 	// the subscription endpoints.
 	Webhooks       WebhookService
 	ScheduledTasks *scheduledtask.Service
+	HotelDelivery  *keenon.Dispatch
 	// Keys authenticates bearer API keys and owns the key management
 	// endpoints. Nil means the deployment issues none, every bearer is
 	// answered with the same 401, and the /api-keys operations are not
@@ -204,6 +207,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		webhooks:       deps.Webhooks,
 		alertPrompts:   alertprompts.New(cfg.AlertPromptsDir),
 		scheduledTasks: deps.ScheduledTasks,
+		hotelDelivery:  deps.HotelDelivery,
 		keys:           deps.Keys,
 		sipSessions:    deps.SIPSessions,
 		spa:            deps.SPA,
@@ -264,6 +268,7 @@ func (s *Server) router() chi.Router {
 			// hand out its own API description is asking every integrator to
 			// trust a file they found somewhere else.
 			short.Get("/openapi.json", op.GetOpenAPI)
+			short.With(s.auditTrail).Post("/webhooks/keenon/hotels/{hotelId}", op.ReceiveKeenonOrderStatus)
 
 			// Everything else authenticates. Which credential reaches which
 			// operation, and what it must carry, is the contract's answer and
@@ -278,6 +283,16 @@ func (s *Server) router() chi.Router {
 
 				private.Post("/auth/logout", op.Logout)
 				private.Get("/auth/me", op.GetMe)
+				private.Get("/hotels", op.ListHotels)
+				private.Post("/hotels", op.CreateHotel)
+				private.Get("/hotels/{hotelId}", op.GetHotelForEdit)
+				private.Put("/hotels/{hotelId}", op.UpdateHotel)
+				private.Get("/hotels/{hotelId}/keenon/stores", op.ListHotelKeenonStores)
+				private.Get("/hotels/{hotelId}/keenon/scenes", op.ListHotelKeenonScenes)
+				private.Get("/hotels/{hotelId}/keenon/case-types", op.ListHotelKeenonCaseTypes)
+				private.Get("/hotels/{hotelId}/keenon/points", op.ListHotelKeenonPoints)
+				private.Get("/hotel-delivery-orders", op.ListHotelDeliveryOrders)
+				private.Get("/hotel-delivery-orders/{callId}", op.GetHotelDeliveryOrder)
 
 				if s.agents != nil {
 					private.Get("/agent/presence", op.GetAgentPresence)

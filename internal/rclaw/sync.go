@@ -27,14 +27,23 @@ type Ledger interface {
 
 // Syncer owns the in-memory queue of completed calls.
 type Syncer struct {
-	ledger Ledger
-	client *Client
-	rooms  map[string]map[string]string
-	queue  chan uuid.UUID
-	log    *slog.Logger
+	ledger     Ledger
+	client     *Client
+	workOrders *WorkOrders
+	queue      chan uuid.UUID
+	log        *slog.Logger
 }
 
-func NewSyncer(ledger Ledger, client *Client, outboundRooms string, log *slog.Logger) (*Syncer, error) {
+func NewSyncer(ledger Ledger, client *Client, workOrders *WorkOrders, log *slog.Logger) *Syncer {
+	return &Syncer{ledger: ledger, client: client, workOrders: workOrders, queue: make(chan uuid.UUID, 64), log: log}
+}
+
+// WorkOrders resolves the trusted room and builds the exact text sent to RClaw.
+type WorkOrders struct {
+	rooms map[string]map[string]string
+}
+
+func NewWorkOrders(outboundRooms string) (*WorkOrders, error) {
 	rooms := make(map[string]map[string]string)
 	if outboundRooms != "" {
 		if err := json.Unmarshal([]byte(outboundRooms), &rooms); err != nil || rooms == nil {
@@ -51,7 +60,7 @@ func NewSyncer(ledger Ledger, client *Client, outboundRooms string, log *slog.Lo
 			}
 		}
 	}
-	return &Syncer{ledger: ledger, client: client, rooms: rooms, queue: make(chan uuid.UUID, 64), log: log}, nil
+	return &WorkOrders{rooms: rooms}, nil
 }
 
 func (s *Syncer) Enqueue(callID uuid.UUID) {
@@ -119,25 +128,34 @@ func (s *Syncer) deliver(ctx context.Context, callID uuid.UUID) (count int, resu
 	if err != nil {
 		return 0, "FAILED", "READ_CDR", ""
 	}
-	var room string
+	room, body, count, reason := s.workOrders.Prepare(*platformID, cdr, messages)
+	if reason != "" {
+		return 0, "SKIPPED", reason, ""
+	}
+	taskID, result, reason = s.client.submit(ctx, callID, *platformID, room, body)
+	return count, result, reason, taskID
+}
+
+func (w *WorkOrders) Prepare(platformID string, cdr store.CDR, messages []string) (room, body string, count int, reason string) {
 	switch events.CallType(cdr.CallType) {
 	case events.CallTypeInbound:
 		room = strings.TrimSpace(cdr.FromNumber)
 	case events.CallTypeOutbound:
-		room = s.rooms[*platformID][strings.TrimSpace(cdr.ToNumber)]
+		if w != nil {
+			room = w.rooms[platformID][strings.TrimSpace(cdr.ToNumber)]
+		}
 	}
 	if !extension.MatchString(room) {
-		return 0, "SKIPPED", "NO_ROOM", ""
+		return "", "", 0, "NO_ROOM"
 	}
 	body, count, matches := mergeMessages(room, messages)
 	if !matches {
-		return 0, "SKIPPED", "ROOM_MISMATCH", ""
+		return room, "", 0, "ROOM_MISMATCH"
 	}
 	if count == 0 {
-		return 0, "SKIPPED", "NO_MESSAGE", ""
+		return room, "", 0, "NO_MESSAGE"
 	}
-	taskID, result, reason = s.client.submit(ctx, callID, *platformID, room, body)
-	return count, result, reason, taskID
+	return room, body, count, ""
 }
 
 func mergeMessages(room string, messages []string) (string, int, bool) {

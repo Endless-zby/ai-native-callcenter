@@ -26,6 +26,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
+	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/phonenum"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
@@ -496,6 +497,7 @@ func apiDeps(
 	keys httpapi.KeyService,
 	sipSessions httpapi.SIPSessionService,
 	postCall httpapi.PostCallTranscriber,
+	hotelDelivery *keenon.Dispatch,
 	spa http.Handler,
 ) httpapi.Deps {
 	return httpapi.Deps{
@@ -523,6 +525,7 @@ func apiDeps(
 		Keys:           keys,
 		SIPSessions:    sipSessions,
 		PostCall:       postCall,
+		HotelDelivery:  hotelDelivery,
 		SPA:            spa,
 	}
 }
@@ -1042,7 +1045,7 @@ func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Ser
 		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log, onDone)
 }
 
-func rclawSyncer(cfg config.Config, st *store.Store, log *slog.Logger) (*rclaw.Syncer, error) {
+func rclawSyncer(cfg config.Config, st *store.Store, workOrders *rclaw.WorkOrders, log *slog.Logger) (*rclaw.Syncer, error) {
 	client, err := rclaw.NewClient(rclaw.Config{
 		BaseURL: cfg.RClawBaseURL, AgentID: cfg.RClawAgentID, KeyID: cfg.RClawAPIKeyID,
 		Secret: cfg.RClawAPISecret, ExternalUserID: cfg.RClawExternalUserID,
@@ -1052,7 +1055,7 @@ func rclawSyncer(cfg config.Config, st *store.Store, log *slog.Logger) (*rclaw.S
 	if err != nil {
 		return nil, err
 	}
-	return rclaw.NewSyncer(st.Ledger(), client, cfg.RClawOutboundRooms, log)
+	return rclaw.NewSyncer(st.Ledger(), client, workOrders, log), nil
 }
 
 // removedSettings are AICC_* variables an earlier release read and this one

@@ -326,6 +326,46 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"config:read"},
 		KeyScopes:     []string{"config:read"},
 	},
+	"GET /hotel-delivery-orders": {
+		OperationID:   "listHotelDeliveryOrders",
+		SessionScopes: []string{"history:read:all"},
+		KeyScopes:     []string{"history:read:all"},
+	},
+	"GET /hotel-delivery-orders/{callId}": {
+		OperationID:   "getHotelDeliveryOrder",
+		SessionScopes: []string{"history:read:all"},
+		KeyScopes:     []string{"history:read:all"},
+	},
+	"GET /hotels": {
+		OperationID:   "listHotels",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
+	"GET /hotels/{hotelId}": {
+		OperationID:   "getHotelForEdit",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+	},
+	"GET /hotels/{hotelId}/keenon/case-types": {
+		OperationID:   "listHotelKeenonCaseTypes",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+	},
+	"GET /hotels/{hotelId}/keenon/points": {
+		OperationID:   "listHotelKeenonPoints",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+	},
+	"GET /hotels/{hotelId}/keenon/scenes": {
+		OperationID:   "listHotelKeenonScenes",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+	},
+	"GET /hotels/{hotelId}/keenon/stores": {
+		OperationID:   "listHotelKeenonStores",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+	},
 	"GET /model-accounts": {
 		OperationID:   "ListModelAccounts",
 		SessionScopes: []string{"config:read"},
@@ -715,6 +755,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"POST /hotels": {
+		OperationID:   "createHotel",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
 	"POST /model-accounts": {
 		OperationID:   "CreateModelAccount",
 		SessionScopes: []string{"config:write"},
@@ -781,6 +827,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"POST /webhooks/keenon/hotels/{hotelId}": {
+		OperationID:   "receiveKeenonOrderStatus",
+		IsAnonymous:   true,
+		SessionScopes: nil,
+		KeyScopes:     nil,
+	},
 	"PUT /agents/{agentId}": {
 		OperationID:   "updateAgent",
 		SessionScopes: []string{"config:write"},
@@ -813,6 +865,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 	},
 	"PUT /flows/{flowId}": {
 		OperationID:   "updateFlowDraft",
+		SessionScopes: []string{"config:write"},
+		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"PUT /hotels/{hotelId}": {
+		OperationID:   "updateHotel",
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
