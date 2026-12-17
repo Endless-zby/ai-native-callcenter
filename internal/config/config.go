@@ -406,6 +406,18 @@ type Config struct {
 	ScheduledTaskDSHMCPURL    string
 	ScheduledTaskDSHMCPToken  string
 
+	IsRClawSyncEnabled     bool
+	RClawBaseURL           string
+	RClawAgentID           int
+	RClawAPIKeyID          string
+	RClawAPISecret         string
+	RClawExternalUserID    string
+	RClawExternalLoginType string
+	RClawSourceTag         string
+	RClawOutboundRooms     string
+	RClawFixedExecutorID   string
+	RClawFixedPlatformID   string
+
 	Seed string // "" | "demo" | "fresh"
 	// SeedPassword is what the demo seed gives the accounts and the static
 	// extensions it creates. Rows that already exist keep their own.
@@ -657,6 +669,17 @@ func Load() (Config, error) {
 		ScheduledTaskWebhookToken:     env("AICC_SCHEDULED_TASK_WEBHOOK_TOKEN", ""),
 		ScheduledTaskDSHMCPURL:        env("AICC_SCHEDULED_TASK_DSH_MCP_URL", ""),
 		ScheduledTaskDSHMCPToken:      env("AICC_SCHEDULED_TASK_DSH_MCP_TOKEN", ""),
+		IsRClawSyncEnabled:            envBool("AICC_RCLAW_SYNC_ENABLED", false),
+		RClawBaseURL:                  env("AICC_RCLAW_BASE_URL", ""),
+		RClawAgentID:                  envInt("AICC_RCLAW_AGENT_ID", 0),
+		RClawAPIKeyID:                 env("AICC_RCLAW_API_KEY_ID", ""),
+		RClawAPISecret:                env("AICC_RCLAW_API_SECRET", ""),
+		RClawExternalUserID:           env("AICC_RCLAW_EXTERNAL_USER_ID", ""),
+		RClawExternalLoginType:        env("AICC_RCLAW_EXTERNAL_LOGIN_TYPE", ""),
+		RClawSourceTag:                env("AICC_RCLAW_SOURCE_TAG", ""),
+		RClawOutboundRooms:            env("AICC_RCLAW_OUTBOUND_ROOMS", ""),
+		RClawFixedExecutorID:          env("AICC_RCLAW_FIXED_EXECUTOR_ID", ""),
+		RClawFixedPlatformID:          env("AICC_RCLAW_FIXED_PLATFORM_ID", ""),
 		Seed:                          env("AICC_SEED", ""),
 		SeedPassword:                  env("AICC_SEED_PASSWORD", "aicc@123"),
 	}

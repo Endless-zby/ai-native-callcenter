@@ -69,7 +69,7 @@ type Catalog interface {
 
 // FlowSource resolves a DID's flow to a runnable spec.
 type FlowSource interface {
-	PublishedSpec(ctx context.Context, flowID uuid.UUID) (*flow.Spec, error)
+	PublishedSpecForCall(ctx context.Context, flowID, callID uuid.UUID) (*flow.Spec, error)
 }
 
 // Switch is what the orchestrator does to the caller's own leg on the
@@ -436,7 +436,7 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 	if did.FlowID == nil {
 		return fmt.Errorf("number %s has no flow assigned", didNumber)
 	}
-	spec, err := o.cfg.Flows.PublishedSpec(ctx, *did.FlowID)
+	spec, err := o.cfg.Flows.PublishedSpecForCall(ctx, *did.FlowID, ledgerCallID)
 	if err != nil {
 		return err
 	}
@@ -562,6 +562,7 @@ func (o *Orchestrator) runCall(ctx context.Context, dialog *voice.Dialog) error 
 	o.mu.Unlock()
 
 	if err := session.Start(ctx); err != nil {
+		o.recordProviderQuota(profile, ledgerCallID, spec.ID, didNumber, err)
 		return err
 	}
 	obs.OutboundSessionReady(ledgerCallID, time.Now())
@@ -617,6 +618,29 @@ func (o *Orchestrator) settingsFor(ctx context.Context) modelconfig.Settings {
 	return stored
 }
 
+// recordProviderQuota stores the provider's own quota refusal so the account
+// screen shows the refusal that actually happened, with the call that met it.
+// A local TPM crossing is not this event and is never a substitute for it.
+func (o *Orchestrator) recordProviderQuota(profile provider.Profile, callID uuid.UUID, flowSlug, did string, err error) {
+	if !errors.Is(err, provider.ErrQuotaExceeded) {
+		return
+	}
+	sink, ok := o.cfg.ModelConfig.(modelconfig.TpmEventSink)
+	if !ok {
+		return
+	}
+	var accountID *uuid.UUID
+	if profile.AccountID != "" {
+		if parsed, parseErr := uuid.Parse(profile.AccountID); parseErr == nil {
+			accountID = &parsed
+		}
+	}
+	_ = sink.RecordTpmEvent(context.Background(), modelconfig.TpmEvent{
+		OccurredAt: time.Now(), AccountID: accountID, CallID: &callID,
+		FlowSlug: flowSlug, DID: did, Reason: modelconfig.TpmReasonProviderQuota,
+	})
+}
+
 // profileFor is the deployment profile with the selected account, the
 // deployment model and the flow's model applied. Publish validates the flow
 // name; a stored revision with an unknown one keeps running on the deployment
@@ -626,16 +650,6 @@ func (o *Orchestrator) profileFor(ctx context.Context, spec *flow.Spec, settings
 	if o.cfg.ModelConfig != nil {
 		if account, err := o.cfg.ModelConfig.SelectAccount(ctx); err != nil {
 			log.Warn("no model account is available; using the startup provider profile", "error", err)
-			if sink, ok := o.cfg.ModelConfig.(modelconfig.TpmEventSink); ok && errors.Is(err, store.ErrNoAccountQuota) {
-				var eventCallID *uuid.UUID
-				if callID != uuid.Nil {
-					eventCallID = &callID
-				}
-				_ = sink.RecordTpmEvent(ctx, modelconfig.TpmEvent{
-					OccurredAt: time.Now(), CallID: eventCallID, FlowSlug: flowSlug, DID: did,
-					Reason: modelconfig.TpmReasonNoQuota,
-				})
-			}
 		} else {
 			profile.APIKey = account.APIKey
 			profile.AccountID = account.ID.String()

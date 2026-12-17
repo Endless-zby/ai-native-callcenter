@@ -338,6 +338,18 @@ AICC_SEED=
 - `AICC_SEED` 不设置时是 demo；要空数据必须显式写 `AICC_SEED=`。
 - provider key 属于 `deploy/.env`，不要只 export 到 shell。
 
+RClaw callback sync defaults to off. Set `AICC_RCLAW_SYNC_ENABLED=true` after a test hotel confirms the work order receipt format. Set `AICC_RCLAW_BASE_URL` to the HTTPS gateway root including its deployment prefix (for example `https://rclaw.ymtcloud.com/agents`). Set `AICC_RCLAW_AGENT_ID`, `AICC_RCLAW_API_KEY_ID`, `AICC_RCLAW_API_SECRET`, `AICC_RCLAW_EXTERNAL_USER_ID`, `AICC_RCLAW_EXTERNAL_LOGIN_TYPE`, and the approved `AICC_RCLAW_SOURCE_TAG` in the AICC server environment. The optional `AICC_RCLAW_OUTBOUND_ROOMS` is a JSON object keyed by platform ID, then the exact CDR destination number, with the verified room extension as a string value. Inbound ANI must be published by the hotel switch as its room extension. The worker logs one result per attempt. Its queue is in memory and is discarded on restart.
+
+For fixed test assignment, set both `AICC_RCLAW_FIXED_PLATFORM_ID` and `AICC_RCLAW_FIXED_EXECUTOR_ID` in the test server environment. Use full RClaw hotel user IDs and separate multiple IDs with commas. Calls for another platform are skipped. The agent is instructed to assign all listed employees to one work order, and the client verifies the exact executor list in the receipt. Leave both settings empty for hotel-managed assignment.
+
+### Keenon hotel delivery
+
+Create a hotel under **Hotel delivery settings** with the same platform ID as the bot flow. Each hotel uses a dedicated Keenon application. Authorize the store and AICC's outbound IP in Keenon, then select the store, scene and front desk pickup point in AICC. The client uses Keenon's mainland China API. Room names must match point names exactly, including leading zeroes. Inbound room numbers come from the hotel switch's ANI. Outbound calls use the verified `AICC_RCLAW_OUTBOUND_ROOMS` mapping.
+
+Set the HTTPS callback URL shown in the hotel editor on the Keenon application's remote order status subscription and arrange callback signing with Keenon. Route `POST /api/v1/webhooks/keenon/hotels/{hotelId}` to AICC with the three signature headers and original request body. The callback accepts timestamps within five minutes of the server's clock. Use a W-series device running hotel app v1.12.0 or later to verify point IDs, order ID correlation and a complete delivery before enabling additional hotels.
+
+Hotel delivery starts disabled. The hotel editor displays the plaintext client secret to callers with `config:write`. Enabling delivery verifies the Keenon credentials, authorized store, scene and pickup point. The delivery worker reads completed reconciliation jobs independently of the RClaw worker and only considers calls that ended during the hotel's current enabled period. Disabling delivery stops orders before submission. Signed callbacks continue to update submitted orders. An order marked **Needs verification** may have been accepted by Keenon. Check the vendor console before arranging another delivery.
+
 ### 4.3 启动参数分组
 
 | 组 | 主要变量 |

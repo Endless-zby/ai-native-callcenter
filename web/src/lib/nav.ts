@@ -1,6 +1,7 @@
 import {
   Activity, BarChart3, Bot, BookUser, Clock, Cpu, FileClock, Headphones, KeyRound, LayoutDashboard, Network, Volume2,
   ListChecks, Megaphone, Phone, FlaskConical, PhoneOff, PhoneCall, PhoneForwarded, ScrollText, ShieldCheck, Users, Webhook,
+  Building2, Truck,
 } from 'lucide-react'
 
 
@@ -75,6 +76,8 @@ export const NAV: NavGroup[] = [
       { to: '/admin/routing', labelKey: 'nav.routing', icon: ListChecks, roles: ['ADMIN'], isReady: true },
       { to: '/admin/numbers', labelKey: 'nav.numbers', icon: ScrollText, roles: ['ADMIN'], isReady: true },
       { to: '/admin/bots', labelKey: 'nav.bots', icon: Bot, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/hotels', labelKey: 'nav.hotels', icon: Building2, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/hotel-delivery-orders', labelKey: 'nav.hotelDeliveryOrders', icon: Truck, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
       { to: '/admin/scheduled-tasks', labelKey: 'nav.scheduledTasks', icon: Clock, roles: ['ADMIN'], isReady: true },
       // Outbound lists the bot works through. Supervisors run them (the scope
       // map grants campaigns:read and :write from the supervisor floor up), so

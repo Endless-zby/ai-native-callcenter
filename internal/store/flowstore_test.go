@@ -25,6 +25,60 @@ func miniSpec(persona string) []byte {
 	}`)
 }
 
+func TestCallKeepsItsFirstPlatformBinding(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, scratchDB(t), 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	flows, ledger := st.Flows(), st.Ledger()
+	spec := miniSpec("A helpful assistant.")
+	id, err := flows.Create(ctx, "probe", "Probe", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := flows.Publish(ctx, id, ""); err != nil {
+		t.Fatal(err)
+	}
+	unboundCall, firstCall, laterCall := uuid.New(), uuid.New(), uuid.New()
+	selectFlow := func(callID uuid.UUID) {
+		t.Helper()
+		if _, err := flows.PublishedSpecForCall(ctx, id, callID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveBinding := func(platformID string) {
+		t.Helper()
+		if err := flows.UpdateDraftWithPlatform(ctx, id, "Probe", spec, &platformID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selectFlow(unboundCall)
+	saveBinding("00123")
+	selectFlow(firstCall)
+	if err := flows.UpdateDraft(ctx, id, "Renamed probe", spec); err != nil {
+		t.Fatal(err)
+	}
+	before, err := flows.Summary(ctx, id)
+	if err != nil || before.PlatformID == nil || *before.PlatformID != "00123" {
+		t.Fatalf("ordinary draft save lost the binding: %+v, %v", before, err)
+	}
+	saveBinding("00456")
+	selectFlow(firstCall)
+	selectFlow(unboundCall)
+	selectFlow(laterCall)
+	for callID, want := range map[uuid.UUID]string{unboundCall: "", firstCall: "00123", laterCall: "00456"} {
+		got, err := ledger.CallPlatformID(ctx, callID)
+		if err != nil || (want == "" && got != nil) || (want != "" && (got == nil || *got != want)) {
+			t.Errorf("call %s binding = %v, want %q (error %v)", callID, got, want, err)
+		}
+	}
+}
+
 // What an author is editing and what a caller hears are two different things,
 // and the gap between them is the one fact the flows screen exists to show.
 //

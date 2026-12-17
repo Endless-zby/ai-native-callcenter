@@ -13,16 +13,17 @@ import (
 )
 
 const createFlow = `-- name: CreateFlow :one
-INSERT INTO flows (id, slug, name, draft_spec)
-VALUES ($1, $2, $3, $4)
-RETURNING id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at
+INSERT INTO flows (id, slug, name, draft_spec, platform_id)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at, platform_id
 `
 
 type CreateFlowParams struct {
-	ID        uuid.UUID `json:"id"`
-	Slug      string    `json:"slug"`
-	Name      string    `json:"name"`
-	DraftSpec []byte    `json:"draftSpec"`
+	ID         uuid.UUID `json:"id"`
+	Slug       string    `json:"slug"`
+	Name       string    `json:"name"`
+	DraftSpec  []byte    `json:"draftSpec"`
+	PlatformID *string   `json:"platformId"`
 }
 
 func (q *Queries) CreateFlow(ctx context.Context, arg CreateFlowParams) (Flow, error) {
@@ -31,6 +32,7 @@ func (q *Queries) CreateFlow(ctx context.Context, arg CreateFlowParams) (Flow, e
 		arg.Slug,
 		arg.Name,
 		arg.DraftSpec,
+		arg.PlatformID,
 	)
 	var i Flow
 	err := row.Scan(
@@ -42,6 +44,7 @@ func (q *Queries) CreateFlow(ctx context.Context, arg CreateFlowParams) (Flow, e
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlatformID,
 	)
 	return i, err
 }
@@ -77,8 +80,19 @@ func (q *Queries) CreateFlowRevision(ctx context.Context, arg CreateFlowRevision
 	return i, err
 }
 
+const getCallPlatformID = `-- name: GetCallPlatformID :one
+SELECT platform_id FROM call_platform_bindings WHERE id = $1
+`
+
+func (q *Queries) GetCallPlatformID(ctx context.Context, id uuid.UUID) (*string, error) {
+	row := q.db.QueryRow(ctx, getCallPlatformID, id)
+	var platform_id *string
+	err := row.Scan(&platform_id)
+	return platform_id, err
+}
+
 const getFlow = `-- name: GetFlow :one
-SELECT id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at FROM flows WHERE id = $1
+SELECT id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at, platform_id FROM flows WHERE id = $1
 `
 
 func (q *Queries) GetFlow(ctx context.Context, id uuid.UUID) (Flow, error) {
@@ -93,12 +107,13 @@ func (q *Queries) GetFlow(ctx context.Context, id uuid.UUID) (Flow, error) {
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlatformID,
 	)
 	return i, err
 }
 
 const getFlowBySlug = `-- name: GetFlowBySlug :one
-SELECT id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at FROM flows WHERE slug = $1
+SELECT id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at, platform_id FROM flows WHERE slug = $1
 `
 
 func (q *Queries) GetFlowBySlug(ctx context.Context, slug string) (Flow, error) {
@@ -113,6 +128,7 @@ func (q *Queries) GetFlowBySlug(ctx context.Context, slug string) (Flow, error) 
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlatformID,
 	)
 	return i, err
 }
@@ -165,7 +181,7 @@ func (q *Queries) GetFlowRevision(ctx context.Context, arg GetFlowRevisionParams
 }
 
 const getFlowSummary = `-- name: GetFlowSummary :one
-SELECT f.id, f.slug, f.name, f.published_revision_id, f.published_at,
+SELECT f.id, f.slug, f.name, f.platform_id, f.published_revision_id, f.published_at,
        f.created_at, f.updated_at,
        (r.spec IS DISTINCT FROM f.draft_spec)::boolean AS has_unpublished_changes
 FROM flows f
@@ -177,6 +193,7 @@ type GetFlowSummaryRow struct {
 	ID                    uuid.UUID          `json:"id"`
 	Slug                  string             `json:"slug"`
 	Name                  string             `json:"name"`
+	PlatformID            *string            `json:"platformId"`
 	PublishedRevisionID   *uuid.UUID         `json:"publishedRevisionId"`
 	PublishedAt           pgtype.Timestamptz `json:"publishedAt"`
 	CreatedAt             pgtype.Timestamptz `json:"createdAt"`
@@ -191,6 +208,7 @@ func (q *Queries) GetFlowSummary(ctx context.Context, id uuid.UUID) (GetFlowSumm
 		&i.ID,
 		&i.Slug,
 		&i.Name,
+		&i.PlatformID,
 		&i.PublishedRevisionID,
 		&i.PublishedAt,
 		&i.CreatedAt,
@@ -209,6 +227,32 @@ WHERE f.id = $1
 
 func (q *Queries) GetPublishedSpec(ctx context.Context, id uuid.UUID) ([]byte, error) {
 	row := q.db.QueryRow(ctx, getPublishedSpec, id)
+	var spec []byte
+	err := row.Scan(&spec)
+	return spec, err
+}
+
+const getPublishedSpecForCall = `-- name: GetPublishedSpecForCall :one
+WITH selected AS (
+    SELECT r.spec, f.platform_id
+    FROM flows f
+    JOIN flow_revisions r ON r.id = f.published_revision_id
+    WHERE f.id = $1
+), bound AS (
+    INSERT INTO call_platform_bindings (id, platform_id)
+    SELECT $2, selected.platform_id FROM selected
+    ON CONFLICT (id) DO NOTHING
+)
+SELECT spec FROM selected
+`
+
+type GetPublishedSpecForCallParams struct {
+	FlowID uuid.UUID `json:"flowId"`
+	CallID uuid.UUID `json:"callId"`
+}
+
+func (q *Queries) GetPublishedSpecForCall(ctx context.Context, arg GetPublishedSpecForCallParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getPublishedSpecForCall, arg.FlowID, arg.CallID)
 	var spec []byte
 	err := row.Scan(&spec)
 	return spec, err
@@ -257,7 +301,7 @@ func (q *Queries) ListFlowRevisions(ctx context.Context, flowID uuid.UUID) ([]Li
 
 const listFlowSummaries = `-- name: ListFlowSummaries :many
 
-SELECT f.id, f.slug, f.name, f.published_revision_id, f.published_at,
+SELECT f.id, f.slug, f.name, f.platform_id, f.published_revision_id, f.published_at,
        f.created_at, f.updated_at,
        (r.spec IS DISTINCT FROM f.draft_spec)::boolean AS has_unpublished_changes
 FROM flows f
@@ -269,6 +313,7 @@ type ListFlowSummariesRow struct {
 	ID                    uuid.UUID          `json:"id"`
 	Slug                  string             `json:"slug"`
 	Name                  string             `json:"name"`
+	PlatformID            *string            `json:"platformId"`
 	PublishedRevisionID   *uuid.UUID         `json:"publishedRevisionId"`
 	PublishedAt           pgtype.Timestamptz `json:"publishedAt"`
 	CreatedAt             pgtype.Timestamptz `json:"createdAt"`
@@ -296,6 +341,7 @@ func (q *Queries) ListFlowSummaries(ctx context.Context) ([]ListFlowSummariesRow
 			&i.ID,
 			&i.Slug,
 			&i.Name,
+			&i.PlatformID,
 			&i.PublishedRevisionID,
 			&i.PublishedAt,
 			&i.CreatedAt,
@@ -314,7 +360,7 @@ func (q *Queries) ListFlowSummaries(ctx context.Context) ([]ListFlowSummariesRow
 
 const listFlows = `-- name: ListFlows :many
 
-SELECT id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at FROM flows ORDER BY name
+SELECT id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at, platform_id FROM flows ORDER BY name
 `
 
 // SPDX-License-Identifier: Apache-2.0
@@ -336,6 +382,7 @@ func (q *Queries) ListFlows(ctx context.Context) ([]Flow, error) {
 			&i.PublishedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PlatformID,
 		); err != nil {
 			return nil, err
 		}
@@ -399,19 +446,26 @@ func (q *Queries) SetPublishedRevision(ctx context.Context, arg SetPublishedRevi
 
 const updateFlowDraft = `-- name: UpdateFlowDraft :one
 UPDATE flows
-SET name = $2, draft_spec = $3, updated_at = now()
+SET name = $2, draft_spec = $3,
+    platform_id = coalesce($4, platform_id), updated_at = now()
 WHERE id = $1
-RETURNING id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at
+RETURNING id, slug, name, draft_spec, published_revision_id, published_at, created_at, updated_at, platform_id
 `
 
 type UpdateFlowDraftParams struct {
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	DraftSpec []byte    `json:"draftSpec"`
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	DraftSpec  []byte    `json:"draftSpec"`
+	PlatformID *string   `json:"platformId"`
 }
 
 func (q *Queries) UpdateFlowDraft(ctx context.Context, arg UpdateFlowDraftParams) (Flow, error) {
-	row := q.db.QueryRow(ctx, updateFlowDraft, arg.ID, arg.Name, arg.DraftSpec)
+	row := q.db.QueryRow(ctx, updateFlowDraft,
+		arg.ID,
+		arg.Name,
+		arg.DraftSpec,
+		arg.PlatformID,
+	)
 	var i Flow
 	err := row.Scan(
 		&i.ID,
@@ -422,6 +476,7 @@ func (q *Queries) UpdateFlowDraft(ctx context.Context, arg UpdateFlowDraftParams
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlatformID,
 	)
 	return i, err
 }

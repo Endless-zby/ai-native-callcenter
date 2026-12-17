@@ -97,11 +97,12 @@ type Service struct {
 	slots     chan struct{}
 	wake      chan struct{}
 	waitGroup sync.WaitGroup
+	onDone    func(uuid.UUID)
 }
 
 // New constructs a reconciler. It does not start workers or touch the database.
 func New(ledger Ledger, flows Flows, numbers Numbers, accounts Accounts, publish Publisher,
-	defaultCountryCode string, dialForm phonenum.DialForm, log *slog.Logger) *Service {
+	defaultCountryCode string, dialForm phonenum.DialForm, log *slog.Logger, onDone func(uuid.UUID)) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -110,6 +111,7 @@ func New(ledger Ledger, flows Flows, numbers Numbers, accounts Accounts, publish
 		log: log, workerID: newWorkerID(), country: defaultCountryCode, dialForm: dialForm,
 		leaseFor: defaultTimeout + defaultSettle + 30*time.Second,
 		slots:    make(chan struct{}, 2), wake: make(chan struct{}, 1),
+		onDone: onDone,
 	}
 }
 
@@ -192,7 +194,7 @@ func (s *Service) runJob(j store.CallbackReconcileClaim) {
 			return
 		}
 	}
-	if err := s.reconcile(ctx, j); err != nil {
+	if err := s.reconcileAndNotify(ctx, j); err != nil {
 		if errors.Is(err, store.ErrCallbackReconcileClaimLost) {
 			log.Info("callback reconciliation claim was superseded")
 			return
@@ -200,6 +202,17 @@ func (s *Service) runJob(j store.CallbackReconcileClaim) {
 		log.Error("callback reconciliation failed", "error", err)
 		s.fail(j, err)
 	}
+}
+
+func (s *Service) reconcileAndNotify(ctx context.Context, j store.CallbackReconcileClaim) error {
+	if err := s.reconcile(ctx, j); err != nil {
+		return err
+	}
+	// Both completion paths have already committed DONE under the claim token.
+	if s.onDone != nil {
+		s.onDone(j.CallID)
+	}
+	return nil
 }
 
 type modelAnswer struct {

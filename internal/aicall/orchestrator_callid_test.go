@@ -22,7 +22,7 @@ import (
 
 type claimsFlows struct{ spec *flow.Spec }
 
-func (f claimsFlows) PublishedSpec(context.Context, uuid.UUID) (*flow.Spec, error) {
+func (f claimsFlows) PublishedSpecForCall(context.Context, uuid.UUID, uuid.UUID) (*flow.Spec, error) {
 	return f.spec, nil
 }
 

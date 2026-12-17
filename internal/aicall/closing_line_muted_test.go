@@ -513,6 +513,13 @@ func TestAMuteAfterTheTurnHasEndedFlushesItsQueueAndItsPlaybackNeverReports(t *t
 		!strings.Contains(logged, "flushedMs=200") {
 		t.Errorf("mute log wrong (%d lines):\n%s", n, logged)
 	}
+	// A provider can deliver a delayed delta after response.done. It belongs
+	// to the muted turn and must not re-enter the caller's audio queue.
+	model.events <- provider.Event{Type: provider.EventTypeAudioDelta, Audio: frames(100)}
+	time.Sleep(40 * time.Millisecond)
+	if n := len(leg.sentFrames()); n != 30 {
+		t.Fatalf("%d frames after a late muted delta, want the 30 already heard", n)
+	}
 	// The muted turn's playback is stale: nothing reports it.
 	select {
 	case event := <-session.Events():

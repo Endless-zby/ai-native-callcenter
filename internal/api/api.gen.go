@@ -712,6 +712,60 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for HotelDeliveryStatus.
+const (
+	HotelDeliveryStatusATPICKUP           HotelDeliveryStatus = "AT_PICKUP"
+	HotelDeliveryStatusATROOM             HotelDeliveryStatus = "AT_ROOM"
+	HotelDeliveryStatusCANCELED           HotelDeliveryStatus = "CANCELED"
+	HotelDeliveryStatusCOMPLETED          HotelDeliveryStatus = "COMPLETED"
+	HotelDeliveryStatusDELIVERING         HotelDeliveryStatus = "DELIVERING"
+	HotelDeliveryStatusFAILED             HotelDeliveryStatus = "FAILED"
+	HotelDeliveryStatusGOINGTOPICKUP      HotelDeliveryStatus = "GOING_TO_PICKUP"
+	HotelDeliveryStatusNEEDSREVIEW        HotelDeliveryStatus = "NEEDS_REVIEW"
+	HotelDeliveryStatusPENDING            HotelDeliveryStatus = "PENDING"
+	HotelDeliveryStatusQUEUED             HotelDeliveryStatus = "QUEUED"
+	HotelDeliveryStatusSKIPPED            HotelDeliveryStatus = "SKIPPED"
+	HotelDeliveryStatusSUBMITTED          HotelDeliveryStatus = "SUBMITTED"
+	HotelDeliveryStatusSUBMITTING         HotelDeliveryStatus = "SUBMITTING"
+	HotelDeliveryStatusWAITINGFORDELIVERY HotelDeliveryStatus = "WAITING_FOR_DELIVERY"
+)
+
+// Valid indicates whether the value is a known member of the HotelDeliveryStatus enum.
+func (e HotelDeliveryStatus) Valid() bool {
+	switch e {
+	case HotelDeliveryStatusATPICKUP:
+		return true
+	case HotelDeliveryStatusATROOM:
+		return true
+	case HotelDeliveryStatusCANCELED:
+		return true
+	case HotelDeliveryStatusCOMPLETED:
+		return true
+	case HotelDeliveryStatusDELIVERING:
+		return true
+	case HotelDeliveryStatusFAILED:
+		return true
+	case HotelDeliveryStatusGOINGTOPICKUP:
+		return true
+	case HotelDeliveryStatusNEEDSREVIEW:
+		return true
+	case HotelDeliveryStatusPENDING:
+		return true
+	case HotelDeliveryStatusQUEUED:
+		return true
+	case HotelDeliveryStatusSKIPPED:
+		return true
+	case HotelDeliveryStatusSUBMITTED:
+		return true
+	case HotelDeliveryStatusSUBMITTING:
+		return true
+	case HotelDeliveryStatusWAITINGFORDELIVERY:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LegKind.
 const (
 	LegKindAGENT   LegKind = "AGENT"
@@ -2853,6 +2907,9 @@ type Flow struct {
 	HasUnpublishedChanges bool   `json:"hasUnpublishedChanges"`
 	Name                  string `json:"name"`
 
+	// PlatformID The hotel's platform identifier, if bound. The binding applies to calls that select this flow after it is saved.
+	PlatformID *string `json:"platformId,omitempty"`
+
 	// PublishedAt When the current revision went live. Absent while nothing is published.
 	PublishedAt *time.Time `json:"publishedAt,omitempty"`
 
@@ -2867,7 +2924,10 @@ type Flow struct {
 // FlowCreate A new flow, stored as a draft. Creating does not publish: a number pointing at an unpublished flow reaches no bot, so going live stays a separate, deliberate act.
 type FlowCreate struct {
 	Name string `json:"name"`
-	Slug string `json:"slug"`
+
+	// PlatformID The hotel's platform identifier. Leading and trailing whitespace is trimmed.
+	PlatformID string `json:"platformId"`
+	Slug       string `json:"slug"`
 
 	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
 	//
@@ -2893,9 +2953,12 @@ type FlowDetail struct {
 	Revisions []FlowRevision `json:"revisions"`
 }
 
-// FlowDraftWrite Replaces the draft wholesale. The slug is not editable: it is the identity automation updates the flow by, and renaming it would quietly create a second flow on the next `aicc flowadd`. Live calls are unaffected until the draft is published.
+// FlowDraftWrite Replaces the draft wholesale. The slug is the immutable flow identifier used by `aicc flowadd`. Calls run the published spec. A supplied hotel binding applies to calls that select the flow after the save.
 type FlowDraftWrite struct {
 	Name string `json:"name"`
+
+	// PlatformID Updates the hotel's platform identifier. Leading and trailing whitespace is trimmed. Omit to preserve the current binding.
+	PlatformID *string `json:"platformId,omitempty"`
 
 	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
 	//
@@ -2954,6 +3017,92 @@ type FlowRevisionDetail struct {
 // The document is deliberately opaque to this contract. Its dialect is defined and validated by the server's loader, which is the same code a live call parses the published revision with; restating that shape here would be a second definition, free to drift from the one that actually runs. A spec the loader rejects is refused with 422 and every problem it found, so what can be stored is exactly what could run.
 type FlowSpec map[string]interface{}
 
+// Hotel defines model for Hotel.
+type Hotel struct {
+	CaseType          string             `json:"caseType"`
+	ClientID          string             `json:"clientId"`
+	HasClientSecret   bool               `json:"hasClientSecret"`
+	HotelID           openapi_types.UUID `json:"hotelId"`
+	IsDeliveryEnabled bool               `json:"isDeliveryEnabled"`
+	Name              string             `json:"name"`
+	PlatformID        string             `json:"platformId"`
+	SceneCode         string             `json:"sceneCode"`
+	StartPointID      string             `json:"startPointId"`
+	StartPointName    string             `json:"startPointName"`
+	StoreID           string             `json:"storeId"`
+	UpdatedAt         time.Time          `json:"updatedAt"`
+}
+
+// HotelCreate defines model for HotelCreate.
+type HotelCreate struct {
+	ClientID     string `json:"clientId"`
+	ClientSecret string `json:"clientSecret"`
+	Name         string `json:"name"`
+	PlatformID   string `json:"platformId"`
+}
+
+// HotelDeliveryOrder defines model for HotelDeliveryOrder.
+type HotelDeliveryOrder struct {
+	CallID            openapi_types.UUID  `json:"callId"`
+	CreatedAt         time.Time           `json:"createdAt"`
+	EndPointID        string              `json:"endPointId"`
+	HotelID           openapi_types.UUID  `json:"hotelId"`
+	HotelName         string              `json:"hotelName"`
+	Reason            string              `json:"reason"`
+	Remark            string              `json:"remark"`
+	RoomNumber        string              `json:"roomNumber"`
+	StartPointID      string              `json:"startPointId"`
+	StartPointName    string              `json:"startPointName"`
+	Status            HotelDeliveryStatus `json:"status"`
+	UpdatedAt         time.Time           `json:"updatedAt"`
+	VendorOrderID     string              `json:"vendorOrderId"`
+	VendorOrderStatus *int                `json:"vendorOrderStatus,omitempty"`
+}
+
+// HotelDeliveryOrderList defines model for HotelDeliveryOrderList.
+type HotelDeliveryOrderList struct {
+	Items []HotelDeliveryOrder `json:"items"`
+	Total int                  `json:"total"`
+}
+
+// HotelDeliveryStatus defines model for HotelDeliveryStatus.
+type HotelDeliveryStatus string
+
+// HotelEdit defines model for HotelEdit.
+type HotelEdit struct {
+	CaseType          string             `json:"caseType"`
+	ClientID          string             `json:"clientId"`
+	ClientSecret      string             `json:"clientSecret"`
+	HasClientSecret   bool               `json:"hasClientSecret"`
+	HotelID           openapi_types.UUID `json:"hotelId"`
+	IsDeliveryEnabled bool               `json:"isDeliveryEnabled"`
+	Name              string             `json:"name"`
+	PlatformID        string             `json:"platformId"`
+	SceneCode         string             `json:"sceneCode"`
+	StartPointID      string             `json:"startPointId"`
+	StartPointName    string             `json:"startPointName"`
+	StoreID           string             `json:"storeId"`
+	UpdatedAt         time.Time          `json:"updatedAt"`
+	WebhookPath       string             `json:"webhookPath"`
+}
+
+// HotelList defines model for HotelList.
+type HotelList struct {
+	Items []Hotel `json:"items"`
+}
+
+// HotelUpdate defines model for HotelUpdate.
+type HotelUpdate struct {
+	CaseType          string  `json:"caseType"`
+	ClientID          string  `json:"clientId"`
+	ClientSecret      *string `json:"clientSecret,omitempty"`
+	IsDeliveryEnabled bool    `json:"isDeliveryEnabled"`
+	Name              string  `json:"name"`
+	SceneCode         string  `json:"sceneCode"`
+	StartPointID      string  `json:"startPointId"`
+	StoreID           string  `json:"storeId"`
+}
+
 // Identity The authenticated user.
 type Identity struct {
 	DisplayName string `json:"displayName"`
@@ -2965,6 +3114,68 @@ type Identity struct {
 	Role     Role               `json:"role"`
 	UserID   openapi_types.UUID `json:"userId"`
 	Username string             `json:"username"`
+}
+
+// KeenonCaseType defines model for KeenonCaseType.
+type KeenonCaseType struct {
+	CaseDesc string `json:"caseDesc"`
+	CaseType string `json:"caseType"`
+}
+
+// KeenonCaseTypeList defines model for KeenonCaseTypeList.
+type KeenonCaseTypeList struct {
+	Items []KeenonCaseType `json:"items"`
+}
+
+// KeenonLogistics defines model for KeenonLogistics.
+type KeenonLogistics struct {
+	Cabin           *int   `json:"cabin,omitempty"`
+	CabinType       *int   `json:"cabinType,omitempty"`
+	LogisticsNo     string `json:"logisticsNo"`
+	LogisticsStatus int    `json:"logisticsStatus"`
+}
+
+// KeenonOrderStatus defines model for KeenonOrderStatus.
+type KeenonOrderStatus struct {
+	LogisticsList *[]KeenonLogistics `json:"logisticsList,omitempty"`
+	OrderNo       string             `json:"orderNo"`
+	OrderStatus   int                `json:"orderStatus"`
+}
+
+// KeenonPoint defines model for KeenonPoint.
+type KeenonPoint struct {
+	Area      string `json:"area"`
+	CaseType  string `json:"caseType"`
+	PointID   string `json:"pointId"`
+	PointName string `json:"pointName"`
+	UUID      string `json:"uuid"`
+}
+
+// KeenonPointList defines model for KeenonPointList.
+type KeenonPointList struct {
+	Items []KeenonPoint `json:"items"`
+}
+
+// KeenonScene defines model for KeenonScene.
+type KeenonScene struct {
+	SceneCode string `json:"sceneCode"`
+	SceneName string `json:"sceneName"`
+}
+
+// KeenonSceneList defines model for KeenonSceneList.
+type KeenonSceneList struct {
+	Items []KeenonScene `json:"items"`
+}
+
+// KeenonStore defines model for KeenonStore.
+type KeenonStore struct {
+	StoreID   string `json:"storeId"`
+	StoreName string `json:"storeName"`
+}
+
+// KeenonStoreList defines model for KeenonStoreList.
+type KeenonStoreList struct {
+	Items []KeenonStore `json:"items"`
 }
 
 // Leg One hop of the call's journey, for the journey summary.
@@ -4588,6 +4799,34 @@ type StreamEventsParams struct {
 	LastEventIDHeader *int64 `json:"Last-Event-ID,omitempty"`
 }
 
+// ListHotelDeliveryOrdersParams defines parameters for ListHotelDeliveryOrders.
+type ListHotelDeliveryOrdersParams struct {
+	HotelID *openapi_types.UUID  `form:"hotelId,omitempty" json:"hotelId,omitempty"`
+	Status  *HotelDeliveryStatus `form:"status,omitempty" json:"status,omitempty"`
+	From    *time.Time           `form:"from,omitempty" json:"from,omitempty"`
+	To      *time.Time           `form:"to,omitempty" json:"to,omitempty"`
+	Limit   *int                 `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset  *int                 `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListHotelKeenonCaseTypesParams defines parameters for ListHotelKeenonCaseTypes.
+type ListHotelKeenonCaseTypesParams struct {
+	StoreID   string `form:"storeId" json:"storeId"`
+	SceneCode string `form:"sceneCode" json:"sceneCode"`
+}
+
+// ListHotelKeenonPointsParams defines parameters for ListHotelKeenonPoints.
+type ListHotelKeenonPointsParams struct {
+	StoreID   string  `form:"storeId" json:"storeId"`
+	SceneCode string  `form:"sceneCode" json:"sceneCode"`
+	CaseType  *string `form:"caseType,omitempty" json:"caseType,omitempty"`
+}
+
+// ListHotelKeenonScenesParams defines parameters for ListHotelKeenonScenes.
+type ListHotelKeenonScenesParams struct {
+	StoreID string `form:"storeId" json:"storeId"`
+}
+
 // ListModelTpmEventsParams defines parameters for ListModelTpmEvents.
 type ListModelTpmEventsParams struct {
 	Page *int `form:"page,omitempty" json:"page,omitempty"`
@@ -4702,6 +4941,13 @@ type ListWebhookDeliveriesParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ReceiveKeenonOrderStatusParams defines parameters for ReceiveKeenonOrderStatus.
+type ReceiveKeenonOrderStatusParams struct {
+	XSignature string `json:"X-Signature"`
+	XNonce     string `json:"X-Nonce"`
+	XTimestamp string `json:"X-Timestamp"`
+}
+
 // CDRDeliveryParams defines parameters for CDRDelivery.
 type CDRDeliveryParams struct {
 	// XAICCWebhookID The delivery's `deliveryId`, sent as a header so a receiver can deduplicate before parsing the body. Identical on every retry of one delivery.
@@ -4792,6 +5038,12 @@ type UpdateFlowDraftJSONRequestBody = FlowDraftWrite
 // PublishFlowJSONRequestBody defines body for PublishFlow for application/json ContentType.
 type PublishFlowJSONRequestBody = FlowPublish
 
+// CreateHotelJSONRequestBody defines body for CreateHotel for application/json ContentType.
+type CreateHotelJSONRequestBody = HotelCreate
+
+// UpdateHotelJSONRequestBody defines body for UpdateHotel for application/json ContentType.
+type UpdateHotelJSONRequestBody = HotelUpdate
+
 // CreateModelAccountJSONRequestBody defines body for CreateModelAccount for application/json ContentType.
 type CreateModelAccountJSONRequestBody = ModelAccountCreate
 
@@ -4839,6 +5091,9 @@ type CreateWebhookSubscriptionJSONRequestBody = WebhookSubscriptionWrite
 
 // UpdateWebhookSubscriptionJSONRequestBody defines body for UpdateWebhookSubscription for application/json ContentType.
 type UpdateWebhookSubscriptionJSONRequestBody = WebhookSubscriptionWrite
+
+// ReceiveKeenonOrderStatusJSONRequestBody defines body for ReceiveKeenonOrderStatus for application/json ContentType.
+type ReceiveKeenonOrderStatusJSONRequestBody = KeenonOrderStatus
 
 // CDRDeliveryJSONRequestBody defines body for CDRDelivery for application/json ContentType.
 type CDRDeliveryJSONRequestBody = WebhookCDRDelivery
@@ -5124,6 +5379,36 @@ type ServerInterface interface {
 	// GetFlowRevision One revision, with its spec
 	// (GET /flows/{flowId}/revisions/{revisionId})
 	GetFlowRevision(w http.ResponseWriter, r *http.Request, flowID openapi_types.UUID, revisionID openapi_types.UUID)
+	// ListHotelDeliveryOrders List hotel delivery orders newest first
+	// (GET /hotel-delivery-orders)
+	ListHotelDeliveryOrders(w http.ResponseWriter, r *http.Request, params ListHotelDeliveryOrdersParams)
+	// GetHotelDeliveryOrder Read the delivery order for a call
+	// (GET /hotel-delivery-orders/{callId})
+	GetHotelDeliveryOrder(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID)
+	// ListHotels List hotel delivery configurations
+	// (GET /hotels)
+	ListHotels(w http.ResponseWriter, r *http.Request)
+	// CreateHotel Create a hotel delivery configuration
+	// (POST /hotels)
+	CreateHotel(w http.ResponseWriter, r *http.Request)
+	// GetHotelForEdit Read a hotel configuration including its client secret
+	// (GET /hotels/{hotelId})
+	GetHotelForEdit(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID)
+	// UpdateHotel Update a hotel delivery configuration
+	// (PUT /hotels/{hotelId})
+	UpdateHotel(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID)
+	// ListHotelKeenonCaseTypes List authorized Keenon case-types
+	// (GET /hotels/{hotelId}/keenon/case-types)
+	ListHotelKeenonCaseTypes(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ListHotelKeenonCaseTypesParams)
+	// ListHotelKeenonPoints List authorized Keenon points
+	// (GET /hotels/{hotelId}/keenon/points)
+	ListHotelKeenonPoints(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ListHotelKeenonPointsParams)
+	// ListHotelKeenonScenes List authorized Keenon scenes
+	// (GET /hotels/{hotelId}/keenon/scenes)
+	ListHotelKeenonScenes(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ListHotelKeenonScenesParams)
+	// ListHotelKeenonStores List authorized Keenon stores
+	// (GET /hotels/{hotelId}/keenon/stores)
+	ListHotelKeenonStores(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID)
 	// ListModelAccounts List model accounts
 	// (GET /model-accounts)
 	ListModelAccounts(w http.ResponseWriter, r *http.Request)
@@ -5145,7 +5430,7 @@ type ServerInterface interface {
 	// UpdateModelSettings Update model defaults
 	// (PUT /model-settings)
 	UpdateModelSettings(w http.ResponseWriter, r *http.Request)
-	// ListModelTpmEvents List TPM limit events
+	// ListModelTpmEvents List provider quota events
 	// (GET /model-tpm-events)
 	ListModelTpmEvents(w http.ResponseWriter, r *http.Request, params ListModelTpmEventsParams)
 	// GetOpenAPI This contract
@@ -5274,6 +5559,9 @@ type ServerInterface interface {
 	// ListWebhookDeliveries Recent deliveries for a subscription
 	// (GET /webhook-subscriptions/{subscriptionId}/deliveries)
 	ListWebhookDeliveries(w http.ResponseWriter, r *http.Request, subscriptionID openapi_types.UUID, params ListWebhookDeliveriesParams)
+	// ReceiveKeenonOrderStatus Receive a signed Keenon hotel order status update
+	// (POST /webhooks/keenon/hotels/{hotelId})
+	ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ReceiveKeenonOrderStatusParams)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -5838,6 +6126,66 @@ func (_ Unimplemented) GetFlowRevision(w http.ResponseWriter, r *http.Request, f
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListHotelDeliveryOrders List hotel delivery orders newest first
+// (GET /hotel-delivery-orders)
+func (_ Unimplemented) ListHotelDeliveryOrders(w http.ResponseWriter, r *http.Request, params ListHotelDeliveryOrdersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetHotelDeliveryOrder Read the delivery order for a call
+// (GET /hotel-delivery-orders/{callId})
+func (_ Unimplemented) GetHotelDeliveryOrder(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListHotels List hotel delivery configurations
+// (GET /hotels)
+func (_ Unimplemented) ListHotels(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateHotel Create a hotel delivery configuration
+// (POST /hotels)
+func (_ Unimplemented) CreateHotel(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetHotelForEdit Read a hotel configuration including its client secret
+// (GET /hotels/{hotelId})
+func (_ Unimplemented) GetHotelForEdit(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateHotel Update a hotel delivery configuration
+// (PUT /hotels/{hotelId})
+func (_ Unimplemented) UpdateHotel(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListHotelKeenonCaseTypes List authorized Keenon case-types
+// (GET /hotels/{hotelId}/keenon/case-types)
+func (_ Unimplemented) ListHotelKeenonCaseTypes(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ListHotelKeenonCaseTypesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListHotelKeenonPoints List authorized Keenon points
+// (GET /hotels/{hotelId}/keenon/points)
+func (_ Unimplemented) ListHotelKeenonPoints(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ListHotelKeenonPointsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListHotelKeenonScenes List authorized Keenon scenes
+// (GET /hotels/{hotelId}/keenon/scenes)
+func (_ Unimplemented) ListHotelKeenonScenes(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ListHotelKeenonScenesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListHotelKeenonStores List authorized Keenon stores
+// (GET /hotels/{hotelId}/keenon/stores)
+func (_ Unimplemented) ListHotelKeenonStores(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListModelAccounts List model accounts
 // (GET /model-accounts)
 func (_ Unimplemented) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
@@ -5880,7 +6228,7 @@ func (_ Unimplemented) UpdateModelSettings(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// ListModelTpmEvents List TPM limit events
+// ListModelTpmEvents List provider quota events
 // (GET /model-tpm-events)
 func (_ Unimplemented) ListModelTpmEvents(w http.ResponseWriter, r *http.Request, params ListModelTpmEventsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -6135,6 +6483,12 @@ func (_ Unimplemented) UpdateWebhookSubscription(w http.ResponseWriter, r *http.
 // ListWebhookDeliveries Recent deliveries for a subscription
 // (GET /webhook-subscriptions/{subscriptionId}/deliveries)
 func (_ Unimplemented) ListWebhookDeliveries(w http.ResponseWriter, r *http.Request, subscriptionID openapi_types.UUID, params ListWebhookDeliveriesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReceiveKeenonOrderStatus Receive a signed Keenon hotel order status update
+// (POST /webhooks/keenon/hotels/{hotelId})
+func (_ Unimplemented) ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ReceiveKeenonOrderStatusParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8988,6 +9342,401 @@ func (siw *ServerInterfaceWrapper) GetFlowRevision(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListHotelDeliveryOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListHotelDeliveryOrders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListHotelDeliveryOrdersParams
+
+	// ------------- Optional query parameter "hotelId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hotelId", r.URL.Query(), &params.HotelID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hotelId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hotelId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHotelDeliveryOrders(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHotelDeliveryOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetHotelDeliveryOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "callId" -------------
+	var callID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "callId", chi.URLParam(r, "callId"), &callID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHotelDeliveryOrder(w, r, callID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHotels operation middleware
+func (siw *ServerInterfaceWrapper) ListHotels(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHotels(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateHotel operation middleware
+func (siw *ServerInterfaceWrapper) CreateHotel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateHotel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHotelForEdit operation middleware
+func (siw *ServerInterfaceWrapper) GetHotelForEdit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "hotelId" -------------
+	var hotelID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hotelId", chi.URLParam(r, "hotelId"), &hotelID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hotelId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHotelForEdit(w, r, hotelID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateHotel operation middleware
+func (siw *ServerInterfaceWrapper) UpdateHotel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "hotelId" -------------
+	var hotelID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hotelId", chi.URLParam(r, "hotelId"), &hotelID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hotelId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateHotel(w, r, hotelID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHotelKeenonCaseTypes operation middleware
+func (siw *ServerInterfaceWrapper) ListHotelKeenonCaseTypes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "hotelId" -------------
+	var hotelID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hotelId", chi.URLParam(r, "hotelId"), &hotelID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hotelId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListHotelKeenonCaseTypesParams
+
+	// ------------- Required query parameter "storeId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "storeId", r.URL.Query(), &params.StoreID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "storeId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "storeId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "sceneCode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "sceneCode", r.URL.Query(), &params.SceneCode, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sceneCode"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sceneCode", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHotelKeenonCaseTypes(w, r, hotelID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHotelKeenonPoints operation middleware
+func (siw *ServerInterfaceWrapper) ListHotelKeenonPoints(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "hotelId" -------------
+	var hotelID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hotelId", chi.URLParam(r, "hotelId"), &hotelID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hotelId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListHotelKeenonPointsParams
+
+	// ------------- Required query parameter "storeId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "storeId", r.URL.Query(), &params.StoreID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "storeId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "storeId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "sceneCode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "sceneCode", r.URL.Query(), &params.SceneCode, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sceneCode"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sceneCode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "caseType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "caseType", r.URL.Query(), &params.CaseType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "caseType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "caseType", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHotelKeenonPoints(w, r, hotelID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHotelKeenonScenes operation middleware
+func (siw *ServerInterfaceWrapper) ListHotelKeenonScenes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "hotelId" -------------
+	var hotelID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hotelId", chi.URLParam(r, "hotelId"), &hotelID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hotelId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListHotelKeenonScenesParams
+
+	// ------------- Required query parameter "storeId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "storeId", r.URL.Query(), &params.StoreID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "storeId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "storeId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHotelKeenonScenes(w, r, hotelID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHotelKeenonStores operation middleware
+func (siw *ServerInterfaceWrapper) ListHotelKeenonStores(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "hotelId" -------------
+	var hotelID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hotelId", chi.URLParam(r, "hotelId"), &hotelID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hotelId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHotelKeenonStores(w, r, hotelID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListModelAccounts operation middleware
 func (siw *ServerInterfaceWrapper) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
 
@@ -10435,6 +11184,106 @@ func (siw *ServerInterfaceWrapper) ListWebhookDeliveries(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ReceiveKeenonOrderStatus operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "hotelId" -------------
+	var hotelID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hotelId", chi.URLParam(r, "hotelId"), &hotelID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hotelId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReceiveKeenonOrderStatusParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Signature" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Signature")]; found {
+		var XSignature string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Signature", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Signature", valueList[0], &XSignature, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Signature", Err: err})
+			return
+		}
+
+		params.XSignature = XSignature
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Signature is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Signature", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "X-Nonce" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Nonce")]; found {
+		var XNonce string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Nonce", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Nonce", valueList[0], &XNonce, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Nonce", Err: err})
+			return
+		}
+
+		params.XNonce = XNonce
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Nonce is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Nonce", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "X-Timestamp" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Timestamp")]; found {
+		var XTimestamp string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Timestamp", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Timestamp", valueList[0], &XTimestamp, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Timestamp", Err: err})
+			return
+		}
+
+		params.XTimestamp = XTimestamp
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Timestamp is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Timestamp", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveKeenonOrderStatus(w, r, hotelID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -10828,6 +11677,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/flows/{flowId}/revisions/{revisionId}", wrapper.GetFlowRevision)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/hotel-delivery-orders", wrapper.ListHotelDeliveryOrders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/hotel-delivery-orders/{callId}", wrapper.GetHotelDeliveryOrder)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/hotels", wrapper.ListHotels)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/hotels", wrapper.CreateHotel)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/hotels/{hotelId}", wrapper.GetHotelForEdit)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/hotels/{hotelId}", wrapper.UpdateHotel)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/hotels/{hotelId}/keenon/case-types", wrapper.ListHotelKeenonCaseTypes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/hotels/{hotelId}/keenon/points", wrapper.ListHotelKeenonPoints)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/hotels/{hotelId}/keenon/scenes", wrapper.ListHotelKeenonScenes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/hotels/{hotelId}/keenon/stores", wrapper.ListHotelKeenonStores)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/model-accounts", wrapper.ListModelAccounts)
 	})
 	r.Group(func(r chi.Router) {
@@ -10976,6 +11855,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/webhook-subscriptions/{subscriptionId}/deliveries", wrapper.ListWebhookDeliveries)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/webhooks/keenon/hotels/{hotelId}", wrapper.ReceiveKeenonOrderStatus)
 	})
 
 	return r

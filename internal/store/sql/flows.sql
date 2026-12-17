@@ -7,13 +7,14 @@ SELECT * FROM flows ORDER BY name;
 SELECT * FROM flows WHERE id = $1;
 
 -- name: CreateFlow :one
-INSERT INTO flows (id, slug, name, draft_spec)
-VALUES ($1, $2, $3, $4)
+INSERT INTO flows (id, slug, name, draft_spec, platform_id)
+VALUES ($1, $2, $3, $4, sqlc.narg('platform_id'))
 RETURNING *;
 
 -- name: UpdateFlowDraft :one
 UPDATE flows
-SET name = $2, draft_spec = $3, updated_at = now()
+SET name = $2, draft_spec = $3,
+    platform_id = coalesce(sqlc.narg('platform_id'), platform_id), updated_at = now()
 WHERE id = $1
 RETURNING *;
 
@@ -32,6 +33,22 @@ SELECT r.spec
 FROM flows f
 JOIN flow_revisions r ON r.id = f.published_revision_id
 WHERE f.id = $1;
+
+-- name: GetPublishedSpecForCall :one
+WITH selected AS (
+    SELECT r.spec, f.platform_id
+    FROM flows f
+    JOIN flow_revisions r ON r.id = f.published_revision_id
+    WHERE f.id = sqlc.arg('flow_id')
+), bound AS (
+    INSERT INTO call_platform_bindings (id, platform_id)
+    SELECT sqlc.arg('call_id'), selected.platform_id FROM selected
+    ON CONFLICT (id) DO NOTHING
+)
+SELECT spec FROM selected;
+
+-- name: GetCallPlatformID :one
+SELECT platform_id FROM call_platform_bindings WHERE id = $1;
 
 -- The published spec of each of many flows at once; a flow with no published
 -- revision is absent.
@@ -53,7 +70,7 @@ SELECT * FROM flows WHERE slug = $1;
 -- FROM makes "never published" — a NULL revision — the true case it is.
 
 -- name: ListFlowSummaries :many
-SELECT f.id, f.slug, f.name, f.published_revision_id, f.published_at,
+SELECT f.id, f.slug, f.name, f.platform_id, f.published_revision_id, f.published_at,
        f.created_at, f.updated_at,
        (r.spec IS DISTINCT FROM f.draft_spec)::boolean AS has_unpublished_changes
 FROM flows f
@@ -61,7 +78,7 @@ LEFT JOIN flow_revisions r ON r.id = f.published_revision_id
 ORDER BY f.name;
 
 -- name: GetFlowSummary :one
-SELECT f.id, f.slug, f.name, f.published_revision_id, f.published_at,
+SELECT f.id, f.slug, f.name, f.platform_id, f.published_revision_id, f.published_at,
        f.created_at, f.updated_at,
        (r.spec IS DISTINCT FROM f.draft_spec)::boolean AS has_unpublished_changes
 FROM flows f

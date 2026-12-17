@@ -19,6 +19,8 @@ import { ApiError, request } from './api'
 
 export type Flow = components['schemas']['Flow']
 export type FlowDetail = components['schemas']['FlowDetail']
+type FlowCreate = Omit<components['schemas']['FlowCreate'], 'spec'> & { spec: FlowSpec }
+type FlowDraftWrite = Omit<components['schemas']['FlowDraftWrite'], 'spec'> & { spec: FlowSpec }
 export type FlowRevision = components['schemas']['FlowRevision']
 /** One revision with the spec it stored, served as stored. */
 export type FlowRevisionDetail = components['schemas']['FlowRevisionDetail']
@@ -455,16 +457,16 @@ export const flowsApi = {
   getRevision: (flowId: string, revisionId: string) =>
     request<FlowRevisionDetail>(`/flows/${flowId}/revisions/${revisionId}`),
 
-  create: (slug: string, name: string, spec: FlowSpec) =>
+  create: (input: FlowCreate) =>
     request<Flow>('/flows', {
       method: 'POST',
-      body: JSON.stringify({ slug, name, spec }),
+      body: JSON.stringify(input),
     }),
 
-  updateDraft: (flowId: string, name: string, spec: FlowSpec) =>
+  updateDraft: (flowId: string, input: FlowDraftWrite) =>
     request<Flow>(`/flows/${flowId}`, {
       method: 'PUT',
-      body: JSON.stringify({ name, spec }),
+      body: JSON.stringify(input),
     }),
 
   publish: (flowId: string, note: string) =>
@@ -557,13 +559,11 @@ export function useFlowMutations(flowId?: string) {
 
   return {
     create: useMutation({
-      mutationFn: ({ slug, name, spec }: { slug: string; name: string; spec: FlowSpec }) =>
-        flowsApi.create(slug, name, spec),
+      mutationFn: flowsApi.create,
       onSuccess: invalidate,
     }),
     save: useMutation({
-      mutationFn: ({ name, spec }: { name: string; spec: FlowSpec }) =>
-        flowsApi.updateDraft(flowId ?? '', name, spec),
+      mutationFn: (input: FlowDraftWrite) => flowsApi.updateDraft(flowId ?? '', input),
       onSuccess: invalidate,
     }),
     publish: useMutation({
@@ -574,7 +574,7 @@ export function useFlowMutations(flowId?: string) {
       mutationFn: async ({ revisionId, name }: { revisionId: string; name: string }) => {
         const revision = await queryClient.fetchQuery(revisionQuery(flowId ?? '', revisionId))
         const spec = revision.spec as FlowSpec
-        await flowsApi.updateDraft(flowId ?? '', name, spec)
+        await flowsApi.updateDraft(flowId ?? '', { name, spec })
         return { spec }
       },
       onSuccess: invalidate,

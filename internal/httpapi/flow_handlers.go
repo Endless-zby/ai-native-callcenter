@@ -35,8 +35,8 @@ type FlowService interface {
 	Summary(ctx context.Context, flowID uuid.UUID) (store.FlowSummary, error)
 	Detail(ctx context.Context, flowID uuid.UUID) (store.FlowDetail, error)
 	Revision(ctx context.Context, flowID, revisionID uuid.UUID) (store.FlowRevision, error)
-	Create(ctx context.Context, slug, name string, draft []byte) (uuid.UUID, error)
-	UpdateDraft(ctx context.Context, flowID uuid.UUID, name string, draft []byte) error
+	CreateWithPlatform(ctx context.Context, slug, name string, draft []byte, platformID *string) (uuid.UUID, error)
+	UpdateDraftWithPlatform(ctx context.Context, flowID uuid.UUID, name string, draft []byte, platformID *string) error
 	Publish(ctx context.Context, flowID uuid.UUID, note string) error
 }
 
@@ -220,7 +220,11 @@ func (s *Server) CreateFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := s.flows.Create(r.Context(), slug, name, spec)
+	platformID, ok := flowPlatformID(w, in.PlatformID)
+	if !ok {
+		return
+	}
+	id, err := s.flows.CreateWithPlatform(r.Context(), slug, name, spec, &platformID)
 	if err != nil {
 		s.writeFlowError(w, r, err)
 		return
@@ -248,7 +252,15 @@ func (s *Server) UpdateFlowDraft(w http.ResponseWriter, r *http.Request, flowID 
 		return
 	}
 
-	if err := s.flows.UpdateDraft(r.Context(), flowID, name, spec); err != nil {
+	var platformID *string
+	if in.PlatformID != nil {
+		id, ok := flowPlatformID(w, *in.PlatformID)
+		if !ok {
+			return
+		}
+		platformID = &id
+	}
+	if err := s.flows.UpdateDraftWithPlatform(r.Context(), flowID, name, spec, platformID); err != nil {
 		s.writeFlowError(w, r, err)
 		return
 	}
@@ -304,6 +316,7 @@ func flowOut(row store.FlowSummary) api.Flow {
 		FlowID:                row.ID,
 		Slug:                  row.Slug,
 		Name:                  row.Name,
+		PlatformID:            row.PlatformID,
 		PublishedRevisionID:   row.PublishedRevisionID,
 		PublishedAt:           row.PublishedAt,
 		HasUnpublishedChanges: row.HasUnpublishedChanges,
@@ -322,6 +335,16 @@ func flowName(w http.ResponseWriter, raw string) (string, bool) {
 		return "", false
 	}
 	return name, true
+}
+
+func flowPlatformID(w http.ResponseWriter, raw string) (string, bool) {
+	id := strings.TrimSpace(raw)
+	if id == "" || strings.ContainsRune(id, 0) || utf8.RuneCountInString(id) > 128 {
+		writeError(w, http.StatusUnprocessableEntity, CodeValidationFailed,
+			"a flow needs a hotel platform ID of at most 128 characters", map[string]any{"field": "platformId"})
+		return "", false
+	}
+	return id, true
 }
 
 // specBytes turns the decoded document back into the bytes the loader reads.

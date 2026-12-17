@@ -26,11 +26,13 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
+	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/phonenum"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/doubao"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
+	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
@@ -495,6 +497,7 @@ func apiDeps(
 	keys httpapi.KeyService,
 	sipSessions httpapi.SIPSessionService,
 	postCall httpapi.PostCallTranscriber,
+	hotelDelivery *keenon.Dispatch,
 	spa http.Handler,
 ) httpapi.Deps {
 	return httpapi.Deps{
@@ -522,6 +525,7 @@ func apiDeps(
 		Keys:           keys,
 		SIPSessions:    sipSessions,
 		PostCall:       postCall,
+		HotelDelivery:  hotelDelivery,
 		SPA:            spa,
 	}
 }
@@ -1032,13 +1036,26 @@ func wrapUpDrafter(cfg config.Config, st wrapupdraft.Store, pub wrapupdraft.Publ
 }
 
 func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Service,
-	pub callbackPublisher, log *slog.Logger) *callbackreconcile.Service {
+	pub callbackPublisher, log *slog.Logger, onDone func(uuid.UUID)) *callbackreconcile.Service {
 	if log == nil {
 		log = slog.Default()
 	}
 	log.Info("callback reconciliation is on", "model", callbackreconcile.ModelName())
 	return callbackreconcile.New(st.Ledger(), st.Flows(), numbers, st,
-		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log)
+		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log, onDone)
+}
+
+func rclawSyncer(cfg config.Config, st *store.Store, workOrders *rclaw.WorkOrders, log *slog.Logger) (*rclaw.Syncer, error) {
+	client, err := rclaw.NewClient(rclaw.Config{
+		BaseURL: cfg.RClawBaseURL, AgentID: cfg.RClawAgentID, KeyID: cfg.RClawAPIKeyID,
+		Secret: cfg.RClawAPISecret, ExternalUserID: cfg.RClawExternalUserID,
+		LoginType: cfg.RClawExternalLoginType, SourceTag: cfg.RClawSourceTag,
+		FixedExecutorID: cfg.RClawFixedExecutorID, FixedPlatformID: cfg.RClawFixedPlatformID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rclaw.NewSyncer(st.Ledger(), client, workOrders, log), nil
 }
 
 // removedSettings are AICC_* variables an earlier release read and this one

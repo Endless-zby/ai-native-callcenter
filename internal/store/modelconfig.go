@@ -175,6 +175,20 @@ func (s *Store) RecordUsage(accountID, callID string, tokens int) {
 
 // RecordTpmEvent inserts one trace row.
 func (s *Store) RecordTpmEvent(ctx context.Context, event modelconfig.TpmEvent) error {
+	if event.AccountID != nil && (event.AccountName == "" || event.KeyHint == "") {
+		accounts, _ := s.cachedAccounts(ctx)
+		for i := range accounts {
+			if accounts[i].ID == *event.AccountID {
+				if event.AccountName == "" {
+					event.AccountName = accounts[i].Name
+				}
+				if event.KeyHint == "" {
+					event.KeyHint = accounts[i].KeyHint
+				}
+				break
+			}
+		}
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return err
@@ -199,13 +213,14 @@ func (s *Store) ListTpmEvents(ctx context.Context, page, pageSize int) ([]modelc
 		pageSize = 10
 	}
 	var total int
-	if err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM model_tpm_events`).Scan(&total); err != nil {
+	if err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM model_tpm_events WHERE reason = $1`,
+		modelconfig.TpmReasonProviderQuota).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count model TPM events: %w", err)
 	}
 	rows, err := s.Pool.Query(ctx, `
 		SELECT id, occurred_at, account_id, account_name, key_hint, call_id, flow_slug, did, reason, tpm_used, tpm_limit, tokens
-		FROM model_tpm_events ORDER BY occurred_at DESC, id DESC LIMIT $1 OFFSET $2`,
-		pageSize, (page-1)*pageSize)
+		FROM model_tpm_events WHERE reason = $1 ORDER BY occurred_at DESC, id DESC LIMIT $2 OFFSET $3`,
+		modelconfig.TpmReasonProviderQuota, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list model TPM events: %w", err)
 	}
@@ -359,13 +374,8 @@ func scanModelAccount(row pgx.Row) (modelconfig.Account, error) {
 
 var errModelAccountNotFound = errors.New("model account not found")
 
-// ErrNoEnabledAccount and ErrNoAccountQuota distinguish "nothing is configured"
-// from "every account is at its rolling-minute limit" for the orchestrator's
-// tracing.
-var (
-	ErrNoEnabledAccount = errors.New("model account: no enabled account")
-	ErrNoAccountQuota   = errors.New("model account: no enabled account with quota")
-)
+// ErrNoEnabledAccount means nothing is configured for the account pool.
+var ErrNoEnabledAccount = errors.New("model account: no enabled account")
 
 // IsModelAccountNotFound reports whether err is the store's missing-account
 // sentinel, letting the HTTP layer answer 404 without guessing from a string.
@@ -513,10 +523,13 @@ func (s *Store) UpdateSettings(ctx context.Context, in modelconfig.SettingsInput
 	return s.Settings(ctx)
 }
 
-// SelectAccount returns an enabled account with room in its rolling minute.
+// SelectAccount returns an enabled account. TPM is deliberately not an
+// admission gate: the rolling token count is reported through
+// RecordUsage/ACCOUNT_TPM_LIMIT, but the provider decides whether a request is
+// over its quota. Session starts are counted for the account UI too, but they
+// do not exclude an account from selection.
 // round_robin rotates; least_tpm picks the lowest current utilization
-// (TPMUsed/TPMLimit), with active sessions and priority breaking ties. For
-// equal limits that is exactly "the lowest current TPM".
+// (TPMUsed/TPMLimit), with active sessions and priority breaking ties.
 func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) {
 	accounts, err := s.cachedAccounts(ctx)
 	if err != nil {
@@ -537,20 +550,14 @@ func (s *Store) SelectAccount(ctx context.Context) (modelconfig.Account, error) 
 		}
 		hasEnabled = true
 		usage := s.usageLocked(account.ID, now)
-		tokens, starts := usageTotals(usage)
-		if account.TPMLimit > 0 && tokens >= int64(account.TPMLimit) {
-			continue
-		}
-		if account.SessionLimit > 0 && starts >= account.SessionLimit {
-			continue
-		}
+		tokens, _ := usageTotals(usage)
+		// TPM and session starts are observed, never enforced here: a
+		// request still goes to the provider, whose response is
+		// authoritative.
 		eligible = append(eligible, modelAccountCandidate{account: account, tokens: tokens})
 	}
 	if !hasEnabled {
 		return modelconfig.Account{}, ErrNoEnabledAccount
-	}
-	if len(eligible) == 0 {
-		return modelconfig.Account{}, ErrNoAccountQuota
 	}
 
 	index := 0

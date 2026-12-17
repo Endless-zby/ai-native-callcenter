@@ -66,6 +66,11 @@ type AuditLog struct {
 	AgentID     *uuid.UUID         `json:"agentId"`
 }
 
+type CallPlatformBinding struct {
+	ID         uuid.UUID `json:"id"`
+	PlatformID *string   `json:"platformId"`
+}
+
 type CallTranscription struct {
 	CallID        uuid.UUID          `json:"callId"`
 	RecordingID   uuid.UUID          `json:"recordingId"`
@@ -309,6 +314,7 @@ type Flow struct {
 	PublishedAt         pgtype.Timestamptz `json:"publishedAt"`
 	CreatedAt           pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt           pgtype.Timestamptz `json:"updatedAt"`
+	PlatformID          *string            `json:"platformId"`
 }
 
 type FlowRevision struct {
@@ -317,6 +323,56 @@ type FlowRevision struct {
 	Spec      []byte             `json:"spec"`
 	Note      string             `json:"note"`
 	CreatedAt pgtype.Timestamptz `json:"createdAt"`
+}
+
+type Hotel struct {
+	ID                uuid.UUID          `json:"id"`
+	PlatformID        string             `json:"platformId"`
+	Name              string             `json:"name"`
+	ClientID          string             `json:"clientId"`
+	ClientSecret      string             `json:"clientSecret"`
+	StoreID           string             `json:"storeId"`
+	SceneCode         string             `json:"sceneCode"`
+	CaseType          string             `json:"caseType"`
+	StartPointID      string             `json:"startPointId"`
+	StartPointName    string             `json:"startPointName"`
+	IsDeliveryEnabled bool               `json:"isDeliveryEnabled"`
+	UpdatedAt         pgtype.Timestamptz `json:"updatedAt"`
+	DeliveryEnabledAt pgtype.Timestamptz `json:"deliveryEnabledAt"`
+}
+
+type HotelDeliveryOrder struct {
+	CallID            uuid.UUID          `json:"callId"`
+	HotelID           uuid.UUID          `json:"hotelId"`
+	FlowRevisionID    uuid.UUID          `json:"flowRevisionId"`
+	RoomNumber        string             `json:"roomNumber"`
+	Remark            string             `json:"remark"`
+	StoreID           string             `json:"storeId"`
+	SceneCode         string             `json:"sceneCode"`
+	CaseType          string             `json:"caseType"`
+	StartPointID      string             `json:"startPointId"`
+	StartPointName    string             `json:"startPointName"`
+	EndPointID        string             `json:"endPointId"`
+	VendorOrderID     *string            `json:"vendorOrderId"`
+	VendorOrderStatus *int32             `json:"vendorOrderStatus"`
+	Status            string             `json:"status"`
+	Reason            string             `json:"reason"`
+	Attempts          int32              `json:"attempts"`
+	NextAttemptAt     pgtype.Timestamptz `json:"nextAttemptAt"`
+	LeaseUntil        pgtype.Timestamptz `json:"leaseUntil"`
+	ClaimToken        *uuid.UUID         `json:"claimToken"`
+	CreatedAt         pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt         pgtype.Timestamptz `json:"updatedAt"`
+}
+
+type KeenonOrderUpdate struct {
+	ID            int64              `json:"id"`
+	HotelID       uuid.UUID          `json:"hotelId"`
+	Nonce         string             `json:"nonce"`
+	VendorOrderID string             `json:"vendorOrderId"`
+	OrderStatus   int32              `json:"orderStatus"`
+	IsAtPickup    bool               `json:"isAtPickup"`
+	ReceivedAt    pgtype.Timestamptz `json:"receivedAt"`
 }
 
 type LuaccDid struct {

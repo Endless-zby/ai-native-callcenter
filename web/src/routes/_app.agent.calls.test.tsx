@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 
+import i18n from '@/lib/i18n'
 import { Route } from '@/routes/_app.agent.calls'
 import { cdrFixture, installBackend, renderWithProviders, type Backend } from '@/test/harness'
 
@@ -126,6 +127,48 @@ describe('recordings', () => {
         r.path === '/calls/00000000-0000-4000-8000-0000000000d1/recordings')).toBe(true),
     )
     expect(await screen.findByLabelText(/seek within the recording/i)).toBeInTheDocument()
+  })
+})
+
+describe('transcript', () => {
+  it('opens the agent’s own finished-call transcript through the call endpoint', async () => {
+    const call = cdrFixture()
+    const { api, user } = await renderMyCalls({
+      myCDRs: [call],
+      transcript: [
+        {
+          seq: 1,
+          occurredAt: new Date(Date.now() - 590_000).toISOString(),
+          speaker: 'CUSTOMER',
+          kind: 'TEXT',
+          content: { text: 'I was charged twice this month.' },
+          offsetMs: 0,
+          source: 'MODEL',
+        },
+      ],
+    })
+
+    await user.click(
+      await screen.findByRole('button', { name: i18n.t('myCalls.viewTranscript') }),
+    )
+
+    expect(await screen.findByText('I was charged twice this month.')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(api.requests.some((r) =>
+        r.path.startsWith(`/calls/${call.callId}/transcript`))).toBe(true),
+    )
+    // The CDR detail needs history:read:all, which this account does not have.
+    expect(api.requests.some((r) => r.path.startsWith(`/cdrs/${call.callId}`))).toBe(false)
+  })
+
+  it('says plainly when an own call has no transcript', async () => {
+    const { user } = await renderMyCalls({ myCDRs: [cdrFixture()] })
+
+    await user.click(
+      await screen.findByRole('button', { name: i18n.t('myCalls.viewTranscript') }),
+    )
+
+    expect(await screen.findByText(i18n.t('myCalls.noTranscript'))).toBeInTheDocument()
   })
 })
 

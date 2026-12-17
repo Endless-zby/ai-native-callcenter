@@ -3,9 +3,11 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -101,17 +103,21 @@ func (s *Server) mayReadTranscript(w http.ResponseWriter, r *http.Request, callI
 	if !ok {
 		return false
 	}
-	if s.calls == nil {
-		writeError(w, http.StatusForbidden, CodeNotCallParty, "you are not on this call", nil)
-		return false
-	}
-	for _, snap := range s.calls.CallsForAgent(agentID) {
-		if snap.CallID == callID {
-			return true
+	if s.calls != nil {
+		for _, snap := range s.calls.CallsForAgent(agentID) {
+			if snap.CallID == callID {
+				return true
+			}
 		}
 	}
-	// A finished call is not an agent's to re-read: the transcript panel exists
-	// for the call in front of them, and history is supervision.
+	cdr, err := s.ledger.GetCDR(r.Context(), callID)
+	if err == nil && agentWasOnCall(cdr, agentID) {
+		return true
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot read the call", nil)
+		return false
+	}
 	writeError(w, http.StatusForbidden, CodeNotCallParty, "you are not on this call", nil)
 	return false
 }

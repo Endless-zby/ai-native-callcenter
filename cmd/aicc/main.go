@@ -29,11 +29,13 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/esl"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
+	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
 	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/outbound"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
+	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/recording"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/seed"
@@ -499,8 +501,25 @@ func run() error {
 	switchUUID := newSwitchUUIDCheck(adapter.UUIDVersion, slog.Default())
 	botRTPRange := newBotRTPRangeCheck(adapter.SwitchRTPRange, cfg.BotRTPPortLow, cfg.BotRTPPortHigh, cfg.IsBotEnabled, slog.Default())
 	taskSwitch := &scheduledTaskSwitch{}
-	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default())
+	var onCallbackReconciled func(uuid.UUID)
+	workOrders, err := rclaw.NewWorkOrders(cfg.RClawOutboundRooms)
+	if cfg.IsRClawSyncEnabled {
+		if err != nil {
+			return fmt.Errorf("configure RClaw callback sync: %w", err)
+		}
+		syncer, err := rclawSyncer(cfg, st, workOrders, slog.Default())
+		if err != nil {
+			return fmt.Errorf("configure RClaw callback sync: %w", err)
+		}
+		go syncer.Run(ctx)
+		onCallbackReconciled = syncer.Enqueue
+	} else if err != nil {
+		slog.Warn(keenon.LogPrefix+"no outbound room mapping", "error", err)
+	}
+	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default(), onCallbackReconciled)
+	hotelDelivery := keenon.NewDispatch(keenon.New(slog.Default()), st.Pool, st.Ledger(), workOrders, callbackRepair, slog.Default())
 	go callbackRepair.Run(ctx)
+	go hotelDelivery.Run(ctx)
 
 	// Every connection between the parts, in one place that a test can drive
 	// with fakes. Nothing above this line joins two services together.
@@ -665,6 +684,7 @@ func run() error {
 				httpapi.APIKeys{APIKeyStore: st.APIKeys()},
 				sipSessions,
 				postCallAPI,
+				hotelDelivery,
 				spa,
 			)
 			return httpapi.New(cfg, deps).Handler()

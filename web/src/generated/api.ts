@@ -1107,7 +1107,7 @@ export interface paths {
         put?: never;
         /**
          * Create a flow
-         * @description Stores a new draft. The spec must already be one the loader accepts — there is no point keeping what could never publish — so a rejected spec comes back as 422 with params.problems listing everything wrong with it.
+         * @description Stores a new draft and its required hotel platform ID. A missing or invalid platform ID returns 422 with params.field set to platformId. A rejected spec returns 422 with params.problems.
          */
         post: operations["createFlow"];
         delete?: never;
@@ -1127,9 +1127,9 @@ export interface paths {
         get: operations["getFlow"];
         /**
          * Replace the draft
-         * @description Edits the draft, not what answers the phone: the published revision keeps running until the draft is published. Validation is the loader's, so a rejected spec comes back as 422 with params.problems.
+         * @description Saves the draft and optionally updates the hotel platform ID. Calls continue to run the published spec. The hotel binding takes effect for calls that select the flow after the save. A rejected spec returns 422 with params.problems.
          *
-         *     This is also the second half of restoring an earlier revision: send the `spec` `getFlowRevision` served. A revision the loader no longer accepts is refused like any other spec, and the draft is unchanged.
+         *     To restore an earlier revision to the draft, send the `spec` served by `getFlowRevision`. The loader validates it before saving.
          */
         put: operations["updateFlowDraft"];
         post?: never;
@@ -2267,8 +2267,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List TPM limit events
-         * @description Newest first, ten per page. Rows never contain an API key.
+         * List provider quota events
+         * @description Provider quota refusals, newest first, ten per page. Each row carries the call ID and never contains an API key.
          */
         get: operations["ListModelTpmEvents"];
         put?: never;
@@ -2318,6 +2318,167 @@ export interface paths {
          * @description Deletes the local WAV; the next call for this key falls back to default.
          */
         delete: operations["deleteAlertPrompt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hotels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List hotel delivery configurations */
+        get: operations["listHotels"];
+        put?: never;
+        /** Create a hotel delivery configuration */
+        post: operations["createHotel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hotels/{hotelId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a hotel configuration including its client secret */
+        get: operations["getHotelForEdit"];
+        /**
+         * Update a hotel delivery configuration
+         * @description Enabling automatic delivery requires valid Keenon credentials, an authorized store, a scene in that store and a unique pickup point in that scene. When clientSecret is omitted, the existing value is used.
+         */
+        put: operations["updateHotel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hotels/{hotelId}/keenon/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List authorized Keenon stores */
+        get: operations["listHotelKeenonStores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hotels/{hotelId}/keenon/scenes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List authorized Keenon scenes */
+        get: operations["listHotelKeenonScenes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hotels/{hotelId}/keenon/case-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List authorized Keenon case-types */
+        get: operations["listHotelKeenonCaseTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hotels/{hotelId}/keenon/points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List authorized Keenon points */
+        get: operations["listHotelKeenonPoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hotel-delivery-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List hotel delivery orders newest first */
+        get: operations["listHotelDeliveryOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hotel-delivery-orders/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the delivery order for a call */
+        get: operations["getHotelDeliveryOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/keenon/hotels/{hotelId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a signed Keenon hotel order status update
+         * @description Keenon authenticates this callback with the three signature headers and the exact request body. A 200 acknowledges a durably recorded callback.
+         */
+        post: operations["receiveKeenonOrderStatus"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3197,6 +3358,8 @@ export interface components {
             /** @description Stable identifier chosen at creation and never changed: it is the key `aicc flowadd` updates an existing flow by. */
             slug: string;
             name: string;
+            /** @description The hotel's platform identifier, if bound. The binding applies to calls that select this flow after it is saved. */
+            platformId?: string;
             /**
              * Format: uuid
              * @description The revision live calls run. Absent while the flow has never been published — a number pointing at it reaches no bot.
@@ -3243,11 +3406,15 @@ export interface components {
         FlowCreate: {
             slug: string;
             name: string;
+            /** @description The hotel's platform identifier. Leading and trailing whitespace is trimmed. */
+            platformId: string;
             spec: components["schemas"]["FlowSpec"];
         };
-        /** @description Replaces the draft wholesale. The slug is not editable: it is the identity automation updates the flow by, and renaming it would quietly create a second flow on the next `aicc flowadd`. Live calls are unaffected until the draft is published. */
+        /** @description Replaces the draft wholesale. The slug is the immutable flow identifier used by `aicc flowadd`. Calls run the published spec. A supplied hotel binding applies to calls that select the flow after the save. */
         FlowDraftWrite: {
             name: string;
+            /** @description Updates the hotel's platform identifier. Leading and trailing whitespace is trimmed. Omit to preserve the current binding. */
+            platformId?: string;
             spec: components["schemas"]["FlowSpec"];
         };
         /** @description Take the current draft live. */
@@ -4847,6 +5014,127 @@ export interface components {
         AlertPromptWrite: {
             /** @description Base64-encoded mono 16-bit PCM WAV, at most 16 MiB after decoding. */
             audioBase64: string;
+        };
+        HotelCreate: {
+            platformId: string;
+            name: string;
+            clientId: string;
+            clientSecret: string;
+        };
+        HotelUpdate: {
+            name: string;
+            clientId: string;
+            storeId: string;
+            sceneCode: string;
+            caseType: string;
+            startPointId: string;
+            isDeliveryEnabled: boolean;
+            clientSecret?: string;
+        };
+        Hotel: {
+            /** Format: uuid */
+            hotelId: string;
+            platformId: string;
+            hasClientSecret: boolean;
+            startPointName: string;
+            name: string;
+            clientId: string;
+            storeId: string;
+            sceneCode: string;
+            caseType: string;
+            startPointId: string;
+            isDeliveryEnabled: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        HotelEdit: {
+            /** Format: uuid */
+            hotelId: string;
+            platformId: string;
+            hasClientSecret: boolean;
+            startPointName: string;
+            name: string;
+            clientId: string;
+            storeId: string;
+            sceneCode: string;
+            caseType: string;
+            startPointId: string;
+            isDeliveryEnabled: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+            clientSecret: string;
+            webhookPath: string;
+        };
+        HotelList: {
+            items: components["schemas"]["Hotel"][];
+        };
+        KeenonStore: {
+            storeId: string;
+            storeName: string;
+        };
+        KeenonScene: {
+            sceneCode: string;
+            sceneName: string;
+        };
+        KeenonCaseType: {
+            caseType: string;
+            caseDesc: string;
+        };
+        KeenonPoint: {
+            pointId: string;
+            pointName: string;
+            area: string;
+            uuid: string;
+            caseType: string;
+        };
+        /** @enum {string} */
+        HotelDeliveryStatus: "PENDING" | "SUBMITTING" | "SUBMITTED" | "QUEUED" | "GOING_TO_PICKUP" | "AT_PICKUP" | "WAITING_FOR_DELIVERY" | "DELIVERING" | "AT_ROOM" | "COMPLETED" | "FAILED" | "CANCELED" | "NEEDS_REVIEW" | "SKIPPED";
+        HotelDeliveryOrder: {
+            /** Format: uuid */
+            callId: string;
+            /** Format: uuid */
+            hotelId: string;
+            hotelName: string;
+            roomNumber: string;
+            remark: string;
+            startPointId: string;
+            startPointName: string;
+            endPointId: string;
+            vendorOrderId: string;
+            vendorOrderStatus?: number;
+            status: components["schemas"]["HotelDeliveryStatus"];
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        HotelDeliveryOrderList: {
+            items: components["schemas"]["HotelDeliveryOrder"][];
+            total: number;
+        };
+        KeenonLogistics: {
+            logisticsNo: string;
+            logisticsStatus: number;
+            cabin?: number;
+            cabinType?: number;
+        };
+        KeenonOrderStatus: {
+            orderNo: string;
+            orderStatus: number;
+            logisticsList?: components["schemas"]["KeenonLogistics"][];
+        };
+        KeenonStoreList: {
+            items: components["schemas"]["KeenonStore"][];
+        };
+        KeenonSceneList: {
+            items: components["schemas"]["KeenonScene"][];
+        };
+        KeenonCaseTypeList: {
+            items: components["schemas"]["KeenonCaseType"][];
+        };
+        KeenonPointList: {
+            items: components["schemas"]["KeenonPoint"][];
         };
     };
     responses: {
@@ -9044,6 +9332,334 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listHotels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List hotel delivery configurations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotelList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createHotel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HotelCreate"];
+            };
+        };
+        responses: {
+            /** @description Create a hotel delivery configuration */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hotel"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getHotelForEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hotelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a hotel configuration including its client secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotelEdit"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    updateHotel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hotelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HotelUpdate"];
+            };
+        };
+        responses: {
+            /** @description Update a hotel delivery configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hotel"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listHotelKeenonStores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hotelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List authorized Keenon stores */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeenonStoreList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listHotelKeenonScenes: {
+        parameters: {
+            query: {
+                storeId: string;
+            };
+            header?: never;
+            path: {
+                hotelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List authorized Keenon scenes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeenonSceneList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listHotelKeenonCaseTypes: {
+        parameters: {
+            query: {
+                storeId: string;
+                sceneCode: string;
+            };
+            header?: never;
+            path: {
+                hotelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List authorized Keenon case-types */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeenonCaseTypeList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listHotelKeenonPoints: {
+        parameters: {
+            query: {
+                storeId: string;
+                sceneCode: string;
+                caseType?: string;
+            };
+            header?: never;
+            path: {
+                hotelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List authorized Keenon points */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeenonPointList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listHotelDeliveryOrders: {
+        parameters: {
+            query?: {
+                hotelId?: string;
+                status?: components["schemas"]["HotelDeliveryStatus"];
+                from?: string;
+                to?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List hotel delivery orders newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotelDeliveryOrderList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getHotelDeliveryOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the delivery order for a call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotelDeliveryOrder"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    receiveKeenonOrderStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Signature": string;
+                "X-Nonce": string;
+                "X-Timestamp": string;
+            };
+            path: {
+                hotelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeenonOrderStatus"];
+            };
+        };
+        responses: {
+            /** @description Receive a signed Keenon hotel order status update */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

@@ -1,9 +1,10 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe } from 'vitest'
 
-import type { CDR, RecordingRow } from '@/lib/ledger'
+import type { CDR, RecordingRow, TranscriptLine } from '@/lib/ledger'
 import i18n from '@/lib/i18n'
 import { renderApp, waitForRows } from '@/test/app'
+import { expectDialogFits } from '@/test/dialog-layout'
 import { cdrFixture, AGENT_ID, type Backend } from '@/test/harness'
 import {
   asciiRun, chineseRun, digits, longUrl, maxLengthOf, mixedNote, words,
@@ -69,6 +70,18 @@ const recording: RecordingRow = {
   createdAt: '2026-10-20T09:17:00Z',
 }
 
+function transcriptLine(seq: number, text: string): TranscriptLine {
+  return {
+    seq,
+    occurredAt: `2026-10-20T09:12:${String(seq * 5).padStart(2, '0')}Z`,
+    speaker: seq % 2 ? 'CUSTOMER' : 'BOT',
+    kind: 'TEXT',
+    content: { text },
+    offsetMs: seq * 5000,
+    source: 'MODEL',
+  }
+}
+
 /** The agent's calls, one of each status, every row with a recording to open. */
 function ordinary(): CDR[] {
   return [
@@ -127,6 +140,30 @@ describe('my calls with notes of every kind', () => {
     ])
     await waitForRows(5)
     await expectLayout(ctx)
+  })
+})
+
+describe('my calls with the transcript open', () => {
+  layoutTest('agent/calls (transcript dialog)', async (ctx) => {
+    const loaded = 'Transcript loaded.'
+    const { user } = render(ordinary(), {
+      transcript: [
+        transcriptLine(1, asciiRun(6000, 61)),
+        transcriptLine(2, chineseRun(3000, 62)),
+        transcriptLine(3, longUrl()),
+        transcriptLine(4, mixedNote()),
+        transcriptLine(5, loaded),
+      ],
+    })
+    await waitForRows(4)
+
+    await user.click(
+      screen.getAllByRole('button', { name: i18n.t('myCalls.viewTranscript') })[0],
+    )
+    await screen.findByText(loaded)
+
+    await expectLayout(ctx)
+    expectDialogFits(ctx)
   })
 })
 
