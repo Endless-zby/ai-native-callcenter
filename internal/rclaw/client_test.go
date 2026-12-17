@@ -151,3 +151,37 @@ func TestMessageTimeoutNeverResends(t *testing.T) {
 		t.Fatalf("timeout = %s, %s, %d requests", result, reason, calls)
 	}
 }
+
+func TestFixedExecutorList(t *testing.T) {
+	cfg := Config{BaseURL: "https://rclaw.example/agents", AgentID: 8, KeyID: "key",
+		Secret: "test-secret", ExternalUserID: "tester", LoginType: "test", SourceTag: "AI电话",
+		FixedPlatformID: "10004", FixedExecutorID: "2103084_hotel_10004, 2079026_hotel_10004,2084774_hotel_10004"}
+	client, err := NewClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		users string
+		want  bool
+	}{
+		{"all in different order", `[{"userRole":"EXECUTOR","userId":"2084774_hotel_10004"},{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"},{"userRole":"EXECUTOR","userId":"2079026_hotel_10004"}]`, true},
+		{"missing two", `[{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"}]`, false},
+		{"duplicate", `[{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"},{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"},{"userRole":"EXECUTOR","userId":"2079026_hotel_10004"}]`, false},
+		{"wrong role", `[{"userRole":"CREATOR","userId":"2084774_hotel_10004"},{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"},{"userRole":"EXECUTOR","userId":"2079026_hotel_10004"}]`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var input taskInput
+			if err := json.Unmarshal([]byte(`{"users":`+tc.users+`}`), &input); err != nil {
+				t.Fatal(err)
+			}
+			if got := client.matchesFixedExecutors(input); got != tc.want {
+				t.Errorf("matchesFixedExecutors = %t, want %t", got, tc.want)
+			}
+		})
+	}
+	cfg.FixedExecutorID = "2103084_hotel_10004, 2103084_hotel_10004"
+	if _, err := NewClient(cfg); err == nil {
+		t.Fatal("duplicate configured IDs were accepted")
+	}
+}
