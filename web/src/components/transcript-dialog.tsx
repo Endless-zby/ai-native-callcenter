@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { describeError } from '@/lib/errors'
 import { formatDuration, useCDR, type TranscriptLine } from '@/lib/ledger'
+import { useFinishedTranscript } from '@/lib/transcript'
 
 /**
  * The words spoken on one finished call, in a dialog over the ledger.
@@ -24,6 +25,58 @@ export function TranscriptDialog({ callId, onClose }: { callId: string; onClose:
   const lines = data?.transcript ?? []
   const startedAt = data?.cdr.startedAt ?? ''
 
+  return (
+    <TranscriptDialogFrame callId={callId} onClose={onClose}>
+      {isPending && <p className="text-xs text-muted-foreground">{t('common.loading')}</p>}
+      {isError && <p className="text-xs text-muted-foreground">{describeError(error, t)}</p>}
+      {!isPending && !isError && (
+        <TranscriptContent lines={lines} startedAt={startedAt} empty={t('cdr.noTranscript')} />
+      )}
+    </TranscriptDialogFrame>
+  )
+}
+
+/**
+ * The transcript of one of the agent's own finished calls.
+ *
+ * It reads the call transcript endpoint rather than the CDR detail: an agent
+ * holds history:read:own, and the detail needs history:read:all. The endpoint
+ * serves its own pages; `useFinishedTranscript` reads all of them.
+ */
+export function FinishedCallTranscriptDialog({
+  callId,
+  startedAt,
+  onClose,
+}: {
+  callId: string
+  startedAt: string
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const { data, isPending, isError, error } = useFinishedTranscript(callId)
+
+  return (
+    <TranscriptDialogFrame callId={callId} onClose={onClose}>
+      {isPending && <p className="text-xs text-muted-foreground">{t('common.loading')}</p>}
+      {isError && <p className="text-xs text-muted-foreground">{describeError(error, t)}</p>}
+      {!isPending && !isError && (
+        <TranscriptContent lines={data ?? []} startedAt={startedAt} empty={t('myCalls.noTranscript')} />
+      )}
+    </TranscriptDialogFrame>
+  )
+}
+
+/** The dialog chrome every transcript source shares. */
+function TranscriptDialogFrame({
+  callId,
+  onClose,
+  children,
+}: {
+  callId: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const { t } = useTranslation()
   return (
     <Dialog.Root
       open
@@ -53,18 +106,27 @@ export function TranscriptDialog({ callId, onClose }: { callId: string; onClose:
             </Dialog.Close>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            {isPending && <p className="text-xs text-muted-foreground">{t('common.loading')}</p>}
-            {isError && <p className="text-xs text-muted-foreground">{describeError(error, t)}</p>}
-            {!isPending && !isError && lines.length === 0 && (
-              <p className="text-xs text-muted-foreground">{t('cdr.noTranscript')}</p>
-            )}
-            {lines.length > 0 && <TranscriptLines lines={lines} startedAt={startedAt} />}
-          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   )
+}
+
+/** The read's outcome, once the caller has settled loading and failure. */
+function TranscriptContent({
+  lines,
+  startedAt,
+  empty,
+}: {
+  lines: TranscriptLine[]
+  startedAt: string
+  empty: string
+}) {
+  if (lines.length === 0) {
+    return <p className="text-xs text-muted-foreground">{empty}</p>
+  }
+  return <TranscriptLines lines={lines} startedAt={startedAt} />
 }
 
 /**
