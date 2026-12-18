@@ -3142,6 +3142,23 @@ type KeenonOrderStatus struct {
 	OrderStatus   int                `json:"orderStatus"`
 }
 
+// KeenonOrderStatusCallback The body Keenon pushes for a remote order status change. Two shapes are accepted, because the interface document uses both elsewhere: the order status itself (`orderNo`, `orderStatus`, `logisticsList`) or the same object inside a `data` envelope with `bizType` and `clientId`. Whichever shape arrives must carry `orderNo` and an `orderStatus` in 1..2147483647.
+type KeenonOrderStatusCallback struct {
+	// BizType `HotelOrderStatus` when the envelope is sent.
+	BizType *string `json:"bizType,omitempty"`
+
+	// ClientID The open-platform account, when the envelope is sent.
+	ClientID      *string            `json:"clientId,omitempty"`
+	Data          *KeenonOrderStatus `json:"data,omitempty"`
+	LogisticsList *[]KeenonLogistics `json:"logisticsList,omitempty"`
+
+	// OrderNo The order id Keenon returned when AICC submitted the delivery, as text. A bare JSON number is also accepted.
+	OrderNo *string `json:"orderNo,omitempty"`
+
+	// OrderStatus 100 queued, 109 going to pick up, 110 waiting for delivery, 111 delivering, 114 arrived, 180 completed, 190 abnormal, 193 canceled, 390 canceled by the system, 999 unknown.
+	OrderStatus *int `json:"orderStatus,omitempty"`
+}
+
 // KeenonPoint defines model for KeenonPoint.
 type KeenonPoint struct {
 	Area      string `json:"area"`
@@ -4941,13 +4958,6 @@ type ListWebhookDeliveriesParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
-// ReceiveKeenonOrderStatusParams defines parameters for ReceiveKeenonOrderStatus.
-type ReceiveKeenonOrderStatusParams struct {
-	XSignature string `json:"X-Signature"`
-	XNonce     string `json:"X-Nonce"`
-	XTimestamp string `json:"X-Timestamp"`
-}
-
 // CDRDeliveryParams defines parameters for CDRDelivery.
 type CDRDeliveryParams struct {
 	// XAICCWebhookID The delivery's `deliveryId`, sent as a header so a receiver can deduplicate before parsing the body. Identical on every retry of one delivery.
@@ -5093,7 +5103,7 @@ type CreateWebhookSubscriptionJSONRequestBody = WebhookSubscriptionWrite
 type UpdateWebhookSubscriptionJSONRequestBody = WebhookSubscriptionWrite
 
 // ReceiveKeenonOrderStatusJSONRequestBody defines body for ReceiveKeenonOrderStatus for application/json ContentType.
-type ReceiveKeenonOrderStatusJSONRequestBody = KeenonOrderStatus
+type ReceiveKeenonOrderStatusJSONRequestBody = KeenonOrderStatusCallback
 
 // CDRDeliveryJSONRequestBody defines body for CDRDelivery for application/json ContentType.
 type CDRDeliveryJSONRequestBody = WebhookCDRDelivery
@@ -5559,9 +5569,9 @@ type ServerInterface interface {
 	// ListWebhookDeliveries Recent deliveries for a subscription
 	// (GET /webhook-subscriptions/{subscriptionId}/deliveries)
 	ListWebhookDeliveries(w http.ResponseWriter, r *http.Request, subscriptionID openapi_types.UUID, params ListWebhookDeliveriesParams)
-	// ReceiveKeenonOrderStatus Receive a signed Keenon hotel order status update
+	// ReceiveKeenonOrderStatus Receive a Keenon hotel order status update
 	// (POST /webhooks/keenon/hotels/{hotelId})
-	ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ReceiveKeenonOrderStatusParams)
+	ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -6486,9 +6496,9 @@ func (_ Unimplemented) ListWebhookDeliveries(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// ReceiveKeenonOrderStatus Receive a signed Keenon hotel order status update
+// ReceiveKeenonOrderStatus Receive a Keenon hotel order status update
 // (POST /webhooks/keenon/hotels/{hotelId})
-func (_ Unimplemented) ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID, params ReceiveKeenonOrderStatusParams) {
+func (_ Unimplemented) ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11199,82 +11209,8 @@ func (siw *ServerInterfaceWrapper) ReceiveKeenonOrderStatus(w http.ResponseWrite
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ReceiveKeenonOrderStatusParams
-
-	headers := r.Header
-
-	// ------------- Required header parameter "X-Signature" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("X-Signature")]; found {
-		var XSignature string
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Signature", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "X-Signature", valueList[0], &XSignature, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Signature", Err: err})
-			return
-		}
-
-		params.XSignature = XSignature
-
-	} else {
-		err := fmt.Errorf("Header parameter X-Signature is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Signature", Err: err})
-		return
-	}
-
-	// ------------- Required header parameter "X-Nonce" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("X-Nonce")]; found {
-		var XNonce string
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Nonce", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "X-Nonce", valueList[0], &XNonce, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Nonce", Err: err})
-			return
-		}
-
-		params.XNonce = XNonce
-
-	} else {
-		err := fmt.Errorf("Header parameter X-Nonce is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Nonce", Err: err})
-		return
-	}
-
-	// ------------- Required header parameter "X-Timestamp" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("X-Timestamp")]; found {
-		var XTimestamp string
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Timestamp", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "X-Timestamp", valueList[0], &XTimestamp, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Timestamp", Err: err})
-			return
-		}
-
-		params.XTimestamp = XTimestamp
-
-	} else {
-		err := fmt.Errorf("Header parameter X-Timestamp is required, but not found")
-		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Timestamp", Err: err})
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReceiveKeenonOrderStatus(w, r, hotelID, params)
+		siw.Handler.ReceiveKeenonOrderStatus(w, r, hotelID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {

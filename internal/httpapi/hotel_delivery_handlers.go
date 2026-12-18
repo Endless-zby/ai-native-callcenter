@@ -430,7 +430,12 @@ func deliveryView(row queries.GetHotelDeliveryRow) api.HotelDeliveryOrder {
 	return out
 }
 
-func (s *Server) ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID uuid.UUID, params api.ReceiveKeenonOrderStatusParams) {
+// ReceiveKeenonOrderStatus records a pushed order status. Keenon's interface
+// document defines no signature, nonce or timestamp for the callbacks it
+// pushes, so the hotel in the path is the only selector and the raw body is
+// both the content and the identity of one push.
+func (s *Server) ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID uuid.UUID) {
+	ctx := r.Context()
 	log := slog.Default().With("hotelId", hotelID)
 	q := s.hotelQueries(w)
 	if q == nil {
@@ -438,35 +443,33 @@ func (s *Server) ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 	if err != nil {
-		log.WarnContext(r.Context(), keenon.LogPrefix+"could not read callback body", "httpStatus", 400, keenon.ErrorAttrs(err))
+		log.WarnContext(ctx, keenon.LogPrefix+"could not read callback body", "httpStatus", 400, keenon.ErrorAttrs(err))
 		writeError(w, http.StatusBadRequest, CodeValidationFailed, "invalid callback body", nil)
 		return
 	}
-	h, err := q.GetHotel(r.Context(), hotelID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		log.ErrorContext(r.Context(), keenon.LogPrefix+"could not load callback hotel", "httpStatus", 503, keenon.ErrorAttrs(err))
+	// Every callback is written down before it is judged: with no signature to
+	// check, the body on the wire is the only account of what Keenon sent.
+	log.InfoContext(ctx, keenon.LogPrefix+"callback received", "bodyBytes", len(body),
+		"contentType", r.Header.Get("Content-Type"), "body", string(body))
+	if _, err := q.GetHotel(ctx, hotelID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			log.WarnContext(ctx, keenon.LogPrefix+"callback for an unknown hotel", "httpStatus", 404)
+			writeError(w, http.StatusNotFound, CodeNotFound, "no such hotel", nil)
+			return
+		}
+		log.ErrorContext(ctx, keenon.LogPrefix+"could not load callback hotel", "httpStatus", 503, keenon.ErrorAttrs(err))
 		writeHotelStorageError(w)
 		return
 	}
-	if err != nil || !keenon.IsValidSignature(time.Now(), h.ClientSecret, params.XTimestamp, params.XNonce, params.XSignature, body) {
-		log.WarnContext(r.Context(), keenon.LogPrefix+"callback signature rejected", "httpStatus", 401,
-			"reason", "INVALID_SIGNATURE_OR_HOTEL")
-		writeError(w, http.StatusUnauthorized, CodeInvalidCredentials, "invalid Keenon callback signature", nil)
-		return
-	}
-	var update api.KeenonOrderStatus
-	if json.Unmarshal(body, &update) != nil || strings.TrimSpace(update.OrderNo) != update.OrderNo ||
-		update.OrderNo == "" || len(update.OrderNo) > 128 || strings.ContainsRune(update.OrderNo, 0) ||
-		update.OrderStatus < 1 || update.OrderStatus > 1<<31-1 {
-		log.WarnContext(r.Context(), keenon.LogPrefix+"callback payload rejected", "httpStatus", 400, "bodyBytes", len(body))
+	update, err := keenon.ParseOrderUpdate(body)
+	if err != nil {
+		log.WarnContext(ctx, keenon.LogPrefix+"callback payload rejected", "httpStatus", 400,
+			"reason", err.Error(), "bodyBytes", len(body))
 		writeError(w, http.StatusBadRequest, CodeValidationFailed, "invalid Keenon order status", nil)
 		return
 	}
-	var atPickup bool
-	if update.LogisticsList != nil {
-		atPickup = slices.ContainsFunc(*update.LogisticsList, func(item api.KeenonLogistics) bool { return item.LogisticsStatus == 505 })
-	}
-	if err := s.hotelDelivery.RecordUpdate(r.Context(), hotelID, params.XNonce, update.OrderNo, int32(update.OrderStatus), atPickup); err != nil {
+	if err := s.hotelDelivery.RecordUpdate(ctx, hotelID, keenon.CallbackFingerprint(body),
+		update.OrderNo, update.OrderStatus, update.AtPickup); err != nil {
 		writeHotelStorageError(w)
 		return
 	}

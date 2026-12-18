@@ -3,13 +3,15 @@
 package keenon
 
 import (
+	"bytes"
 	"context"
-	"crypto/md5"
-	"crypto/subtle"
+	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
-	"strconv"
+	"math"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -319,34 +321,129 @@ func (d *Dispatch) finish(ctx context.Context, hotelID uuid.UUID, finish queries
 	return saved, err
 }
 
-func IsValidSignature(now time.Time, secret, timestamp, nonce, signature string, body []byte) bool {
-	ms, err := strconv.ParseInt(timestamp, 10, 64)
-	if err != nil || len(nonce) == 0 || len(nonce) > 128 || len(signature) != md5.Size*2 {
-		return false
-	}
-	signedAt := time.UnixMilli(ms)
-	if signedAt.Before(now.Add(-5*time.Minute)) || signedAt.After(now.Add(5*time.Minute)) {
-		return false
-	}
-	expected, err := hex.DecodeString(signature)
-	if err != nil {
-		return false
-	}
-	hash := md5.New()
-	hash.Write([]byte("body="))
-	hash.Write(body)
-	hash.Write([]byte("&nonce=" + nonce + "&timestamp=" + timestamp + "&" + secret))
-	return subtle.ConstantTimeCompare(hash.Sum(nil), expected) == 1
+// pickupLogisticsStatus is the logistics state Keenon reports when the robot
+// has reached the point where the goods are handed over ("到达放物点").
+const pickupLogisticsStatus = 505
+
+// CallbackFingerprint is the identity of one pushed callback: the hash of its
+// raw body. Keenon's interface document defines no signature and no nonce for
+// the callbacks it pushes, so the body is the only thing that tells one push
+// from another. A re-sent body collapses into the record it already has, while
+// each new order status carries different bytes and is recorded. Replays are
+// harmless even when they are stored twice: newestOrderStatus keeps the highest
+// rank.
+func CallbackFingerprint(body []byte) string {
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
 }
 
-func (d *Dispatch) RecordUpdate(ctx context.Context, hotelID uuid.UUID, nonce, orderID string, code int32, atPickup bool) error {
+// OrderUpdate is an order status as Keenon pushes it, with the shapes the
+// interface document uses already reduced to one.
+type OrderUpdate struct {
+	OrderNo     string
+	OrderStatus int32
+	AtPickup    bool
+}
+
+// ParseOrderUpdate reads a pushed callback body. The document shows this
+// callback flat and its siblings of the same family inside a `data` envelope,
+// so both shapes are read. An order number that arrives as a bare JSON number
+// is read as its digits instead of failing the whole callback.
+func ParseOrderUpdate(body []byte) (OrderUpdate, error) {
+	var envelope struct {
+		OrderNo json.RawMessage `json:"orderNo"`
+		Data    json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return OrderUpdate{}, errors.New("callback body is not JSON")
+	}
+	payload := body
+	if isEmptyJSON(envelope.OrderNo) && !isEmptyJSON(envelope.Data) {
+		payload = envelope.Data
+	}
+	var fields struct {
+		OrderNo       json.RawMessage `json:"orderNo"`
+		OrderStatus   json.RawMessage `json:"orderStatus"`
+		LogisticsList json.RawMessage `json:"logisticsList"`
+	}
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		return OrderUpdate{}, errors.New("callback payload is not an order status")
+	}
+	orderNo, err := orderNumber(fields.OrderNo)
+	if err != nil {
+		return OrderUpdate{}, err
+	}
+	status, err := orderStatusCode(fields.OrderStatus)
+	if err != nil {
+		return OrderUpdate{}, err
+	}
+	return OrderUpdate{OrderNo: orderNo, OrderStatus: status, AtPickup: atPickupPoint(fields.LogisticsList)}, nil
+}
+
+func isEmptyJSON(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) == 0 || string(trimmed) == "null"
+}
+
+// orderNumber accepts the order id as text, which is how Keenon's own receipt
+// carries it, and as a bare number, which is how the callback's siblings carry
+// their identifiers.
+func orderNumber(raw json.RawMessage) (string, error) {
+	if isEmptyJSON(raw) {
+		return "", errors.New("orderNo is missing")
+	}
+	var number string
+	if trimmed := bytes.TrimSpace(raw); trimmed[0] == '"' {
+		if err := json.Unmarshal(raw, &number); err != nil {
+			return "", errors.New("orderNo is not an order id")
+		}
+	} else {
+		var digits json.Number
+		if err := json.Unmarshal(raw, &digits); err != nil {
+			return "", errors.New("orderNo is not an order id")
+		}
+		number = digits.String()
+	}
+	if number == "" || strings.TrimSpace(number) != number || len(number) > 128 || strings.ContainsRune(number, 0) {
+		return "", errors.New("orderNo is not an order id")
+	}
+	return number, nil
+}
+
+func orderStatusCode(raw json.RawMessage) (int32, error) {
+	var code int64
+	if isEmptyJSON(raw) || json.Unmarshal(raw, &code) != nil || code < 1 || code > math.MaxInt32 {
+		return 0, errors.New("orderStatus is not an order status code")
+	}
+	return int32(code), nil
+}
+
+func atPickupPoint(raw json.RawMessage) bool {
+	var items []struct {
+		LogisticsStatus int32 `json:"logisticsStatus"`
+	}
+	if json.Unmarshal(raw, &items) != nil {
+		return false
+	}
+	for _, item := range items {
+		if item.LogisticsStatus == pickupLogisticsStatus {
+			return true
+		}
+	}
+	return false
+}
+
+// RecordUpdate stores one pushed order status and applies it. fingerprint is
+// the callback's identity: a body that was already recorded is acknowledged
+// without applying anything, so a vendor retry changes nothing.
+func (d *Dispatch) RecordUpdate(ctx context.Context, hotelID uuid.UUID, fingerprint, orderID string, code int32, atPickup bool) error {
 	log := d.log.With("hotelId", hotelID, "vendorOrderId", orderID, "orderStatus", code, "isAtPickup", atPickup)
 	var inserted int64
 	var outcome orderUpdateOutcome
 	err := d.withOrderLock(ctx, hotelID, orderID, func(q *queries.Queries) error {
 		var err error
 		inserted, err = q.InsertKeenonOrderUpdate(ctx, queries.InsertKeenonOrderUpdateParams{
-			HotelID: hotelID, Nonce: nonce, VendorOrderID: orderID, OrderStatus: code, IsAtPickup: atPickup,
+			HotelID: hotelID, Nonce: fingerprint, VendorOrderID: orderID, OrderStatus: code, IsAtPickup: atPickup,
 		})
 		if err != nil {
 			return err
