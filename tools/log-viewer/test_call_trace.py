@@ -261,6 +261,35 @@ class CallTraceTest(unittest.TestCase):
         self.write_packets([packet])
         self.assertNotIn("DO_NOT_EXPOSE", json.dumps(self.trace()))
 
+    def test_fs_logs_include_media_and_sdp_lines_for_call_channels_only(self):
+        other_channel = "01a2409a-a641-7ab9-a22e-7a51b4ac17df"
+        self.switch_lines.extend([
+            f"{CALLER_CHANNEL} 2026-12-04 10:30:06.700000 99.00% [DEBUG] switch_core_media.c:8682 "
+            "AUDIO RTP [sofia/external/6666@221.13.23.161:5080] 10.1.91.58 port 20044 -> 221.13.21.114 port 10128 codec: 0 ms: 20",
+            f"{CALLER_CHANNEL} c=IN IP4 221.13.21.114",
+            f"{other_channel} 2026-12-04 10:30:06.700000 99.00% [DEBUG] switch_core_media.c:8682 "
+            "AUDIO RTP [sofia/external/9999] 10.1.91.58 port 20000 -> 10.1.91.58 port 10000",
+        ])
+        (self.fs / "freeswitch.log").write_text("\n".join(self.switch_lines) + "\n", encoding="utf-8")
+        result = self.trace()
+        fs_logs = result["fsLogs"]
+        messages = [entry["message"] for entry in fs_logs]
+        self.assertTrue(any(
+            message.endswith(
+                "AUDIO RTP [sofia/external/6666@221.13.23.161:5080] 10.1.91.58 port 20044 -> 221.13.21.114 port 10128 codec: 0 ms: 20"
+            )
+            for message in messages
+        ))
+        self.assertIn("c=IN IP4 221.13.21.114", messages)
+        self.assertNotIn(other_channel, json.dumps(fs_logs))
+        self.assertTrue(all(entry["channelId"] in {CALLER_CHANNEL, BOT_CHANNEL} for entry in fs_logs))
+
+    def test_fs_log_limit_is_reported(self):
+        with patch("call_trace.MAX_FS_LOG_LINES", 1):
+            result = self.trace()
+        self.assertTrue(result["isTruncated"])
+        self.assertTrue(any("FreeSWITCH 原始日志" in warning for warning in result["warnings"]))
+
     def test_input_cannot_select_paths(self):
         for identifier in ["", "../password", "bad\nidentifier", "x" * 257, "00000000-0000-0000-0000-000000000000"]:
             with self.subTest(identifier=identifier), self.assertRaises(ValueError):

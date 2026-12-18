@@ -56,6 +56,52 @@
       row.append(stamp, content, evidence); rows.append(row);
     }
     table.append(head, rows); body.append(table);
+    const fsLogs = Array.isArray(data.fsLogs) ? data.fsLogs : [];
+    const fsSection = document.createElement('details');
+    fsSection.className = 'fs-log-section';
+    fsSection.open = true;
+    const fsSummary = document.createElement('summary');
+    fsSummary.textContent = `FreeSWITCH 原始日志（按 channelId 关联，${fsLogs.length} 条）`;
+    fsSection.append(fsSummary);
+    if (!fsLogs.length) {
+      fsSection.append(paragraph('未找到匹配当前通话 channelId 的 FreeSWITCH 日志。'));
+    } else {
+      const fsHint = paragraph('来自 FreeSWITCH 原始日志；按当前链路的 channelId 精确匹配，包含 AUDIO RTP 等媒体行。');
+      fsHint.className = 'hint';
+      const scroll = document.createElement('div');
+      scroll.className = 'fs-log-scroll';
+      const fsTable = document.createElement('table');
+      fsTable.className = 'fs-log-table';
+      const fsHead = document.createElement('thead');
+      const fsTitle = document.createElement('tr');
+      for (const text of ['时间', '级别', '通道 / 文件行', 'FreeSWITCH 日志']) {
+        const cell = document.createElement('th'); cell.textContent = text; fsTitle.append(cell);
+      }
+      fsHead.append(fsTitle);
+      const fsBody = document.createElement('tbody');
+      for (const entry of fsLogs) {
+        const row = document.createElement('tr');
+        const stamp = document.createElement('td');
+        stamp.textContent = time(entry.time); stamp.title = entry.time || '';
+        const level = document.createElement('td');
+        level.textContent = entry.level || '—';
+        const source = document.createElement('td');
+        const channel = document.createElement('div');
+        channel.textContent = entry.channelId || '未记录通道';
+        const location = document.createElement('div');
+        location.className = 'hint';
+        location.textContent = `${entry.logFile || '未记录文件'} · 行 ${entry.line ?? '?'}`;
+        source.append(channel, location);
+        const message = document.createElement('td');
+        message.textContent = entry.message || '';
+        row.append(stamp, level, source, message);
+        fsBody.append(row);
+      }
+      fsTable.append(fsHead, fsBody);
+      scroll.append(fsTable);
+      fsSection.append(fsHint, scroll);
+    }
+    body.append(fsSection);
   }
   async function load(identifier) {
     activeRequest?.abort(); const request = new AbortController(); activeRequest = request; result = null; download.disabled = true;

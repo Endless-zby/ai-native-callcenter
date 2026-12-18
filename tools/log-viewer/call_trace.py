@@ -13,7 +13,10 @@ MAX_SCAN_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 256 * 1024
 MAX_EVENTS = 10000
 MAX_TRACE_BYTES = 8 * 1024 * 1024
+MAX_FS_LOG_LINES = 3000
+MAX_FS_LOG_BYTES = 2 * 1024 * 1024
 SWITCH_LINE = re.compile(r"^(?P<channel>[0-9a-fA-F-]{36})\s+(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+.*?\[(?P<level>DEBUG|INFO|NOTICE|WARNING|ERR|CRIT)\]\s+(?P<message>.*)$")
+CHANNEL_PREFIX = re.compile(r"^([0-9a-fA-F-]{36})\s")
 LOG_INDEX = LogBlockIndex(MAX_LINE_BYTES)
 
 
@@ -28,6 +31,10 @@ def _keys(line, source):
                 sip_id = re.search(r"call-id: (\S+)", match["message"])
                 if sip_id:
                     keys.add("sip:" + sip_id[1])
+        else:
+            prefix = CHANNEL_PREFIX.match(text)
+            if prefix:
+                keys.add("channel:" + prefix[1].lower())
         return keys
     record = _json(line)
     for field, prefix in (("callId", "call:"), ("channelId", "channel:"), ("sipCallId", "sip:")):
@@ -235,6 +242,10 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     released_channels = {}
     device = {"userAgent": "", "sourceAddress": "", "contact": "", "sipCallId": "", "evidence": None}
     retained_bytes = 0
+    fs_logs = []
+    fs_log_bytes = 0
+    fs_log_truncated = False
+    fs_context = {}
 
     def append(event):
         nonlocal retained_bytes
@@ -312,11 +323,29 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         if text[:36] not in channels:
             continue
         match = SWITCH_LINE.match(text)
+        if match:
+            message = match["message"]
+            stamp = datetime.fromisoformat(match["time"]).replace(tzinfo=zone).astimezone(timezone.utc).isoformat()
+            level = match["level"]
+            channel_id = match["channel"]
+            fs_context[(filename, channel_id.lower())] = (stamp, level)
+        else:
+            if len(text) <= 37 or text[36] != " ":
+                continue
+            message = text[37:]
+            channel_id = text[:36]
+            stamp, level = fs_context.get((filename, channel_id.lower()), ("", "DEBUG"))
+        line_bytes = len(text.encode("utf-8"))
+        if len(fs_logs) < MAX_FS_LOG_LINES and fs_log_bytes + line_bytes <= MAX_FS_LOG_BYTES:
+            fs_logs.append({"time": stamp, "level": level, "channelId": channel_id,
+                            "logFile": filename, "line": number, "message": message})
+            fs_log_bytes += line_bytes
+        elif not fs_log_truncated:
+            warnings.add("FreeSWITCH 原始日志达到展示上限，已截断；完整内容请直接查看 freeswitch.log。")
+            fs_log_truncated = True
         if not match:
             continue
-        message = match["message"]
-        stamp = datetime.fromisoformat(match["time"]).replace(tzinfo=zone).astimezone(timezone.utc).isoformat()
-        record = {"time": stamp, "msg": message, "channelId": match["channel"], "level": match["level"]}
+        record = {"time": stamp, "msg": message, "channelId": channel_id, "level": level}
         event = _event(record, filename, number, "FreeSWITCH")
         if "receiving invite from " in message:
             if match["channel"] == caller_channel and (started_at is None or _time_key(stamp) < _time_key(started_at)):
@@ -431,6 +460,7 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     else:
         confirmation = "抓包范围内未发现来电侧 BYE 对应响应，不等于已证明对端未收到"
     events.sort(key=lambda event: (_time_key(event["time"]), event["logFile"], event["line"]))
+    fs_logs.sort(key=lambda entry: (_time_key(entry["time"]), entry["logFile"], entry["line"]))
     duration_sec = None
     ended_at = released_channels.get(caller_channel)
     if started_at and ended_at:
@@ -449,4 +479,5 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
                         "callerByeDestinations": sorted({item["destination"] for item in outgoing.values()}),
                         "confirmation": confirmation},
             "warnings": sorted(warnings), "events": events,
+            "fsLogs": fs_logs,
             "isTruncated": any("上限" in warning or "超长" in warning for warning in warnings)}
