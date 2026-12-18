@@ -60,6 +60,8 @@ try {
   assert.match(await dialog.textContent(), /FreeSWITCH 原始日志/);
   assert.match(await dialog.textContent(), /AUDIO RTP/);
   assert.match(await dialog.textContent(), /c=IN IP4 221\.13\.21\.114/);
+  assert.match(await dialog.textContent(), /说明/);
+  assert.match(await dialog.textContent(), /建立 RTP 端点/);
   assert.equal(await dialog.locator('img').count(), 0);
   assert.equal(await page.evaluate(() => window.injected), undefined);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

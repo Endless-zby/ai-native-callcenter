@@ -16,10 +16,10 @@ Refresh reads the files again; **导出链路 JSON** downloads the displayed cha
 No application call-control request, packet capture or log rewrite is performed.
 The dialog also renders a **FreeSWITCH 原始日志** section for the same call. It
 queries the retained `freeswitch.log*` files by the call's channel IDs and
-shows the matching lines with file, line, level and timestamp, including media
-lines such as `AUDIO RTP`. This section is separate from the selected call-chain
-events and has its own line and byte limit; an explicit warning says when it
-was truncated.
+shows the matching lines with file, line, level, timestamp and a plain-language
+explanation, including media lines such as `AUDIO RTP`. This section is separate
+from the selected call-chain events and has its own line and byte limit; an
+explicit warning says when it was truncated.
 
 Use the existing **通话 ID** filter for an AICC domain ID. The additional
 **SIP Call-ID** filter matches the full application-log field exactly and

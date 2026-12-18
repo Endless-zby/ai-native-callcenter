@@ -74,7 +74,7 @@
       fsTable.className = 'fs-log-table';
       const fsHead = document.createElement('thead');
       const fsTitle = document.createElement('tr');
-      for (const text of ['时间', '级别', '通道 / 文件行', 'FreeSWITCH 日志']) {
+      for (const text of ['时间', '级别', '通道 / 文件行', '说明', 'FreeSWITCH 日志']) {
         const cell = document.createElement('th'); cell.textContent = text; fsTitle.append(cell);
       }
       fsHead.append(fsTitle);
@@ -92,9 +92,11 @@
         location.className = 'hint';
         location.textContent = `${entry.logFile || '未记录文件'} · 行 ${entry.line ?? '?'}`;
         source.append(channel, location);
+        const description = document.createElement('td');
+        description.textContent = entry.description || '';
         const message = document.createElement('td');
         message.textContent = entry.message || '';
-        row.append(stamp, level, source, message);
+        row.append(stamp, level, source, description, message);
         fsBody.append(row);
       }
       fsTable.append(fsHead, fsBody);
