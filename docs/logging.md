@@ -211,6 +211,7 @@ container's working-directory log folder.
 | Event / existing message | Meaning and useful fields |
 | --- | --- |
 | `HTTP_REQUEST_COMPLETED` | One ordinary API request's committed status, route template, requestId, durationMs and responseBytes. No request/response body or query values. Static assets are omitted. |
+| `送物机器人 callback received` | Every push to the Keenon hotel order callback, written before the body is judged: contentType, bodyBytes and the exact body. This route is the one exception to the no-request-body rule above, because Keenon's interface document defines no signature or nonce for its pushes: the body on the wire is the only account of what the vendor sent, and the log is what makes a rejected or ignored callback explainable afterwards. The body carries an order number and a status, never a credential. |
 | `CALL_OPERATION_REQUESTED` | A validated control reached its existing service call; requestId and callId connect it to the access record. Earlier validation/auth refusals appear in access logs. |
 | `CALL_OPERATION_RESULT` | `ACCEPTED`, `UNCONFIRMED` or `FAILED` when the existing service returned. This is not proof a phone answered or hung up. |
 | `CALL_COMMAND_REQUESTED` | Existing coordinator resolved the selected operation to a channel; callId links to channelId. |
@@ -273,6 +274,9 @@ permission-filtered stream are expected.
   diagnostic material before sharing; logs now include complete prompts,
   customer speech, tool parameters and results. Connection credentials are not
   captured by these records.
+- The Keenon callback record keeps the vendor's raw push body for the 7 days
+  the callback rows themselves are kept. It holds an order number, a status and
+  the logistics list, not guest data or a credential.
 
 ## Reducing output and reverting
 

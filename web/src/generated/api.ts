@@ -2474,8 +2474,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Receive a signed Keenon hotel order status update
-         * @description Keenon authenticates this callback with the three signature headers and the exact request body. A 200 acknowledges a durably recorded callback.
+         * Receive a Keenon hotel order status update
+         * @description Not authenticated. Keenon's interface document defines no signature, nonce or timestamp for the callbacks it pushes, so the hotel id in the path is the only selector and the request body is the only identity: every body is written to the log in full before it is judged, and a push whose bytes were already recorded changes nothing, while each new order status carries different bytes and advances the order. The endpoint answers 404 for an unknown hotel, 400 for a body that is not a usable order status, and 200 once the status is durably recorded.
          */
         post: operations["receiveKeenonOrderStatus"];
         delete?: never;
@@ -5123,6 +5123,19 @@ export interface components {
             orderNo: string;
             orderStatus: number;
             logisticsList?: components["schemas"]["KeenonLogistics"][];
+        };
+        /** @description The body Keenon pushes for a remote order status change. Two shapes are accepted, because the interface document uses both elsewhere: the order status itself (`orderNo`, `orderStatus`, `logisticsList`) or the same object inside a `data` envelope with `bizType` and `clientId`. Whichever shape arrives must carry `orderNo` and an `orderStatus` in 1..2147483647. */
+        KeenonOrderStatusCallback: {
+            /** @description `HotelOrderStatus` when the envelope is sent. */
+            bizType?: string;
+            /** @description The open-platform account, when the envelope is sent. */
+            clientId?: string;
+            /** @description The order id Keenon returned when AICC submitted the delivery, as text. A bare JSON number is also accepted. */
+            orderNo?: string;
+            /** @description 100 queued, 109 going to pick up, 110 waiting for delivery, 111 delivering, 114 arrived, 180 completed, 190 abnormal, 193 canceled, 390 canceled by the system, 999 unknown. */
+            orderStatus?: number;
+            logisticsList?: components["schemas"]["KeenonLogistics"][];
+            data?: components["schemas"]["KeenonOrderStatus"];
         };
         KeenonStoreList: {
             items: components["schemas"]["KeenonStore"][];
@@ -9635,11 +9648,7 @@ export interface operations {
     receiveKeenonOrderStatus: {
         parameters: {
             query?: never;
-            header: {
-                "X-Signature": string;
-                "X-Nonce": string;
-                "X-Timestamp": string;
-            };
+            header?: never;
             path: {
                 hotelId: string;
             };
@@ -9647,11 +9656,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["KeenonOrderStatus"];
+                "application/json": components["schemas"]["KeenonOrderStatusCallback"];
             };
         };
         responses: {
-            /** @description Receive a signed Keenon hotel order status update */
+            /** @description Recorded, or a duplicate of a body already recorded. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9659,7 +9668,7 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

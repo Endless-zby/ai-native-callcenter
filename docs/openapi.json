@@ -9668,7 +9668,7 @@
         "tags": [
           "hotel-delivery"
         ],
-        "summary": "Receive a signed Keenon hotel order status update",
+        "summary": "Receive a Keenon hotel order status update",
         "security": [],
         "parameters": [
           {
@@ -9679,30 +9679,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "X-Signature",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Nonce",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Timestamp",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -9710,26 +9686,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/KeenonOrderStatus"
+                "$ref": "#/components/schemas/KeenonOrderStatusCallback"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Receive a signed Keenon hotel order status update"
+            "description": "Recorded, or a duplicate of a body already recorded."
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "description": "Keenon authenticates this callback with the three signature headers and the exact request body. A 200 acknowledges a durably recorded callback."
+        "description": "Not authenticated. Keenon's interface document defines no signature, nonce or timestamp for the callbacks it pushes, so the hotel id in the path is the only selector and the request body is the only identity: every body is written to the log in full before it is judged, and a push whose bytes were already recorded changes nothing, while each new order status carries different bytes and advances the order. The endpoint answers 404 for an unknown hotel, 400 for a body that is not a usable order status, and 200 once the status is durably recorded."
       }
     }
   },
@@ -17006,6 +16982,37 @@
             "items": {
               "$ref": "#/components/schemas/KeenonLogistics"
             }
+          }
+        }
+      },
+      "KeenonOrderStatusCallback": {
+        "type": "object",
+        "description": "The body Keenon pushes for a remote order status change. Two shapes are accepted, because the interface document uses both elsewhere: the order status itself (`orderNo`, `orderStatus`, `logisticsList`) or the same object inside a `data` envelope with `bizType` and `clientId`. Whichever shape arrives must carry `orderNo` and an `orderStatus` in 1..2147483647.",
+        "properties": {
+          "bizType": {
+            "type": "string",
+            "description": "`HotelOrderStatus` when the envelope is sent."
+          },
+          "clientId": {
+            "type": "string",
+            "description": "The open-platform account, when the envelope is sent."
+          },
+          "orderNo": {
+            "type": "string",
+            "description": "The order id Keenon returned when AICC submitted the delivery, as text. A bare JSON number is also accepted."
+          },
+          "orderStatus": {
+            "type": "integer",
+            "description": "100 queued, 109 going to pick up, 110 waiting for delivery, 111 delivering, 114 arrived, 180 completed, 190 abnormal, 193 canceled, 390 canceled by the system, 999 unknown."
+          },
+          "logisticsList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeenonLogistics"
+            }
+          },
+          "data": {
+            "$ref": "#/components/schemas/KeenonOrderStatus"
           }
         }
       },
