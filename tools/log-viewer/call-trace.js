@@ -68,6 +68,30 @@
     } else {
       const fsHint = paragraph('来自 FreeSWITCH 原始日志；按当前链路的 channelId 精确匹配，包含 AUDIO RTP 等媒体行。');
       fsHint.className = 'hint';
+      const controls = document.createElement('div');
+      controls.className = 'fs-log-controls';
+      const levelLabel = document.createElement('span');
+      levelLabel.className = 'hint';
+      levelLabel.textContent = '显示级别';
+      controls.append(levelLabel);
+      const levelOrder = ['DEBUG', 'INFO', 'NOTICE', 'WARNING', 'ERR', 'CRIT'];
+      const levels = [...new Set(fsLogs.map(entry => entry.level || 'UNKNOWN'))]
+        .sort((a, b) => {
+          const ai = levelOrder.indexOf(a); const bi = levelOrder.indexOf(b);
+          return (ai < 0 ? levelOrder.length : ai) - (bi < 0 ? levelOrder.length : bi) || a.localeCompare(b);
+        });
+      const levelBoxes = new Map();
+      for (const level of levels) {
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox'; box.value = level; box.checked = level !== 'DEBUG';
+        label.append(box, document.createTextNode(level));
+        controls.append(label);
+        levelBoxes.set(level, box);
+      }
+      const visibleCount = document.createElement('span');
+      visibleCount.className = 'hint fs-log-count';
+      controls.append(visibleCount);
       const scroll = document.createElement('div');
       scroll.className = 'fs-log-scroll';
       const fsTable = document.createElement('table');
@@ -81,6 +105,7 @@
       const fsBody = document.createElement('tbody');
       for (const entry of fsLogs) {
         const row = document.createElement('tr');
+        row.dataset.level = entry.level || 'UNKNOWN';
         const stamp = document.createElement('td');
         stamp.textContent = time(entry.time); stamp.title = entry.time || '';
         const level = document.createElement('td');
@@ -101,7 +126,18 @@
       }
       fsTable.append(fsHead, fsBody);
       scroll.append(fsTable);
-      fsSection.append(fsHint, scroll);
+      const applyFilter = () => {
+        let visible = 0;
+        for (const row of fsBody.querySelectorAll('tr')) {
+          const box = levelBoxes.get(row.dataset.level);
+          row.hidden = !box || !box.checked;
+          if (!row.hidden) visible++;
+        }
+        visibleCount.textContent = `显示 ${visible} / ${fsLogs.length} 条`;
+      };
+      for (const box of levelBoxes.values()) box.addEventListener('change', applyFilter);
+      applyFilter();
+      fsSection.append(fsHint, controls, scroll);
     }
     body.append(fsSection);
   }

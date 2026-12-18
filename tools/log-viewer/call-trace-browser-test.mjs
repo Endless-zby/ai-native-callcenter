@@ -62,6 +62,15 @@ try {
   assert.match(await dialog.textContent(), /c=IN IP4 221\.13\.21\.114/);
   assert.match(await dialog.textContent(), /说明/);
   assert.match(await dialog.textContent(), /建立 RTP 端点/);
+  const fsSection = dialog.locator('.fs-log-section');
+  const debugBox = fsSection.locator('input[type="checkbox"][value="DEBUG"]');
+  await debugBox.waitFor();
+  assert.equal(await debugBox.isChecked(), false);
+  assert.ok(await fsSection.locator('tbody tr[data-level="INFO"]:visible').count() > 0);
+  assert.equal(await fsSection.locator('tbody tr[data-level="DEBUG"]:visible').count(), 0);
+  assert.match(await fsSection.locator('.fs-log-count').textContent(), /显示 1 \/ 4 条/);
+  await debugBox.check();
+  assert.ok(await fsSection.locator('tbody tr[data-level="DEBUG"]:visible').count() > 0);
   assert.equal(await dialog.locator('img').count(), 0);
   assert.equal(await page.evaluate(() => window.injected), undefined);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
