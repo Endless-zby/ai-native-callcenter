@@ -82,6 +82,19 @@
     .trace-table td { padding-top: 8px; padding-bottom: 8px; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
     .trace-table summary { cursor: pointer; color: var(--accent); }
     .trace-table pre { padding: 8px 0; }
+    .fs-log-section { margin-top: 16px; }
+    .fs-log-section > summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+    .fs-log-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+    .fs-log-controls label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: 12px; }
+    .fs-log-controls input[type="checkbox"] { width: 14px; height: 14px; padding: 0; }
+    .fs-log-count { margin-left: auto; }
+    .fs-log-scroll { max-height: 480px; overflow: auto; margin-top: 8px; border: 1px solid var(--border); border-radius: 6px; }
+    .fs-log-table th:first-child { width: 165px; }
+    .fs-log-table th:nth-child(2) { width: 60px; }
+    .fs-log-table th:nth-child(3) { width: 190px; }
+    .fs-log-table th:nth-child(4) { width: 320px; }
+    .fs-log-table td { padding-top: 8px; padding-bottom: 8px; vertical-align: top; overflow-wrap: anywhere; }
+    .fs-log-table td:nth-child(5) { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; }
     .badge { display: inline-block; padding: 1px 6px; border: 1px solid var(--border); border-radius: 9999px; font-size: 12px; }
     .badge.ERROR, .badge.CRITICAL { color: #dc2626; border-color: #fecaca; }
     .badge.WARN { color: #a16207; border-color: #fde68a; }

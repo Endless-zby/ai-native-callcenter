@@ -23,7 +23,7 @@ const rows = [
   { time: '2026-12-04T10:30:21Z', msg: 'request returned', requestId: 'original-request-id' },
 ];
 await writeFile(path.join(directory, 'aicc-20261204-000000.log'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
-await writeFile(path.join(fsDirectory, 'freeswitch.log'), `${channelId} 2026-12-04 10:30:06.000000 99.00% [INFO] sofia.c:1 receiving invite from 221.13.31.75:5442 call-id: ${sipId}\n${channelId} 2026-12-04 10:30:20.100000 99.00% [DEBUG] mod_sofia.c:1 Sending BYE to sofia/external/6666@221.13.23.161\n`);
+await writeFile(path.join(fsDirectory, 'freeswitch.log'), `${channelId} 2026-12-04 10:30:06.000000 99.00% [INFO] sofia.c:1 receiving invite from 221.13.31.75:5442 call-id: ${sipId}\n${channelId} 2026-12-04 10:30:06.100000 99.00% [DEBUG] switch_core_media.c:8682 AUDIO RTP [sofia/external/6666@221.13.23.161:5080] 10.1.91.58 port 20044 -> 221.13.21.114 port 10128 codec: 0 ms: 20\n${channelId} c=IN IP4 221.13.21.114\n${channelId} 2026-12-04 10:30:20.100000 99.00% [DEBUG] mod_sofia.c:1 Sending BYE to sofia/external/6666@221.13.23.161\n`);
 const packet = (startLine, stamp, source, destination, cseq) => ({ time: stamp, startLine, source, destination, headers: { 'call-id': [sipId], cseq: [cseq], via: ['SIP/2.0/UDP test;branch=branch-a'] } });
 const invite = packet('INVITE sip:1001 SIP/2.0', '2026-12-04T18:30:06+08:00', '221.13.31.75:5442', '10.1.91.58:5080', '1 INVITE');
 invite.headers['user-agent'] = ['NewRockTech OM20G-4S <img src=x onerror="window.injected=true">'];
@@ -57,6 +57,20 @@ try {
   assert.match(await dialog.textContent(), /222\.85\.230\.225:5060/);
   assert.match(await dialog.textContent(), /来电侧 BYE 实际目的 IP／端口：222\.85\.230\.225:5060/);
   assert.match(await dialog.textContent(), /未发现来电侧 BYE 对应响应/);
+  assert.match(await dialog.textContent(), /FreeSWITCH 原始日志/);
+  assert.match(await dialog.textContent(), /AUDIO RTP/);
+  assert.match(await dialog.textContent(), /c=IN IP4 221\.13\.21\.114/);
+  assert.match(await dialog.textContent(), /说明/);
+  assert.match(await dialog.textContent(), /建立 RTP 端点/);
+  const fsSection = dialog.locator('.fs-log-section');
+  const debugBox = fsSection.locator('input[type="checkbox"][value="DEBUG"]');
+  await debugBox.waitFor();
+  assert.equal(await debugBox.isChecked(), false);
+  assert.ok(await fsSection.locator('tbody tr[data-level="INFO"]:visible').count() > 0);
+  assert.equal(await fsSection.locator('tbody tr[data-level="DEBUG"]:visible').count(), 0);
+  assert.match(await fsSection.locator('.fs-log-count').textContent(), /显示 1 \/ 4 条/);
+  await debugBox.check();
+  assert.ok(await fsSection.locator('tbody tr[data-level="DEBUG"]:visible').count() > 0);
   assert.equal(await dialog.locator('img').count(), 0);
   assert.equal(await page.evaluate(() => window.injected), undefined);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
