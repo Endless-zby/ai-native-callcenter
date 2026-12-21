@@ -3,7 +3,10 @@
 package rclaw
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"log/slog"
 	"testing"
 
 	"github.com/google/uuid"
@@ -68,5 +71,29 @@ func TestSyncSkipsWithoutCompleteContext(t *testing.T) {
 				t.Fatalf("result = %s, %s", result, reason)
 			}
 		})
+	}
+}
+
+func TestSyncRecordIncludesTheRclawSessionID(t *testing.T) {
+	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+	var output bytes.Buffer
+	s := &Syncer{log: slog.New(slog.NewJSONHandler(&output, nil))}
+
+	s.record(callID, 0, "SKIPPED", "NO_CALLBACKS", "")
+
+	var got struct {
+		Msg       string `json:"msg"`
+		CallID    string `json:"callId"`
+		SessionID string `json:"sessionId"`
+		Result    string `json:"result"`
+		Reason    string `json:"reason"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatalf("decode log: %v (%s)", err, output.String())
+	}
+	if got.Msg != "RClaw callback sync" || got.CallID != callID.String() ||
+		got.SessionID != "01a2974a3d047100afa3e233c0c7135d" ||
+		got.Result != "SKIPPED" || got.Reason != "NO_CALLBACKS" {
+		t.Fatalf("log = %+v", got)
 	}
 }
