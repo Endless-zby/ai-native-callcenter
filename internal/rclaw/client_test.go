@@ -3,13 +3,16 @@
 package rclaw
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -183,5 +186,64 @@ func TestFixedExecutorList(t *testing.T) {
 	cfg.FixedExecutorID = "2103084_hotel_10004, 2103084_hotel_10004"
 	if _, err := NewClient(cfg); err == nil {
 		t.Fatal("duplicate configured IDs were accepted")
+	}
+}
+
+func TestRequestLogsTheCompleteJSONBody(t *testing.T) {
+	var output bytes.Buffer
+	client, err := NewClient(Config{
+		BaseURL: "https://rclaw.example/agents", AgentID: 8, KeyID: "key",
+		Secret: "test-secret", ExternalUserID: "tester", LoginType: "test", SourceTag: "AI电话",
+		Log: slog.New(slog.NewJSONHandler(&output, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"code":0,"data":{}}`))}, nil
+	})
+
+	payload := map[string]any{
+		"message": "1. 矿泉水一瓶，尽快送达",
+		"message_metadata": map[string]string{
+			"roomNum": "9898", "platformId": "10004",
+		},
+	}
+	path := conversations + "/01a2974a3d047100afa3e233c0c7135d/messages/stream"
+	resp, err := client.request(t.Context(), "01a2974a-3d04-7100-afa3-e233c0c7135d", http.MethodPost, path, "", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	var record struct {
+		Msg    string          `json:"msg"`
+		CallID string          `json:"callId"`
+		Method string          `json:"method"`
+		Path   string          `json:"path"`
+		Body   json.RawMessage `json:"body"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
+		t.Fatalf("decode log: %v (%s)", err, output.String())
+	}
+	if record.Msg != "RClaw request" || record.CallID != "01a2974a-3d04-7100-afa3-e233c0c7135d" ||
+		record.Method != http.MethodPost || record.Path != path {
+		t.Fatalf("log record = %+v", record)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(record.Body, &got); err != nil {
+		t.Fatalf("decode logged body: %v (%s)", err, record.Body)
+	}
+	want := map[string]any{
+		"message": "1. 矿泉水一瓶，尽快送达",
+		"message_metadata": map[string]any{
+			"roomNum": "9898", "platformId": "10004",
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("logged body = %#v, want %#v", got, want)
+	}
+	if strings.Contains(output.String(), "test-secret") || strings.Contains(output.String(), "X-Api-Signature") {
+		t.Fatal("request log contains signing material")
 	}
 }

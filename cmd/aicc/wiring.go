@@ -1051,6 +1051,7 @@ func rclawSyncer(cfg config.Config, st *store.Store, workOrders *rclaw.WorkOrder
 		Secret: cfg.RClawAPISecret, ExternalUserID: cfg.RClawExternalUserID,
 		LoginType: cfg.RClawExternalLoginType, SourceTag: cfg.RClawSourceTag,
 		FixedExecutorID: cfg.RClawFixedExecutorID, FixedPlatformID: cfg.RClawFixedPlatformID,
+		Log: log,
 	})
 	if err != nil {
 		return nil, err

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -40,6 +41,9 @@ type Config struct {
 	SourceTag       string
 	FixedExecutorID string
 	FixedPlatformID string
+	// Log receives the JSON request bodies sent to RClaw. Nil uses the
+	// process-wide default logger.
+	Log *slog.Logger
 }
 
 type Client struct {
@@ -47,6 +51,7 @@ type Client struct {
 	base           string
 	http           *http.Client
 	fixedExecutors map[string]struct{}
+	log            *slog.Logger
 }
 
 func NewClient(cfg Config) (*Client, error) {
@@ -83,7 +88,11 @@ func NewClient(cfg Config) (*Client, error) {
 		}
 		cfg.FixedExecutorID = strings.Join(ids, ", ")
 	}
-	return &Client{cfg: cfg, base: strings.TrimRight(u.String(), "/"), fixedExecutors: fixedExecutors, http: &http.Client{
+	log := cfg.Log
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Client{cfg: cfg, base: strings.TrimRight(u.String(), "/"), fixedExecutors: fixedExecutors, log: log, http: &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
 }
@@ -118,6 +127,14 @@ func (c *Client) request(ctx context.Context, trace, method, path, query string,
 	req.Header.Set("X-External-User-Id", c.cfg.ExternalUserID)
 	req.Header.Set("X-External-Login-Type", c.cfg.LoginType)
 	req.Header.Set("X-Trace-ID", trace)
+	if payload != nil {
+		c.log.Info("RClaw request",
+			slog.String("callId", trace),
+			slog.String("method", method),
+			slog.String("path", path),
+			slog.Any("body", json.RawMessage(body)),
+		)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
