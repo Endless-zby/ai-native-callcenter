@@ -235,7 +235,7 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return fmt.Errorf("read transcript: %w", err)
 	}
-	if cdr.Status != store.CDRStatusAnswered || cdr.FlowID == nil || !hasCustomerText(lines) {
+	if !needsReconcile(cdr, lines) {
 		return s.completeSkipped(ctx, j)
 	}
 
@@ -323,6 +323,19 @@ func hasCustomerText(lines []store.TranscriptLine) bool {
 		return line.Speaker == store.SpeakerCustomer && line.Kind == store.TranscriptKindText &&
 			strings.TrimSpace(textOf(line)) != ""
 	})
+}
+
+// needsReconcile reports whether a finished call carries an AI conversation
+// that the reconciler should inspect. The final CDR status alone cannot decide
+// that: a caller who spoke to the bot and then abandoned a queue, or an
+// unanswered agent leg, ends NO_ANSWER even though the bot may have promised a
+// callback. BotSec > 0 keeps that conversation in scope; calls without a flow
+// or without customer text still have nothing to reconcile.
+func needsReconcile(cdr store.CDR, lines []store.TranscriptLine) bool {
+	if cdr.FlowID == nil || !hasCustomerText(lines) {
+		return false
+	}
+	return cdr.Status == store.CDRStatusAnswered || cdr.BotSec > 0
 }
 
 func textOf(line store.TranscriptLine) string {
