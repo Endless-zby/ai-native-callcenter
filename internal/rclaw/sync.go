@@ -4,6 +4,7 @@ package rclaw
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -94,7 +95,12 @@ func (s *Syncer) record(callID uuid.UUID, count int, result, reason, taskID stri
 	if result == "FAILED" || result == "UNKNOWN" || reason == "QUEUE_FULL" || reason == "ROOM_MISMATCH" {
 		level = slog.LevelWarn
 	}
-	attrs := []slog.Attr{slog.Any("callId", callID), slog.Int("callbackCount", count), slog.String("result", result)}
+	attrs := []slog.Attr{
+		slog.Any("callId", callID),
+		slog.String("sessionId", SessionID(callID)),
+		slog.Int("callbackCount", count),
+		slog.String("result", result),
+	}
 	if reason != "" {
 		attrs = append(attrs, slog.String("reason", reason))
 	}
@@ -102,6 +108,13 @@ func (s *Syncer) record(callID uuid.UUID, count int, result, reason, taskID stri
 		attrs = append(attrs, slog.String("taskId", taskID))
 	}
 	s.log.LogAttrs(context.Background(), level, "RClaw callback sync", attrs...)
+}
+
+// SessionID is the RClaw conversation id for a call: the call UUID as 32
+// lowercase hex digits. It is derived from the call id, so every attempt for
+// the same call addresses the same conversation.
+func SessionID(callID uuid.UUID) string {
+	return hex.EncodeToString(callID[:])
 }
 
 var (

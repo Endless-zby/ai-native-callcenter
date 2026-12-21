@@ -146,7 +146,7 @@ func readEnvelope[T any](resp *http.Response, into *T) error {
 
 func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskID, result, reason string) {
 	trace := callID.String()
-	sessionID := hex.EncodeToString(callID[:])
+	sessionID := SessionID(callID)
 	if c.cfg.FixedPlatformID != "" && platformID != c.cfg.FixedPlatformID {
 		return "", "SKIPPED", "FIXED_EXECUTOR_PLATFORM_MISMATCH"
 	}
