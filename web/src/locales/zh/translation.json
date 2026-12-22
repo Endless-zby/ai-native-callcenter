@@ -56,6 +56,7 @@
     "extensions": "分机",
     "numbers": "号码",
     "callbacks": "回访任务",
+    "workOrders": "工单列表",
     "agentIdentities": "坐席与话机",
     "webhooks": "Webhook",
     "scheduledTasks": "定时任务",
@@ -1742,5 +1743,34 @@
     "empty": "还没有配置提示音。",
     "delete": "删除提示音",
     "actions": "操作"
+  },
+  "workOrders": {
+    "hint": "通话结束后按客户需求从回访重构的工单；可查看分类、任务和机器人送物状态。",
+    "empty": "暂无工单。新工单会在电话挂断并完成回访处理后出现。",
+    "createdAt": "创建时间",
+    "number": "号码",
+    "message": "工单内容",
+    "category": "分类",
+    "taskStatus": "任务状态",
+    "robotDeliveryStatus": "机器人送物状态",
+    "legacyStatus": "回访状态",
+    "handledBy": "处理人",
+    "allCategories": "全部分类",
+    "allTaskStatuses": "全部任务状态",
+    "note": "回访状态列暂未启用。任务状态由外部任务系统按通话回写；机器人的送物状态来自该通话的配送单。",
+    "categories": {
+      "DELIVERY": "送物",
+      "ROOM_SERVICE": "客房服务",
+      "FACILITY_REPAIR": "设施报修",
+      "COMPLAINT": "投诉处理",
+      "BOOKING_INQUIRY": "预订咨询",
+      "OTHER": "其他"
+    },
+    "taskStatuses": {
+      "PENDING_RECEIPT": "待受理",
+      "IN_PROGRESS": "进行中",
+      "DONE": "已完成",
+      "EXCEPTION": "异常"
+    }
   }
 }

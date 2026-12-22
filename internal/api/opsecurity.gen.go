@@ -497,6 +497,11 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"config:read"},
 		KeyScopes:     []string{"config:read"},
 	},
+	"GET /work-orders": {
+		OperationID:   "listWorkOrders",
+		SessionScopes: []string{"workorders:read"},
+		KeyScopes:     []string{"workorders:read"},
+	},
 	"PATCH /api-keys/{keyId}": {
 		OperationID:   "updateAPIKey",
 		SessionScopes: []string{"keys:manage"},
@@ -832,6 +837,11 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		IsAnonymous:   true,
 		SessionScopes: nil,
 		KeyScopes:     nil,
+	},
+	"POST /work-orders/task-status": {
+		OperationID:   "setWorkOrderTaskStatuses",
+		SessionScopes: nil,
+		KeyScopes:     []string{"workorders:write"},
 	},
 	"PUT /agents/{agentId}": {
 		OperationID:   "updateAgent",

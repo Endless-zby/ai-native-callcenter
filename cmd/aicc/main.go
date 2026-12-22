@@ -48,6 +48,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/transcript"
 	"github.com/rasonyang/ai-native-callcenter/internal/voice"
 	"github.com/rasonyang/ai-native-callcenter/internal/webhook"
+	"github.com/rasonyang/ai-native-callcenter/internal/workorder"
 	"github.com/rasonyang/ai-native-callcenter/web"
 )
 
@@ -517,8 +518,10 @@ func run() error {
 		slog.Warn(keenon.LogPrefix+"no outbound room mapping", "error", err)
 	}
 	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default(), onCallbackReconciled)
+	workOrderGenerator := workorder.New(st.Ledger(), st, slog.Default())
 	hotelDelivery := keenon.NewDispatch(keenon.New(slog.Default()), st.Pool, st.Ledger(), workOrders, callbackRepair, slog.Default())
 	go callbackRepair.Run(ctx)
+	go workOrderGenerator.Run(ctx)
 	go hotelDelivery.Run(ctx)
 
 	// Every connection between the parts, in one place that a test can drive
@@ -534,6 +537,7 @@ func run() error {
 		WrapUps:            st.Ledger(),
 		Drafter:            wrapUpDrafter(cfg, st.Ledger(), hub, os.Getenv, slog.Default()),
 		CallbackReconciler: callbackRepair,
+		WorkOrderGenerator: workOrderGenerator,
 		Transcripts:        transcripts,
 		Audiences:          transcripts,
 		Taps:               tap,

@@ -54,6 +54,7 @@
     "extensions": "Extensions",
     "numbers": "Numbers",
     "callbacks": "Callbacks",
+    "workOrders": "Work orders",
     "agentIdentities": "Agents & Phones",
     "myCalls": "My Calls",
     "contacts": "Contacts",
@@ -1753,5 +1754,34 @@
     "empty": "No prompts configured.",
     "delete": "Delete prompt",
     "actions": "Actions"
+  },
+  "workOrders": {
+    "hint": "Work orders reconstructed from callbacks by customer need after a call ends. Shows category, task status and the robot delivery status.",
+    "empty": "No work orders yet. New ones appear after a call ends and its callbacks are final.",
+    "createdAt": "Created",
+    "number": "Number",
+    "message": "Work order",
+    "category": "Category",
+    "taskStatus": "Task status",
+    "robotDeliveryStatus": "Robot delivery",
+    "legacyStatus": "Callback status",
+    "handledBy": "Handled by",
+    "allCategories": "All categories",
+    "allTaskStatuses": "All task statuses",
+    "note": "Callback status is reserved and not active yet. Task status is written by the external task system per call; robot delivery status comes from that call's delivery order.",
+    "categories": {
+      "DELIVERY": "Delivery",
+      "ROOM_SERVICE": "Room service",
+      "FACILITY_REPAIR": "Facility repair",
+      "COMPLAINT": "Complaint",
+      "BOOKING_INQUIRY": "Booking inquiry",
+      "OTHER": "Other"
+    },
+    "taskStatuses": {
+      "PENDING_RECEIPT": "Pending receipt",
+      "IN_PROGRESS": "In progress",
+      "DONE": "Done",
+      "EXCEPTION": "Exception"
+    }
   }
 }

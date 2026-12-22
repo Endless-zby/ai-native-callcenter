@@ -100,6 +100,12 @@ const (
 
 	// ScopeUsersWrite — Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.
 	ScopeUsersWrite = "users:write"
+
+	// ScopeWorkordersRead — Read work orders reconstructed from finished calls.
+	ScopeWorkordersRead = "workorders:read"
+
+	// ScopeWorkordersWrite — Set the task status of every work order of a call, in one idempotent callback.
+	ScopeWorkordersWrite = "workorders:write"
 )
 
 // AllScopes is the complete vocabulary, sorted by name.
@@ -134,6 +140,8 @@ var AllScopes = []string{
 	ScopeTestnumbersRead,
 	ScopeTestnumbersWrite,
 	ScopeUsersWrite,
+	ScopeWorkordersRead,
+	ScopeWorkordersWrite,
 }
 
 // ScopeDescriptions is what each scope means, as the contract states it.
@@ -168,6 +176,8 @@ var ScopeDescriptions = map[string]string{
 	ScopeTestnumbersRead:     "Read the list of test numbers.",
 	ScopeTestnumbersWrite:    "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
 	ScopeUsersWrite:          "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.",
+	ScopeWorkordersRead:      "Read work orders reconstructed from finished calls.",
+	ScopeWorkordersWrite:     "Set the task status of every work order of a call, in one idempotent callback.",
 }
 
 // IsScope reports whether name is in the vocabulary. An unknown name is

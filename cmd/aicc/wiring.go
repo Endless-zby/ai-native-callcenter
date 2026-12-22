@@ -114,6 +114,10 @@ type composition struct {
 	// drained. It persists work and returns; the call actor never waits on a
 	// model.
 	CallbackReconciler callbackReconcileEnqueuer
+	// WorkOrderGenerator reconstructs non-AI calls after their last leg ends.
+	// Calls that ran the bot are queued by callback reconciliation reaching a
+	// terminal state instead, so they never see a half-reconciled callback set.
+	WorkOrderGenerator callbackReconcileEnqueuer
 	Transcripts        transcriptRegistry
 	Audiences          telephony.Audiences
 	Taps               telephony.Tapper
@@ -239,6 +243,10 @@ func (c composition) connect() {
 		c.Registry.OnCallFinished = enqueueCallbackReconcileWithCall(
 			c.Registry.OnCallFinished, c.CallbackReconciler, c.Log)
 	}
+	if c.WorkOrderGenerator != nil {
+		c.Registry.OnCallFinished = enqueueWorkOrdersWithCall(
+			c.Registry.OnCallFinished, c.WorkOrderGenerator, c.Log)
+	}
 
 	// A line on a DID is held until the call's last leg is gone, on whichever
 	// of the two hooks ends the call: finished (the last party released) or
@@ -265,6 +273,32 @@ func (c composition) connect() {
 
 type callbackReconcileEnqueuer interface {
 	Enqueue(context.Context, uuid.UUID) error
+}
+
+// enqueueWorkOrdersWithCall queues calls that did not run the bot.  A bot
+// call's generation job is inserted by the database when callback
+// reconciliation becomes terminal, which is the point its callback set is
+// final.  Calling Enqueue for such a call here would race that reconciliation.
+func enqueueWorkOrdersWithCall(prior func(telephony.Snapshot), generator callbackReconcileEnqueuer,
+	log *slog.Logger) func(telephony.Snapshot) {
+	if log == nil {
+		log = slog.Default()
+	}
+	return func(snap telephony.Snapshot) {
+		if prior != nil {
+			prior(snap)
+		}
+		if snap.Bot.IsSessionStarted {
+			return
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := generator.Enqueue(ctx, snap.CallID); err != nil {
+				log.Error("could not enqueue work order generation", "callId", snap.CallID, "error", err)
+			}
+		}()
+	}
 }
 
 func enqueueCallbackReconcileWithCall(prior func(telephony.Snapshot), reconciler callbackReconcileEnqueuer,
