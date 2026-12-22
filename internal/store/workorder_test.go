@@ -154,3 +154,29 @@ func TestRobotDeliveryStatusUpdatesOnlyDeliveryWorkOrders(t *testing.T) {
 		t.Fatalf("update sync: delivery=%v", deliveryStatus)
 	}
 }
+
+func TestMissingHistoricalWorkOrderJobsAreQueuedOnce(t *testing.T) {
+	_, _, pool := workspaceStore(t)
+	ledger := &LedgerStore{q: queries.New(pool), pool: pool}
+	ctx := context.Background()
+	callID := uuid.Must(uuid.NewV7())
+	ended := time.Now().UTC().Truncate(time.Second)
+	if err := ledger.InsertCDR(ctx, CDR{
+		CallID: callID, StartedAt: ended.Add(-30 * time.Second), EndedAt: ended,
+		CallType: "INBOUND", Language: "zh", FromNumber: "13800138000", ToNumber: "1001",
+		Status: CDRStatusAnswered, HangupCause: "NORMAL_CLEARING",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.InsertCallback(ctx, &callID, nil, "13800138000", "送两瓶水"); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := ledger.EnqueueMissingWorkOrderGenerations(ctx)
+	if err != nil || queued != 1 {
+		t.Fatalf("first backfill = %d, %v", queued, err)
+	}
+	queued, err = ledger.EnqueueMissingWorkOrderGenerations(ctx)
+	if err != nil || queued != 0 {
+		t.Fatalf("second backfill = %d, %v", queued, err)
+	}
+}

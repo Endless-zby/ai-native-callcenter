@@ -40,6 +40,7 @@ func ModelName() string { return textModelName }
 
 type Ledger interface {
 	EnqueueWorkOrderGeneration(context.Context, uuid.UUID) error
+	EnqueueMissingWorkOrderGenerations(context.Context) (int64, error)
 	ListTranscript(context.Context, uuid.UUID) ([]store.TranscriptLine, error)
 	ListCallbacks(context.Context, string, *uuid.UUID, int, int) ([]store.Callback, int64, error)
 	ClaimWorkOrderGeneration(context.Context, string, time.Time, int) (store.WorkOrderGenerationClaim, bool, error)
@@ -99,6 +100,11 @@ func (s *Service) Enqueue(ctx context.Context, callID uuid.UUID) error {
 }
 
 func (s *Service) Run(ctx context.Context) {
+	if n, err := s.ledger.EnqueueMissingWorkOrderGenerations(ctx); err != nil {
+		s.log.ErrorContext(ctx, "cannot enqueue historical work order generations", "error", err)
+	} else if n > 0 {
+		s.log.InfoContext(ctx, "queued historical work order generations", "jobs", n)
+	}
 	ticker := time.NewTicker(defaultPoll)
 	defer ticker.Stop()
 	for {

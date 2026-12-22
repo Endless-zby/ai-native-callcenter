@@ -85,6 +85,38 @@ func (q *Queries) CountWorkOrders(ctx context.Context, arg CountWorkOrdersParams
 	return count, err
 }
 
+const enqueueMissingWorkOrderGenerations = `-- name: EnqueueMissingWorkOrderGenerations :execrows
+INSERT INTO work_order_generation_jobs (call_id)
+SELECT c.call_id
+FROM callbacks c
+JOIN cdrs d ON d.call_id = c.call_id
+WHERE c.call_id IS NOT NULL
+  AND d.ended_at IS NOT NULL
+  AND btrim(c.message) <> ''
+  AND NOT EXISTS (
+      SELECT 1 FROM callback_reconcile_jobs r
+      WHERE r.call_id = c.call_id AND r.status IN ('PENDING', 'RUNNING', 'RETRY')
+  )
+  AND (
+      d.flow_id IS NULL
+      OR d.bot_sec = 0
+      OR EXISTS (
+          SELECT 1 FROM callback_reconcile_jobs r
+          WHERE r.call_id = c.call_id AND r.status IN ('DONE', 'FAILED')
+      )
+  )
+GROUP BY c.call_id
+ON CONFLICT (call_id) DO NOTHING
+`
+
+func (q *Queries) EnqueueMissingWorkOrderGenerations(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, enqueueMissingWorkOrderGenerations)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const enqueueWorkOrderGeneration = `-- name: EnqueueWorkOrderGeneration :exec
 
 INSERT INTO work_order_generation_jobs (call_id)
