@@ -661,6 +661,41 @@ type WebhookSubscription struct {
 	BodyTemplate   string             `json:"bodyTemplate"`
 }
 
+type WorkOrder struct {
+	ID                  uuid.UUID          `json:"id"`
+	CallID              uuid.UUID          `json:"callId"`
+	QueueID             *uuid.UUID         `json:"queueId"`
+	PhoneNumber         string             `json:"phoneNumber"`
+	Message             string             `json:"message"`
+	Category            string             `json:"category"`
+	Status              *string            `json:"status"`
+	TaskStatus          string             `json:"taskStatus"`
+	RobotDeliveryStatus *string            `json:"robotDeliveryStatus"`
+	CreatedAt           pgtype.Timestamptz `json:"createdAt"`
+	HandledBy           *uuid.UUID         `json:"handledBy"`
+	HandledAt           pgtype.Timestamptz `json:"handledAt"`
+	LastAttemptCallID   *uuid.UUID         `json:"lastAttemptCallId"`
+	LastAttemptAt       pgtype.Timestamptz `json:"lastAttemptAt"`
+	LastAttemptStatus   *string            `json:"lastAttemptStatus"`
+}
+
+type WorkOrderGenerationJob struct {
+	CallID        uuid.UUID          `json:"callId"`
+	Status        string             `json:"status"`
+	Attempts      int32              `json:"attempts"`
+	NextAttemptAt pgtype.Timestamptz `json:"nextAttemptAt"`
+	WorkerID      string             `json:"workerId"`
+	ClaimToken    *uuid.UUID         `json:"claimToken"`
+	LeaseUntil    pgtype.Timestamptz `json:"leaseUntil"`
+	PromptVersion string             `json:"promptVersion"`
+	Model         string             `json:"model"`
+	TaskStatus    string             `json:"taskStatus"`
+	LastError     string             `json:"lastError"`
+	CreatedAt     pgtype.Timestamptz `json:"createdAt"`
+	StartedAt     pgtype.Timestamptz `json:"startedAt"`
+	CompletedAt   pgtype.Timestamptz `json:"completedAt"`
+}
+
 type WrapUp struct {
 	CallID               uuid.UUID          `json:"callId"`
 	AgentID              uuid.UUID          `json:"agentId"`

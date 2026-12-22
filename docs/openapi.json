@@ -46,7 +46,9 @@
     "switch:read": "Read the switch's SIP registrations, gateways and static dialplan, and test a number against them.",
     "testnumbers:read": "Read the list of test numbers.",
     "testnumbers:write": "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
-    "users:write": "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege."
+    "users:write": "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.",
+    "workorders:read": "Read work orders reconstructed from finished calls.",
+    "workorders:write": "Set the task status of every work order of a call, in one idempotent callback."
   },
   "tags": [
     {
@@ -84,6 +86,10 @@
     {
       "name": "callbacks",
       "description": "Promises to call back: taken by the bot, kept by agents."
+    },
+    {
+      "name": "workorders",
+      "description": "Work orders reconstructed from a finished call's callbacks."
     },
     {
       "name": "contacts",
@@ -5559,6 +5565,141 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/work-orders": {
+      "get": {
+        "operationId": "listWorkOrders",
+        "tags": [
+          "workorders"
+        ],
+        "summary": "Page reconstructed work orders",
+        "description": "Work orders generated from finished calls, newest first. The reserved callback status is returned as null; taskStatus is the callback-updated dispatch state. Filters combine with AND.",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Omitted or empty returns every category.",
+            "schema": {
+              "$ref": "#/components/schemas/WorkOrderCategory"
+            }
+          },
+          {
+            "name": "taskStatus",
+            "in": "query",
+            "description": "Omitted or empty returns every task status.",
+            "schema": {
+              "$ref": "#/components/schemas/WorkOrderTaskStatus"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of work orders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "workorders:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "workorders:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/work-orders/task-status": {
+      "post": {
+        "operationId": "setWorkOrderTaskStatuses",
+        "tags": [
+          "workorders"
+        ],
+        "summary": "Set task status by call",
+        "description": "Sets every work order of each named call to the same task status. The whole batch commits atomically; repeating the same status is harmless. This is a machine callback authenticated with a Bearer API key carrying workorders:write.",
+        "security": [
+          {
+            "apiKeyBearer": [
+              "workorders:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWorkOrderTaskStatusesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The batch was applied to every work order of the named calls.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetWorkOrderTaskStatusesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -12718,6 +12859,183 @@
         "required": [
           "items",
           "total"
+        ]
+      },
+      "WorkOrderCategory": {
+        "type": "string",
+        "enum": [
+          "DELIVERY",
+          "ROOM_SERVICE",
+          "FACILITY_REPAIR",
+          "COMPLAINT",
+          "BOOKING_INQUIRY",
+          "OTHER"
+        ]
+      },
+      "WorkOrderTaskStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING_RECEIPT",
+          "IN_PROGRESS",
+          "DONE",
+          "EXCEPTION"
+        ]
+      },
+      "WorkOrder": {
+        "type": "object",
+        "description": "A task reconstructed from one or more callbacks of a finished call. It is independent of the callback rows and may be more or fewer than they are.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "queueId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phoneNumber": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/WorkOrderCategory"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reserved callback status column. Exists on the row and is always null for now; taskStatus is the implemented workflow field."
+          },
+          "taskStatus": {
+            "$ref": "#/components/schemas/WorkOrderTaskStatus"
+          },
+          "robotDeliveryStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PENDING",
+              "SUBMITTING",
+              "SUBMITTED",
+              "QUEUED",
+              "GOING_TO_PICKUP",
+              "AT_PICKUP",
+              "WAITING_FOR_DELIVERY",
+              "DELIVERING",
+              "AT_ROOM",
+              "COMPLETED",
+              "FAILED",
+              "CANCELED",
+              "NEEDS_REVIEW",
+              "SKIPPED",
+              null
+            ],
+            "description": "The call's robot delivery status, shown on DELIVERY work orders. It is null when there is no delivery order or for other categories."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handledBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "handledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastAttemptCallId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastAttemptStatus": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "callId",
+          "phoneNumber",
+          "message",
+          "category",
+          "status",
+          "taskStatus",
+          "robotDeliveryStatus",
+          "createdAt"
+        ]
+      },
+      "WorkOrderList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrder"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "WorkOrderTaskStatusUpdate": {
+        "type": "object",
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskStatus": {
+            "$ref": "#/components/schemas/WorkOrderTaskStatus"
+          }
+        },
+        "required": [
+          "callId",
+          "taskStatus"
+        ]
+      },
+      "SetWorkOrderTaskStatusesRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderTaskStatusUpdate"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SetWorkOrderTaskStatusesResult": {
+        "type": "object",
+        "properties": {
+          "updatedWorkOrders": {
+            "type": "integer",
+            "description": "How many work orders belong to the updated calls. Calls still waiting for reconstruction count zero here but keep the new status for their future rows."
+          }
+        },
+        "required": [
+          "updatedWorkOrders"
         ]
       },
       "CallbackReconciliationStatus": {

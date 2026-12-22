@@ -1489,6 +1489,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page reconstructed work orders
+         * @description Work orders generated from finished calls, newest first. The reserved callback status is returned as null; taskStatus is the callback-updated dispatch state. Filters combine with AND.
+         */
+        get: operations["listWorkOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-orders/task-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set task status by call
+         * @description Sets every work order of each named call to the same task status. The whole batch commits atomically; repeating the same status is harmless. This is a machine callback authenticated with a Bearer API key carrying workorders:write.
+         */
+        post: operations["setWorkOrderTaskStatuses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contacts": {
         parameters: {
             query?: never;
@@ -3668,6 +3708,57 @@ export interface components {
             items: components["schemas"]["Callback"][];
             /** @description Total rows matching the status and callId filters, regardless of limit and offset, for paging. */
             total: number;
+        };
+        /** @enum {string} */
+        WorkOrderCategory: "DELIVERY" | "ROOM_SERVICE" | "FACILITY_REPAIR" | "COMPLAINT" | "BOOKING_INQUIRY" | "OTHER";
+        /** @enum {string} */
+        WorkOrderTaskStatus: "PENDING_RECEIPT" | "IN_PROGRESS" | "DONE" | "EXCEPTION";
+        /** @description A task reconstructed from one or more callbacks of a finished call. It is independent of the callback rows and may be more or fewer than they are. */
+        WorkOrder: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            callId: string;
+            /** Format: uuid */
+            queueId?: string;
+            phoneNumber: string;
+            message: string;
+            category: components["schemas"]["WorkOrderCategory"];
+            /** @description Reserved callback status column. Exists on the row and is always null for now; taskStatus is the implemented workflow field. */
+            status: string | null;
+            taskStatus: components["schemas"]["WorkOrderTaskStatus"];
+            /**
+             * @description The call's robot delivery status, shown on DELIVERY work orders. It is null when there is no delivery order or for other categories.
+             * @enum {string|null}
+             */
+            robotDeliveryStatus: "PENDING" | "SUBMITTING" | "SUBMITTED" | "QUEUED" | "GOING_TO_PICKUP" | "AT_PICKUP" | "WAITING_FOR_DELIVERY" | "DELIVERING" | "AT_ROOM" | "COMPLETED" | "FAILED" | "CANCELED" | "NEEDS_REVIEW" | "SKIPPED" | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            handledBy?: string;
+            /** Format: date-time */
+            handledAt?: string;
+            /** Format: uuid */
+            lastAttemptCallId?: string;
+            /** Format: date-time */
+            lastAttemptAt?: string;
+            lastAttemptStatus?: string;
+        };
+        WorkOrderList: {
+            items: components["schemas"]["WorkOrder"][];
+            total: number;
+        };
+        WorkOrderTaskStatusUpdate: {
+            /** Format: uuid */
+            callId: string;
+            taskStatus: components["schemas"]["WorkOrderTaskStatus"];
+        };
+        SetWorkOrderTaskStatusesRequest: {
+            items: components["schemas"]["WorkOrderTaskStatusUpdate"][];
+        };
+        SetWorkOrderTaskStatusesResult: {
+            /** @description How many work orders belong to the updated calls. Calls still waiting for reconstruction count zero here but keep the new status for their future rows. */
+            updatedWorkOrders: number;
         };
         /** @enum {string} */
         CallbackReconciliationStatus: "PENDING" | "RUNNING" | "RETRY" | "DONE" | "FAILED";
@@ -7792,6 +7883,65 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listWorkOrders: {
+        parameters: {
+            query?: {
+                /** @description Omitted or empty returns every category. */
+                category?: components["schemas"]["WorkOrderCategory"];
+                /** @description Omitted or empty returns every task status. */
+                taskStatus?: components["schemas"]["WorkOrderTaskStatus"];
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of work orders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setWorkOrderTaskStatuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWorkOrderTaskStatusesRequest"];
+            };
+        };
+        responses: {
+            /** @description The batch was applied to every work order of the named calls. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetWorkOrderTaskStatusesResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -419,6 +419,8 @@ func (s *Server) router() chi.Router {
 					private.Post("/callbacks/{callbackId}/claim", op.ClaimCallback)
 					private.Post("/callbacks/{callbackId}/release", op.ReleaseCallback)
 					private.Post("/callbacks/{callbackId}/complete", op.CompleteCallback)
+					private.Get("/work-orders", op.ListWorkOrders)
+					private.Post("/work-orders/task-status", op.SetWorkOrderTaskStatuses)
 				}
 
 				if s.contacts != nil {

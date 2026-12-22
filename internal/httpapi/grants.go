@@ -68,6 +68,7 @@ var supervisorScopes = sorted(append([]string{
 	api.ScopeReportsRead,
 	api.ScopeTestnumbersRead,
 	api.ScopeTestnumbersWrite,
+	api.ScopeWorkordersRead,
 }, agentScopes...))
 
 func sorted(s []string) []string {

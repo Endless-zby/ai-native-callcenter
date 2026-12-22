@@ -401,6 +401,32 @@ func TestConnectMakesEveryConnection(t *testing.T) {
 		}
 	})
 
+	t.Run("a finished non-AI call queues work-order generation, a bot call waits for its reconciliation", func(t *testing.T) {
+		with := newWiringFixture(t)
+		calls := make(chan uuid.UUID, 2)
+		with.comp.WorkOrderGenerator = fakeCallbackReconciler{calls: calls}
+		with.comp.connect()
+		callID := uuid.Must(uuid.NewV7())
+		with.registry.OnCallFinished(telephony.Snapshot{CallID: callID})
+		select {
+		case got := <-calls:
+			if got != callID {
+				t.Errorf("enqueued %s, want %s", got, callID)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("work-order generation was not enqueued for the finished call")
+		}
+
+		botCallID := uuid.Must(uuid.NewV7())
+		with.registry.OnCallFinished(telephony.Snapshot{CallID: botCallID,
+			Bot: telephony.BotShare{IsSessionStarted: true}})
+		select {
+		case got := <-calls:
+			t.Fatalf("a bot call was queued directly instead of waiting for callback reconciliation: %s", got)
+		case <-time.After(100 * time.Millisecond):
+		}
+	})
+
 	t.Run("a retired call detaches its taps without displacing what listened", func(t *testing.T) {
 		callID := uuid.Must(uuid.NewV7())
 		f.registry.OnCallRetired(callID)
