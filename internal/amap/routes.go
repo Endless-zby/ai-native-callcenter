@@ -2,7 +2,10 @@
 
 package amap
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 func readRoutes(doc map[string]any, mode string) ([]Route, error) {
 	route := object(doc["route"])
@@ -37,6 +40,9 @@ func readRoutes(doc map[string]any, mode string) ([]Route, error) {
 				if len(lines) > 0 {
 					line := object(lines[0])
 					step := Step{Kind: "TRANSIT", Line: text(line["name"]), Direction: text(line["final_station"]), BoardAt: text(object(line["departure_stop"])["name"]), AlightAt: text(object(line["arrival_stop"])["name"]), StopCount: number(line["via_num"]) + 1, Entrance: text(object(s["entrance"])["name"]), Exit: text(object(s["exit"])["name"])}
+					if step.Direction == "" {
+						step.Direction = lineDirection(step.Line)
+					}
 					if step.Line == "" || step.BoardAt == "" || step.AlightAt == "" {
 						isComplete = false
 						break
@@ -74,4 +80,17 @@ func readRoutes(doc map[string]any, mode string) ([]Route, error) {
 		}
 	}
 	return routes, nil
+}
+
+func lineDirection(line string) string {
+	line = strings.TrimSpace(line)
+	if !strings.HasSuffix(line, ")") && !strings.HasSuffix(line, "）") {
+		return ""
+	}
+	for _, separator := range []string{"--", "→"} {
+		if i := strings.LastIndex(line, separator); i >= 0 {
+			return strings.TrimSpace(strings.TrimRight(line[i+len(separator):], ")）"))
+		}
+	}
+	return ""
 }

@@ -352,17 +352,35 @@ Publishing without the secret is refused.
 The parameter schema should expose `action` (`NEARBY`, `PLACE`, `ROUTE`),
 `keyword`, `category` (`ALL`, `ATTRACTION`, `ENTERTAINMENT`, `FOOD`, `SHOPPING`,
 `PHARMACY`, `HOSPITAL`, `SUBWAY`), `origin`, `destination` and `mode`
-(`TRANSIT`, `DRIVING`, `WALKING`). Nearby searches default to the hotel's
-2000-metre circle; an explicit origin resolves a different centre. Place
-searches use the configured city. Routes default to transit and a hotel
-origin. Endpoints accept names, `HOTEL` or a previously returned `POI:<id>`.
-Multiple candidates return `NEEDS_CLARIFICATION`, never an arbitrary route.
+(`TRANSIT`, `DRIVING`, `WALKING`). Optional `city` (place searches),
+`originCity` and `destinationCity` override the hotel city. `searchScope`
+defaults to `HOTEL_CITY`; use `NATIONWIDE` only for a clearly named outside
+destination whose city is unknown, not an ambiguous local abbreviation.
+An explicit city takes precedence over the scope. Nearby searches default to
+the hotel's 2000-metre circle; an explicit origin resolves a different centre.
+Routes default to transit and a hotel origin. Endpoints accept names, `HOTEL`
+or a returned place `ref` (`POI:<id>`); bare provider POI IDs are accepted as
+detail lookups too, never keyword searches. A unique canonical facility name
+can match its main POI rather than an entrance or terminal. Distinct branches
+and equally matching places return `NEEDS_CLARIFICATION`, never an arbitrary route.
+Explicit city-level endpoints use a geocoded city-centre reference marked
+`isApproximate`; disclose that the route is not from an exact street address.
 Missing results return `NO_RESULT`; upstream errors return `UNAVAILABLE`
 without upstream error text or credentials. None of these makes a work order
 or transfers the call.
 
 The model receives a `map` object with source and query time, at most five
-places or two compact routes, and `distanceType` (`STRAIGHT_LINE` or `ROUTE`).
+places or one compact route, and `distanceType` (`STRAIGHT_LINE` or `ROUTE`).
+Set `isDetailed: true` only for requested follow-up navigation or alternatives;
+this exposes at most two routes and bounded driving steps. Default driving
+results contain distance and duration without turn-by-turn instructions.
+`stage` distinguishes `VALIDATION`, `PLACE_RESOLUTION`, `PLACE_SEARCH` and
+`ROUTE_PLANNING`; `nextAction` and a per-result hint steer the response. A
+missing or ambiguous place does not mean a route was unavailable. A transit
+lookup without a supported route offers a driving query only with the caller's
+agreement, never an inferred driving time. `MAP_QUERY_COMPLETED` logs the stage,
+status, matched endpoints and route totals; tool arguments and answers remain
+in the call transcript. No map credential is included in either.
 Map content is model-only; only `status` is recorded as a result slot. Route
 durations and fares are estimates at query time, not guarantees of current
 operations or availability. Surface `hasMoreSteps` as an overview rather than

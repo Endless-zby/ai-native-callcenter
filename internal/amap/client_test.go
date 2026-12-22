@@ -133,7 +133,7 @@ func TestMapDrivingAndWalkingAreBounded(t *testing.T) {
 				encoded, _ := json.Marshal(map[string]any{"status": "1", "route": map[string]any{"paths": []map[string]any{{"distance": "2000", "duration": "400", "steps": steps}}}})
 				return response(string(encoded)), nil
 			})
-			a := c.Query(t.Context(), config(), Query{Action: "ROUTE", Origin: "HOTEL", Destination: "HOTEL", Mode: mode})
+			a := c.Query(t.Context(), config(), Query{Action: "ROUTE", Origin: "HOTEL", Destination: "HOTEL", Mode: mode, IsDetailed: true})
 			if a.Status != "OK" || len(a.Routes) != 1 || len(a.Routes[0].Steps) != 10 || !a.Routes[0].HasMoreSteps {
 				t.Fatalf("answer=%+v", a)
 			}

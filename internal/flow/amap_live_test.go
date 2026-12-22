@@ -44,6 +44,11 @@ func TestLiveAMapHotelQueries(t *testing.T) {
 		`{"action":"ROUTE","origin":"贵阳北站","destination":"黔灵山公园","mode":"TRANSIT"}`,
 		`{"action":"ROUTE","origin":"贵阳北站","destination":"HOTEL","mode":"DRIVING"}`,
 		`{"action":"ROUTE","origin":"贵阳北站","destination":"HOTEL","mode":"WALKING"}`,
+		`{"action":"ROUTE","origin":"HOTEL","destination":"龙洞堡机场","mode":"TRANSIT"}`,
+		`{"action":"ROUTE","origin":"HOTEL","destination":"B03530Q58H","mode":"TRANSIT"}`,
+		`{"action":"ROUTE","origin":"HOTEL","destination":"B0FFLDNQ29","mode":"TRANSIT"}`,
+		`{"action":"ROUTE","origin":"贵阳","destination":"小七孔","searchScope":"NATIONWIDE","mode":"DRIVING"}`,
+		`{"action":"PLACE","keyword":"钟楼","city":"西安市"}`,
 	}
 	for _, raw := range queries {
 		var args map[string]any

@@ -65,19 +65,27 @@ func ValidLocation(value string) bool {
 }
 
 type Query struct {
-	Action      string `json:"action"`
-	Keyword     string `json:"keyword,omitempty"`
-	Category    string `json:"category,omitempty"`
-	Origin      string `json:"origin,omitempty"`
-	Destination string `json:"destination,omitempty"`
-	Mode        string `json:"mode,omitempty"`
+	City            string      `json:"city,omitempty"`
+	OriginCity      string      `json:"originCity,omitempty"`
+	DestinationCity string      `json:"destinationCity,omitempty"`
+	SearchScope     SearchScope `json:"searchScope,omitempty"`
+	IsDetailed      bool        `json:"isDetailed,omitempty"`
+	Action          string      `json:"action"`
+	Keyword         string      `json:"keyword,omitempty"`
+	Category        string      `json:"category,omitempty"`
+	Origin          string      `json:"origin,omitempty"`
+	Destination     string      `json:"destination,omitempty"`
+	Mode            string      `json:"mode,omitempty"`
 }
 
 type Place struct {
 	ID             string `json:"id,omitempty"`
+	Ref            string `json:"ref,omitempty"`
 	Name           string `json:"name"`
 	Address        string `json:"address,omitempty"`
 	City           string `json:"city,omitempty"`
+	District       string `json:"district,omitempty"`
+	IsApproximate  bool   `json:"isApproximate,omitempty"`
 	Location       string `json:"location,omitempty"`
 	DistanceMeters int    `json:"distanceMeters,omitempty"`
 	Category       string `json:"category,omitempty"`
@@ -103,23 +111,26 @@ type Route struct {
 	DurationSec    int    `json:"durationSec,omitempty"`
 	WalkingMeters  int    `json:"walkingMeters,omitempty"`
 	FareYuan       string `json:"fareYuan,omitempty"`
-	Steps          []Step `json:"steps"`
+	Steps          []Step `json:"steps,omitempty"`
 	HasMoreSteps   bool   `json:"hasMoreSteps,omitempty"`
 }
 
 type Answer struct {
-	Source       string  `json:"source"`
-	QueriedAt    string  `json:"queriedAt"`
-	Status       string  `json:"status"`
-	Message      string  `json:"message,omitempty"`
-	ErrorCode    string  `json:"errorCode,omitempty"`
-	Mode         string  `json:"mode,omitempty"`
-	DistanceType string  `json:"distanceType,omitempty"`
-	ClarifyField string  `json:"clarifyField,omitempty"`
-	Origin       *Place  `json:"origin,omitempty"`
-	Destination  *Place  `json:"destination,omitempty"`
-	Places       []Place `json:"places,omitempty"`
-	Routes       []Route `json:"routes,omitempty"`
+	Source       string     `json:"source"`
+	QueriedAt    string     `json:"queriedAt"`
+	Status       string     `json:"status"`
+	Stage        QueryStage `json:"stage"`
+	NextAction   NextAction `json:"nextAction"`
+	IsCrossCity  bool       `json:"isCrossCity,omitempty"`
+	Message      string     `json:"message,omitempty"`
+	ErrorCode    string     `json:"errorCode,omitempty"`
+	Mode         string     `json:"mode,omitempty"`
+	DistanceType string     `json:"distanceType,omitempty"`
+	ClarifyField string     `json:"clarifyField,omitempty"`
+	Origin       *Place     `json:"origin,omitempty"`
+	Destination  *Place     `json:"destination,omitempty"`
+	Places       []Place    `json:"places,omitempty"`
+	Routes       []Route    `json:"routes,omitempty"`
 }
 
 // Client uses the caller's policy-controlled transport. base is only replaced
@@ -130,14 +141,22 @@ type Client struct {
 	Key  string
 }
 
-func (c Client) Query(ctx context.Context, cfg Config, q Query) Answer {
-	a := Answer{Source: "AMAP", QueriedAt: time.Now().UTC().Format(time.RFC3339), Status: "INVALID_ARGUMENT"}
+func (c Client) Query(ctx context.Context, cfg Config, q Query) (a Answer) {
+	a = Answer{Source: "AMAP", QueriedAt: time.Now().UTC().Format(time.RFC3339), Status: "INVALID_ARGUMENT", Stage: QueryStageValidation}
+	defer func() { a.finish(q) }()
+	q.Keyword = strings.TrimSpace(q.Keyword)
+	q.Origin = strings.TrimSpace(q.Origin)
+	q.Destination = strings.TrimSpace(q.Destination)
 	if cfg.Validate() != nil {
 		a.Message = "Map configuration is invalid."
 		return a
 	}
-	if len(q.Keyword) > 256 || len(q.Origin) > 256 || len(q.Destination) > 256 {
+	if len(q.Keyword) > 256 || len(q.Origin) > 256 || len(q.Destination) > 256 || len(q.City) > 80 || len(q.OriginCity) > 80 || len(q.DestinationCity) > 80 {
 		a.Message = "Use shorter place names."
+		return a
+	}
+	if q.SearchScope != "" && q.SearchScope != SearchScopeHotelCity && q.SearchScope != SearchScopeNationwide {
+		a.Message = "Unknown search scope."
 		return a
 	}
 	if c.Key == "" {
@@ -188,7 +207,8 @@ func (c Client) Query(ctx context.Context, cfg Config, q Query) Answer {
 				anchor = "HOTEL"
 			}
 			var places []Place
-			places, err = c.resolve(ctx, cfg, anchor)
+			a.Stage = QueryStagePlaceResolution
+			places, err = c.resolve(ctx, cfg, anchor, q.OriginCity, q.SearchScope)
 			if err != nil {
 				break
 			}
@@ -207,9 +227,9 @@ func (c Client) Query(ctx context.Context, cfg Config, q Query) Answer {
 			params.Set("sortrule", "distance")
 			a.DistanceType = "STRAIGHT_LINE"
 		} else {
-			params.Set("city", cfg.City)
-			params.Set("citylimit", "true")
+			setSearchCity(params, cfg.City, q.City, q.SearchScope)
 		}
+		a.Stage = QueryStagePlaceSearch
 		var doc map[string]any
 		doc, err = c.get(ctx, path, params)
 		if err == nil {
@@ -236,11 +256,12 @@ func (c Client) Query(ctx context.Context, cfg Config, q Query) Answer {
 			return a
 		}
 		for _, endpoint := range []struct {
-			field, name string
-			target      **Place
-		}{{"origin", q.Origin, &a.Origin}, {"destination", q.Destination, &a.Destination}} {
+			field, name, city string
+			target            **Place
+		}{{"origin", q.Origin, q.OriginCity, &a.Origin}, {"destination", q.Destination, q.DestinationCity, &a.Destination}} {
 			var candidates []Place
-			candidates, err = c.resolve(ctx, cfg, endpoint.name)
+			a.Stage = QueryStagePlaceResolution
+			candidates, err = c.resolve(ctx, cfg, endpoint.name, endpoint.city, q.SearchScope)
 			if err != nil {
 				break
 			}
@@ -258,6 +279,8 @@ func (c Client) Query(ctx context.Context, cfg Config, q Query) Answer {
 		if err != nil {
 			break
 		}
+		a.Stage = QueryStageRoutePlanning
+		a.IsCrossCity = a.Origin.cityCode != "" && a.Destination.cityCode != "" && a.Origin.cityCode != a.Destination.cityCode && a.Origin.City != a.Destination.City
 		params := url.Values{"origin": {a.Origin.Location}, "destination": {a.Destination.Location}, "extensions": {"base"}}
 		path := "/v3/direction/" + strings.ToLower(q.Mode)
 		if q.Mode == "TRANSIT" {
@@ -294,36 +317,6 @@ func (c Client) Query(ctx context.Context, cfg Config, q Query) Answer {
 		a.Message = "Map lookup failed or timed out. Do not infer a route or retry automatically."
 	}
 	return a
-}
-
-func (c Client) resolve(ctx context.Context, cfg Config, name string) ([]Place, error) {
-	if name == "HOTEL" || name == cfg.HotelName {
-		return []Place{{Name: cfg.HotelName, City: cfg.City, Location: cfg.Location, cityCode: cfg.City}}, nil
-	}
-	params := url.Values{"keywords": {name}, "city": {cfg.City}, "citylimit": {"true"}, "offset": {"5"}, "extensions": {"base"}}
-	path := "/v3/place/text"
-	if strings.HasPrefix(name, "POI:") {
-		path = "/v3/place/detail"
-		params = url.Values{"id": {strings.TrimPrefix(name, "POI:")}, "extensions": {"base"}}
-	}
-	doc, err := c.get(ctx, path, params)
-	if err != nil {
-		return nil, err
-	}
-	places, err := readPlaces(doc, 5)
-	if err != nil {
-		return nil, err
-	}
-	var exact []Place
-	for _, p := range places {
-		if p.Name == name {
-			exact = append(exact, p)
-		}
-	}
-	if len(exact) > 0 {
-		return exact, nil
-	}
-	return places, nil
 }
 
 func (c Client) get(ctx context.Context, path string, params url.Values) (map[string]any, error) {
@@ -399,7 +392,7 @@ func readPlaces(doc map[string]any, limit int) ([]Place, error) {
 		if code == "" {
 			code = city
 		}
-		places = append(places, Place{ID: id, Name: name, Address: text(p["address"]), Location: location, City: city, Category: text(p["type"]), Phone: text(p["tel"]), DistanceMeters: number(p["distance"]), cityCode: code})
+		places = append(places, Place{ID: id, Ref: placeRef(id), Name: name, Address: text(p["address"]), District: text(p["adname"]), Location: location, City: city, Category: text(p["type"]), Phone: text(p["tel"]), DistanceMeters: number(p["distance"]), cityCode: code})
 		if len(places) == limit {
 			break
 		}

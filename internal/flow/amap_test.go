@@ -44,6 +44,34 @@ func TestAMapFlowDispatchKeepsQueriesOutOfWorkOrdersAndSlots(t *testing.T) {
 	if strings.Contains(logs.String(), "not-in-the-flow") || len(actions.messages) > 0 || len(actions.transfers) > 0 {
 		t.Fatal("query leaked a credential or caused a business action")
 	}
+	if !strings.Contains(logs.String(), "MAP_QUERY_COMPLETED") || !strings.Contains(logs.String(), "stage=PLACE_SEARCH") || !strings.Contains(out, "Follow map.status") {
+		t.Fatalf("missing map status guidance or diagnostics: output=%s logs=%s", out, logs.String())
+	}
+}
+
+func TestAMapFlowExplainsMissingPlaceWithoutOfferingAnInventedRoute(t *testing.T) {
+	spec, err := Load([]byte(amapFlow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := newTestBackend(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v3/place/detail" {
+			t.Errorf("POI id used as a keyword: %s", r.URL.Path)
+		}
+		_, _ = io.WriteString(w, `{"status":"1","pois":[]}`)
+	})
+	backend := NewBackend(server.URL, WithPinnedBase(), WithSecrets(func(string) (string, bool) { return "secret", true }))
+	actions := &fakeActions{}
+	r := NewRuntime(NewEngine(spec, LangZH, nil, nil), actions, backend, nil, nil)
+	out, _ := r.Dispatch(t.Context(), "query_map", `{"action":"ROUTE","destination":"B03530Q58H"}`)
+	for _, expected := range []string{`"stage":"PLACE_RESOLUTION"`, `"errorCode":"PLACE_NOT_FOUND"`, `"nextAction":"CLARIFY_PLACE"`, "not a no-route result"} {
+		if !strings.Contains(out, expected) {
+			t.Errorf("missing %s in %s", expected, out)
+		}
+	}
+	if len(actions.messages) != 0 || len(actions.transfers) != 0 {
+		t.Fatal("lookup performed a business action")
+	}
 }
 
 func TestAMapFlowValidationAndPublishSecrets(t *testing.T) {
