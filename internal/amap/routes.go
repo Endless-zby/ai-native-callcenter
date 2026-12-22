@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package amap
+
+import "errors"
+
+func readRoutes(doc map[string]any, mode string) ([]Route, error) {
+	route := object(doc["route"])
+	key := "paths"
+	if mode == "TRANSIT" {
+		key = "transits"
+	}
+	rows, ok := route[key].([]any)
+	if !ok {
+		return nil, errors.New("missing map routes")
+	}
+	var routes []Route
+	for _, row := range rows {
+		p := object(row)
+		r := Route{DistanceMeters: number(p["distance"]), DurationSec: number(p["duration"])}
+		if mode == "TRANSIT" {
+			r.FareYuan = text(p["cost"])
+			r.WalkingMeters = number(p["walking_distance"])
+			isComplete := true
+			for _, segment := range array(p["segments"]) {
+				s := object(segment)
+				// Do not turn a railway/taxi itinerary into an incomplete bus route.
+				if text(object(s["railway"])["id"]) != "" || text(object(s["railway"])["name"]) != "" || number(object(s["taxi"])["distance"]) > 0 {
+					isComplete = false
+					break
+				}
+				walk := object(s["walking"])
+				if number(walk["distance"]) > 0 {
+					r.Steps = append(r.Steps, Step{Kind: "WALK", DistanceMeters: number(walk["distance"])})
+				}
+				lines := array(object(s["bus"])["buslines"])
+				if len(lines) > 0 {
+					line := object(lines[0])
+					step := Step{Kind: "TRANSIT", Line: text(line["name"]), Direction: text(line["final_station"]), BoardAt: text(object(line["departure_stop"])["name"]), AlightAt: text(object(line["arrival_stop"])["name"]), StopCount: number(line["via_num"]) + 1, Entrance: text(object(s["entrance"])["name"]), Exit: text(object(s["exit"])["name"])}
+					if step.Line == "" || step.BoardAt == "" || step.AlightAt == "" {
+						isComplete = false
+						break
+					}
+					r.Steps = append(r.Steps, step)
+				}
+			}
+			if !isComplete || len(r.Steps) > 16 {
+				continue
+			}
+		} else {
+			for _, raw := range array(p["steps"]) {
+				step := object(raw)
+				instruction := text(step["instruction"])
+				if instruction == "" {
+					continue
+				}
+				if len(r.Steps) == 10 {
+					r.HasMoreSteps = true
+					break
+				}
+				kind := "DRIVE"
+				if mode == "WALKING" {
+					kind = "WALK"
+				}
+				r.Steps = append(r.Steps, Step{Kind: kind, Instruction: instruction, DistanceMeters: number(step["distance"])})
+			}
+		}
+		if len(r.Steps) == 0 || r.DistanceMeters == 0 || r.DurationSec == 0 {
+			continue
+		}
+		routes = append(routes, r)
+		if len(routes) == 2 {
+			break
+		}
+	}
+	return routes, nil
+}

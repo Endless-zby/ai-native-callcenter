@@ -228,6 +228,9 @@ func (s *Spec) validate() error {
 		if slices.Contains(BuiltinToolNames, name) {
 			report("tool %q is the name of a built-in tool", name)
 		}
+		if tool.AMap != nil && tool.Kind != ToolKindAMap {
+			report("tool %q declares amap but its kind is not amap", name)
+		}
 		switch tool.Kind {
 		case "", ToolKindHTTP:
 			if tool.Slot != "" || len(tool.Enum) > 0 {
@@ -248,8 +251,20 @@ func (s *Spec) validate() error {
 				report("tool %q is a slot tool and must not declare collect, which only an http tool has", name)
 			}
 			s.validateSlotTool(name, tool, slotOwners, report)
+		case ToolKindAMap:
+			if tool.HTTP != nil || tool.Slot != "" || len(tool.Enum) > 0 || tool.Collect != nil {
+				report("tool %q is an amap tool and must not declare http, slot, enum or collect", name)
+			}
+			if tool.AMap == nil {
+				report("tool %q needs amap configuration", name)
+			} else if err := tool.AMap.Validate(); err != nil {
+				report("tool %q: %s", name, err)
+			}
+			if len(tool.Parameters) == 0 || !json.Valid(tool.Parameters) {
+				report("tool %q needs valid parameters", name)
+			}
 		default:
-			report("tool %q has unknown kind %q; it is %q or %q", name, tool.Kind, ToolKindHTTP, ToolKindSlot)
+			report("tool %q has unknown kind %q; it is %q, %q or %q", name, tool.Kind, ToolKindHTTP, ToolKindSlot, ToolKindAMap)
 		}
 	}
 

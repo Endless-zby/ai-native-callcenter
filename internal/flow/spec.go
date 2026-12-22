@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/rasonyang/ai-native-callcenter/internal/amap"
 )
 
 // SpecVersion is the dialect this package reads.
@@ -426,6 +428,9 @@ const (
 	// outlives the model's own context and can be rendered back into a phase
 	// instruction, an announce, an HTTP body or a transition condition.
 	ToolKindSlot ToolKind = "slot"
+	// ToolKindAMap resolves places and plans routes through AMap, using the
+	// same outbound policy and wait-line lifecycle as HTTP tools.
+	ToolKindAMap ToolKind = "amap"
 )
 
 // MaxSlotValueLen bounds one recorded value, in characters. A slot tool
@@ -437,13 +442,14 @@ const MaxSlotValueLen = 256
 
 // Tool is a function the model may call.
 type Tool struct {
-	// Kind is "http" (the default) or "slot".
+	// Kind is "http" (the default), "slot" or "amap".
 	Kind        ToolKind `json:"kind,omitempty"`
 	Description Text     `json:"description"`
 	// Parameters is a JSON Schema object, passed to the model unchanged. A
 	// slot tool takes none of its own: its one argument is "value".
 	Parameters json.RawMessage `json:"parameters,omitempty"`
 	HTTP       *HTTPCall       `json:"http,omitempty"`
+	AMap       *amap.Config    `json:"amap,omitempty"`
 	// Slot is the slot a ToolKindSlot tool writes (slots.<Slot>).
 	Slot string `json:"slot,omitempty"`
 	// Enum, when set on a slot tool, is the only values it accepts, and is

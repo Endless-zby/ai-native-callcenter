@@ -84,7 +84,7 @@ Every user-facing string (`persona`, `instruction`, `announce`, tool `descriptio
 
 ### 2.4 A tool
 
-A declarative tool is by default an HTTP call to your backend (a second kind, the slot tool, records what the caller said and calls nothing: see 2.8). The model sees `description` and `parameters` (a JSON Schema object, passed to the model unchanged); the engine runs the `http` block.
+A declarative tool is by default an HTTP call to your backend. A slot tool records what the caller said without a call (2.8); an AMap tool resolves places and routes (2.9). The model sees `description` and `parameters` (a JSON Schema object, passed to the model unchanged); an HTTP tool runs the `http` block.
 
 | Field | Meaning |
 | --- | --- |
@@ -310,7 +310,7 @@ A fact the caller merely said ("my budget is 5000", "next month") lives only in 
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `"slot"`. Absent or `"http"` is an HTTP tool; anything else is a load error. |
+| `kind` | `"slot"`. Absent or `"http"` is an HTTP tool; `"amap"` is a map tool (2.9). Other values are load errors. |
 | `slot` | Required. The slot written: `slots.<slot>`. A single name of letters, digits and underscores, unique among slot tools, and never one the engine owns (`caller`, `did`, `entry`, `lang`, `node`, `turns`, `turnsWithoutTool`, `lastTool`, `result`, `userData`, `noInput`). |
 | `enum` | Optional. The only values accepted; passed to the model as the enum of its one argument. |
 | `description` | Required, bilingual like any tool. Say when to call it and when not to. |
@@ -337,6 +337,40 @@ Other slots you can read back:
 **Declared-slot rule, checked at load.** `{slots.x}` in an `instruction`, an `announce`, an `http.body`, an `http.path` or an `http.query` value, and the `slot` of a transition condition, must name something the flow can write, or the flow does not load (a typo would otherwise be heard on a call as an empty gap). The accepted names are: `caller`, `entry`, `did`, `lang`, `node`, `turns`, `turnsWithoutTool`, `lastTool`, `noInput.count`; `userData.<k>`; a slot tool's `slot`; a `collect` list's `slot` and `<slot>.count`; `<node>.visits` for a phase of the flow; `<tool>.calls` and `<tool>.ok`; `<tool>.<field>` where `field` is a key of that HTTP tool's `http.result`; `<tool>.args.<k>` where `k` is a declared parameter; and `result.<field>` for a field some tool maps (`ok` included). `persona` and `rules` are not rendered, so they are not checked.
 
 **Providers.** A slot is engine state, so it is exact in templates and HTTP bodies on every engine. Every engine (OpenAI, Qwen, the gateway and Doubao) re-pins at once: a changed instruction applies from the next reply, measured live on each. Even so, the model's own memory of an earlier turn is not a record, so keep the "never ask a recorded question again" rule cheap to obey, and carry a fact that must not be lost in an HTTP body rather than only in the prompt.
+
+### 2.9 AMap tools
+
+A tool with `kind: "amap"` uses the ordinary HTTP-tool wait line and outbound
+host policy, but resolves places and compacts routes inside the application.
+Its `amap` object requires `hotelName`, `city`, a GCJ-02 `location` in
+`longitude,latitude` form and `keySecret` (a secret name, never its value).
+`timeoutMs` bounds the entire query, including place resolution; its default
+is 10000 and the allowed range is 500–15000. Set
+`AICC_TOOL_SECRET_<keySecret>` on the deployment and allow `restapi.amap.com`.
+Publishing without the secret is refused.
+
+The parameter schema should expose `action` (`NEARBY`, `PLACE`, `ROUTE`),
+`keyword`, `category` (`ALL`, `ATTRACTION`, `ENTERTAINMENT`, `FOOD`, `SHOPPING`,
+`PHARMACY`, `HOSPITAL`, `SUBWAY`), `origin`, `destination` and `mode`
+(`TRANSIT`, `DRIVING`, `WALKING`). Nearby searches default to the hotel's
+2000-metre circle; an explicit origin resolves a different centre. Place
+searches use the configured city. Routes default to transit and a hotel
+origin. Endpoints accept names, `HOTEL` or a previously returned `POI:<id>`.
+Multiple candidates return `NEEDS_CLARIFICATION`, never an arbitrary route.
+Missing results return `NO_RESULT`; upstream errors return `UNAVAILABLE`
+without upstream error text or credentials. None of these makes a work order
+or transfers the call.
+
+The model receives a `map` object with source and query time, at most five
+places or two compact routes, and `distanceType` (`STRAIGHT_LINE` or `ROUTE`).
+Map content is model-only; only `status` is recorded as a result slot. Route
+durations and fares are estimates at query time, not guarantees of current
+operations or availability. Surface `hasMoreSteps` as an overview rather than
+complete turn-by-turn navigation. Transit itineraries with unsupported rail
+or taxi legs are omitted as a whole, not narrated with a missing leg. The
+application's existing wait-line mechanism is responsible for any waiting
+cue; do not add a competing model-generated filler.
+
 
 ## 3. What the platform already does for you
 

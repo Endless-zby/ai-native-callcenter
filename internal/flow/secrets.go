@@ -100,6 +100,12 @@ func resolveSecrets(header, value string, lookup func(string) (string, bool)) (s
 func MissingSecrets(spec *Spec, lookup func(string) (string, bool)) []string {
 	var problems []string
 	for toolName, tool := range spec.Tools {
+		if tool.Kind == ToolKindAMap && tool.AMap != nil {
+			name := tool.AMap.KeySecret
+			if v, ok := lookup(SecretEnv(name)); !ok || v == "" {
+				problems = append(problems, fmt.Sprintf("tool %q amap needs %s, which is not set on this deployment", toolName, SecretEnv(name)))
+			}
+		}
 		// A slot tool's http block is never sent, so it needs no secret.
 		if tool.HTTP == nil || tool.Kind == ToolKindSlot {
 			continue

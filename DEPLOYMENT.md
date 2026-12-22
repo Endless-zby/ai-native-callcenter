@@ -294,6 +294,17 @@ chmod 600 .env
 
 ### 4.2 `deploy/.env` 必填/常用项
 
+地图工具（流程中的 `kind: "amap"`）使用高德 Web 服务 Key。若工具配置
+`keySecret: "AMAP_KEY"`，在本机 `deploy/.env` 设置
+`AICC_TOOL_SECRET_AMAP_KEY`，并将 `restapi.amap.com` 加入
+`AICC_TOOL_ALLOWED_HOSTS`（保留已有主机）。Compose 已通过 `env_file` 透传，
+修改后仅重建应用容器即可。Key 不写入流程 JSON。各酒店在工具的 `amap`
+对象中分别维护 `hotelName`、`city` 和 GCJ-02 `location`；无需数据库迁移。
+同一工具支持 `NEARBY`、`PLACE`、`ROUTE`，路线支持 `TRANSIT`、`DRIVING`、
+`WALKING`。起终点可用地名、`HOTEL` 或上次返回的 `POI:<id>`；多候选结果
+需由住客确认，查询失败不推断线路。结果只保留最多两个路线摘要，
+`distanceType` 区分直线和路线距离；预计耗时、票价及运营情况以出行时为准。
+
 | 变量 | 必填 | 说明 |
 |---|---|---|
 | `FS_EXTERNAL_IP` | 是 | 话机访问的地址；写入 SDP/Contact |

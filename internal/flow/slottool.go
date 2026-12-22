@@ -176,6 +176,9 @@ type declaredSlots struct {
 func newDeclaredSlots(s *Spec) declaredSlots {
 	d := declaredSlots{spec: s, resultKeys: map[string]bool{"ok": true, "queue": true}}
 	for _, tool := range s.Tools {
+		if tool.Kind == ToolKindAMap {
+			d.resultKeys["status"] = true
+		}
 		if tool.HTTP != nil {
 			for key := range tool.HTTP.Result {
 				d.resultKeys[key] = true
@@ -265,6 +268,9 @@ func (d declaredSlots) toolHas(toolName, rest string) bool {
 	}
 	if !isFlowTool {
 		return d.resultKeys[rest]
+	}
+	if tool.Kind == ToolKindAMap && rest == "status" {
+		return true
 	}
 	if tool.HTTP != nil {
 		_, ok := tool.HTTP.Result[rest]

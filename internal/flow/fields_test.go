@@ -168,7 +168,7 @@ func TestAnUnknownFieldIsReportedWhereverItIs(t *testing.T) {
 		{"lead notes", []any{"nodes", "close", "lead", "notes"}, "fr",
 			`phase "close" lead notes has unknown field "fr"; a text keyed by language has zh and en`},
 		{"a tool", []any{"tools", "lookup_account"}, "transitions",
-			`tool "lookup_account" has unknown field "transitions"; a tool has kind, description, parameters, http, slot, enum and collect`},
+			`tool "lookup_account" has unknown field "transitions"; a tool has kind, description, parameters, http, amap, slot, enum and collect`},
 		{"a slot tool", []any{"tools", "record_plan"}, "enums",
 			`tool "record_plan" has unknown field "enums"; did you mean "enum"?`},
 		{"a tool description", []any{"tools", "lookup_account", "description"}, "fr",

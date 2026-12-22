@@ -1062,7 +1062,9 @@ function ToolTable({ spec, lang }: { spec: FlowSpec; lang: SpecLang }) {
               <CellText maxWidth="max-w-56" wrap>
                 {tool.kind === 'slot'
                   ? t('bots.slotTool', { slot: tool.slot ?? '—' })
-                  : `${tool.http?.method ?? 'POST'} ${tool.http?.path ?? '—'}`}
+                  : tool.kind === 'amap'
+                    ? `AMap · ${tool.amap?.city ?? '—'}`
+                    : `${tool.http?.method ?? 'POST'} ${tool.http?.path ?? '—'}`}
               </CellText>
             </Td>
             <Td className="py-2 align-top text-xs text-muted-foreground">
