@@ -1678,6 +1678,117 @@ func (e Weekday) Valid() bool {
 	}
 }
 
+// Defines values for WorkOrderRobotDeliveryStatus.
+const (
+	WorkOrderRobotDeliveryStatusATPICKUP           WorkOrderRobotDeliveryStatus = "AT_PICKUP"
+	WorkOrderRobotDeliveryStatusATROOM             WorkOrderRobotDeliveryStatus = "AT_ROOM"
+	WorkOrderRobotDeliveryStatusCANCELED           WorkOrderRobotDeliveryStatus = "CANCELED"
+	WorkOrderRobotDeliveryStatusCOMPLETED          WorkOrderRobotDeliveryStatus = "COMPLETED"
+	WorkOrderRobotDeliveryStatusDELIVERING         WorkOrderRobotDeliveryStatus = "DELIVERING"
+	WorkOrderRobotDeliveryStatusFAILED             WorkOrderRobotDeliveryStatus = "FAILED"
+	WorkOrderRobotDeliveryStatusGOINGTOPICKUP      WorkOrderRobotDeliveryStatus = "GOING_TO_PICKUP"
+	WorkOrderRobotDeliveryStatusLessThanNil        WorkOrderRobotDeliveryStatus = "<nil>"
+	WorkOrderRobotDeliveryStatusNEEDSREVIEW        WorkOrderRobotDeliveryStatus = "NEEDS_REVIEW"
+	WorkOrderRobotDeliveryStatusPENDING            WorkOrderRobotDeliveryStatus = "PENDING"
+	WorkOrderRobotDeliveryStatusQUEUED             WorkOrderRobotDeliveryStatus = "QUEUED"
+	WorkOrderRobotDeliveryStatusSKIPPED            WorkOrderRobotDeliveryStatus = "SKIPPED"
+	WorkOrderRobotDeliveryStatusSUBMITTED          WorkOrderRobotDeliveryStatus = "SUBMITTED"
+	WorkOrderRobotDeliveryStatusSUBMITTING         WorkOrderRobotDeliveryStatus = "SUBMITTING"
+	WorkOrderRobotDeliveryStatusWAITINGFORDELIVERY WorkOrderRobotDeliveryStatus = "WAITING_FOR_DELIVERY"
+)
+
+// Valid indicates whether the value is a known member of the WorkOrderRobotDeliveryStatus enum.
+func (e WorkOrderRobotDeliveryStatus) Valid() bool {
+	switch e {
+	case WorkOrderRobotDeliveryStatusATPICKUP:
+		return true
+	case WorkOrderRobotDeliveryStatusATROOM:
+		return true
+	case WorkOrderRobotDeliveryStatusCANCELED:
+		return true
+	case WorkOrderRobotDeliveryStatusCOMPLETED:
+		return true
+	case WorkOrderRobotDeliveryStatusDELIVERING:
+		return true
+	case WorkOrderRobotDeliveryStatusFAILED:
+		return true
+	case WorkOrderRobotDeliveryStatusGOINGTOPICKUP:
+		return true
+	case WorkOrderRobotDeliveryStatusLessThanNil:
+		return true
+	case WorkOrderRobotDeliveryStatusNEEDSREVIEW:
+		return true
+	case WorkOrderRobotDeliveryStatusPENDING:
+		return true
+	case WorkOrderRobotDeliveryStatusQUEUED:
+		return true
+	case WorkOrderRobotDeliveryStatusSKIPPED:
+		return true
+	case WorkOrderRobotDeliveryStatusSUBMITTED:
+		return true
+	case WorkOrderRobotDeliveryStatusSUBMITTING:
+		return true
+	case WorkOrderRobotDeliveryStatusWAITINGFORDELIVERY:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkOrderCategory.
+const (
+	WorkOrderCategoryBOOKINGINQUIRY WorkOrderCategory = "BOOKING_INQUIRY"
+	WorkOrderCategoryCOMPLAINT      WorkOrderCategory = "COMPLAINT"
+	WorkOrderCategoryDELIVERY       WorkOrderCategory = "DELIVERY"
+	WorkOrderCategoryFACILITYREPAIR WorkOrderCategory = "FACILITY_REPAIR"
+	WorkOrderCategoryOTHER          WorkOrderCategory = "OTHER"
+	WorkOrderCategoryROOMSERVICE    WorkOrderCategory = "ROOM_SERVICE"
+)
+
+// Valid indicates whether the value is a known member of the WorkOrderCategory enum.
+func (e WorkOrderCategory) Valid() bool {
+	switch e {
+	case WorkOrderCategoryBOOKINGINQUIRY:
+		return true
+	case WorkOrderCategoryCOMPLAINT:
+		return true
+	case WorkOrderCategoryDELIVERY:
+		return true
+	case WorkOrderCategoryFACILITYREPAIR:
+		return true
+	case WorkOrderCategoryOTHER:
+		return true
+	case WorkOrderCategoryROOMSERVICE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkOrderTaskStatus.
+const (
+	WorkOrderTaskStatusDONE           WorkOrderTaskStatus = "DONE"
+	WorkOrderTaskStatusEXCEPTION      WorkOrderTaskStatus = "EXCEPTION"
+	WorkOrderTaskStatusINPROGRESS     WorkOrderTaskStatus = "IN_PROGRESS"
+	WorkOrderTaskStatusPENDINGRECEIPT WorkOrderTaskStatus = "PENDING_RECEIPT"
+)
+
+// Valid indicates whether the value is a known member of the WorkOrderTaskStatus enum.
+func (e WorkOrderTaskStatus) Valid() bool {
+	switch e {
+	case WorkOrderTaskStatusDONE:
+		return true
+	case WorkOrderTaskStatusEXCEPTION:
+		return true
+	case WorkOrderTaskStatusINPROGRESS:
+		return true
+	case WorkOrderTaskStatusPENDINGRECEIPT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetSystemLogViewerAssetParamsAsset.
 const (
 	GetSystemLogViewerAssetParamsAssetCallTraceJs          GetSystemLogViewerAssetParamsAsset = "call-trace.js"
@@ -1699,7 +1810,7 @@ func (e GetSystemLogViewerAssetParamsAsset) Valid() bool {
 	}
 }
 
-// APIKey An API key as it can be read back. The secret is returned once, by the create operation, and never again — this shape carries only the prefix, which is what a person recognises a key by.
+// APIKey An API key as it can be read back. The secret is returned once, by the create operation, and never again 鈥?this shape carries only the prefix, which is what a person recognises a key by.
 type APIKey struct {
 	CreatedAt time.Time          `json:"createdAt"`
 	ID        openapi_types.UUID `json:"id"`
@@ -1721,7 +1832,7 @@ type APIKey struct {
 	Status APIKeyStatus `json:"status"`
 }
 
-// APIKeyCreated The created key, plus its secret. **This is the only time the secret is ever returned.** It is stored as a SHA-256 digest, so nothing — not this API, not the database, not an administrator — can produce it again. A lost key is revoked and reissued.
+// APIKeyCreated The created key, plus its secret. **This is the only time the secret is ever returned.** It is stored as a SHA-256 digest, so nothing 鈥?not this API, not the database, not an administrator 鈥?can produce it again. A lost key is revoked and reissued.
 type APIKeyCreated struct {
 	CreatedAt time.Time          `json:"createdAt"`
 	ID        openapi_types.UUID `json:"id"`
@@ -1768,7 +1879,7 @@ type APIKeyWrite struct {
 	Scopes []string `json:"scopes"`
 }
 
-// Agent One agent's configuration, as administration stores it. Presence is not part of it — the roster carries that.
+// Agent One agent's configuration, as administration stores it. Presence is not part of it 鈥?the roster carries that.
 type Agent struct {
 	AgentID            openapi_types.UUID  `json:"agentId"`
 	CallcenterName     string              `json:"callcenterName"`
@@ -1795,7 +1906,7 @@ type AgentState string
 
 // AgentToday One agent's own day, over the window (default: local midnight to now). The totals are served beside the averages so every number on the screen can be checked against them.
 type AgentToday struct {
-	// AvgHandleSec (talkSec + wrapUpSec) / callsHandled — the average handle time. 0 when no call was handled.
+	// AvgHandleSec (talkSec + wrapUpSec) / callsHandled 鈥?the average handle time. 0 when no call was handled.
 	AvgHandleSec int `json:"avgHandleSec"`
 
 	// AvgWrapUpSec wrapUpSec / the number of wrap-ups begun in the window. 0 when there were none.
@@ -1804,7 +1915,7 @@ type AgentToday struct {
 	// CallsHandled Calls this agent answered, counted from the ledger's primary agent.
 	CallsHandled int `json:"callsHandled"`
 
-	// ConfirmedPct wrapUpsConfirmed / wrapUpsOpened as a percentage — how much of the day's after-call work somebody actually looked at. 0 when nothing was opened.
+	// ConfirmedPct wrapUpsConfirmed / wrapUpsOpened as a percentage 鈥?how much of the day's after-call work somebody actually looked at. 0 when nothing was opened.
 	ConfirmedPct int `json:"confirmedPct"`
 
 	// OccupancyPct (talkSec + wrapUpSec) / signedInSec as a percentage, 0 when signed out all window.
@@ -1822,7 +1933,7 @@ type AgentToday struct {
 	// WrapUpsConfirmed How many of them the agent confirmed.
 	WrapUpsConfirmed int `json:"wrapUpsConfirmed"`
 
-	// WrapUpsOpened After-call records opened in the window — one per call this agent finished.
+	// WrapUpsOpened After-call records opened in the window 鈥?one per call this agent finished.
 	WrapUpsOpened int `json:"wrapUpsOpened"`
 }
 
@@ -1875,14 +1986,14 @@ type AuditEntry struct {
 	// ActorID Absent for an action no signed-in account performed.
 	ActorID *openapi_types.UUID `json:"actorId,omitempty"`
 
-	// ActorUsername The account's name at read time. Absent when the account has since been deleted — the row keeps the id either way, so a cleaned-up roster does not erase what its accounts did.
+	// ActorUsername The account's name at read time. Absent when the account has since been deleted 鈥?the row keeps the id either way, so a cleaned-up roster does not erase what its accounts did.
 	ActorUsername *string `json:"actorUsername,omitempty"`
 
-	// AgentID The agent identity the request acted as. Present where a key named one in X-AICC-Agent-ID, and where a signed-in account has one — it is the difference between "Mina went ready" and "the CRM put Mina ready", which is the question an audit trail is read to answer.
+	// AgentID The agent identity the request acted as. Present where a key named one in X-AICC-Agent-ID, and where a signed-in account has one 鈥?it is the difference between "Mina went ready" and "the CRM put Mina ready", which is the question an audit trail is read to answer.
 	AgentID *openapi_types.UUID `json:"agentId,omitempty"`
 	AuditID int64               `json:"auditId"`
 
-	// Detail What the request carried. Fields whose name reads like a secret are stored as "[redacted]" — a marker rather than an omission, because a field that was sent and not kept is a different fact from one that was never sent.
+	// Detail What the request carried. Fields whose name reads like a secret are stored as "[redacted]" 鈥?a marker rather than an omission, because a field that was sent and not kept is a different fact from one that was never sent.
 	Detail map[string]interface{} `json:"detail"`
 
 	// IP The peer address the request came from. Absent where it could not be determined.
@@ -1936,10 +2047,10 @@ type CDR struct {
 	// AnsweredAt When the call became billable: the moment the leg facing whoever charges for it was answered. Inbound, that is the caller's own leg and the 200 OK the switch sent towards the carrier; on a call an agent placed it is the leg dialled out, since the agent's own phone picks up in front of them and nobody bills for that. Set even on a call the bot served and no agent took, which is billed all the same. Between two extensions it records the callee's answer while billSec stays 0; on an agent's call to a bot number it is the bot's answer. It is absent when nobody beyond the placing phone answered, since a phone picking up the call it is placing is not an answer (billSec stays 0).
 	AnsweredAt *time.Time `json:"answeredAt,omitempty"`
 
-	// BillSec Billable seconds: answeredAt to endedAt. This is the carrier's number, not the agent's — a call the bot answered and nobody took is still billed. 0 when the call was never answered, and 0 between two extensions, which nobody charges for.
+	// BillSec Billable seconds: answeredAt to endedAt. This is the carrier's number, not the agent's 鈥?a call the bot answered and nobody took is still billed. 0 when the call was never answered, and 0 between two extensions, which nobody charges for.
 	BillSec int `json:"billSec"`
 
-	// BotSec Seconds the caller spent with the bot, ending when they actually left it — after any closing sentence has finished playing, not when the transfer was decided.
+	// BotSec Seconds the caller spent with the bot, ending when they actually left it 鈥?after any closing sentence has finished playing, not when the transfer was decided.
 	BotSec int                `json:"botSec"`
 	CallID openapi_types.UUID `json:"callId"`
 
@@ -1967,9 +2078,9 @@ type CDR struct {
 	Language    *string `json:"language,omitempty"`
 	Legs        []Leg   `json:"legs"`
 
-	// MissedReason Why the caller went unserved, decided from recorded facts rather than a hangup cause, caller's own phase first. Absent when the call was not missed — there is no empty member.
+	// MissedReason Why the caller went unserved, decided from recorded facts rather than a hangup cause, caller's own phase first. Absent when the call was not missed 鈥?there is no empty member.
 	//
-	// It describes one journey: an inbound caller who wanted a person. Every value is a place on that journey, so the field is deliberately absent on the calls that were never on it — an outbound call this platform placed, a call between two extensions, and an inbound call that never reached a queue or an agent (a number this deployment does not serve, or a caller who hung up on a direct extension before it was picked up). Those did not go unserved; they did not go. Why they ended is hangupCause, which says it exactly, and a NO_ANSWER row with no missedReason is that and not a gap. Counting missed calls therefore means counting this field, never counting NO_ANSWER.
+	// It describes one journey: an inbound caller who wanted a person. Every value is a place on that journey, so the field is deliberately absent on the calls that were never on it 鈥?an outbound call this platform placed, a call between two extensions, and an inbound call that never reached a queue or an agent (a number this deployment does not serve, or a caller who hung up on a direct extension before it was picked up). Those did not go unserved; they did not go. Why they ended is hangupCause, which says it exactly, and a NO_ANSWER row with no missedReason is that and not a gap. Counting missed calls therefore means counting this field, never counting NO_ANSWER.
 	MissedReason   *MissedReason       `json:"missedReason,omitempty"`
 	PrimaryAgentID *openapi_types.UUID `json:"primaryAgentId,omitempty"`
 
@@ -1979,7 +2090,7 @@ type CDR struct {
 	// QueueWaitSec Seconds the caller waited in queue, from joining to being bridged to an agent, or to leaving if they never were. Ringing happens inside this window, so ringSec is a sub-interval of it rather than an addition to it. On a call that passed through several queues it is the first stay's wait, in the queue queueId names; the journey (legs) carries every stay's own wait.
 	QueueWaitSec int `json:"queueWaitSec"`
 
-	// RingSec Seconds spent ringing. On a call placed to an outside number (callType OUTBOUND), the ringing of the carrier-facing leg, the one dialled to the customer: from its first 180 or 183 provisional response to its answer when it answered, or to its release when it did not; 0 when that leg never sent a 180 or 183 (it answered, or ended, without ringing). This holds whichever way the call ended, so an AI outbound call that a person later took over still reports the customer's ringing, not the agent leg's. For an agent-placed call the carrier-facing leg is the dialled leg that answered, or, when none did, the one that began ringing first. On other calls: for a call a person answered, from the answering leg's creation to its bridge; for one nobody answered, from the first leg dialled to the last one released — a queue that re-offers dials a fresh leg each time, so no single leg holds the answer. For an inbound call the bot answered and that never reached a person, the ringing before the bot answered: from startedAt to answeredAt.
+	// RingSec Seconds spent ringing. On a call placed to an outside number (callType OUTBOUND), the ringing of the carrier-facing leg, the one dialled to the customer: from its first 180 or 183 provisional response to its answer when it answered, or to its release when it did not; 0 when that leg never sent a 180 or 183 (it answered, or ended, without ringing). This holds whichever way the call ended, so an AI outbound call that a person later took over still reports the customer's ringing, not the agent leg's. For an agent-placed call the carrier-facing leg is the dialled leg that answered, or, when none did, the one that began ringing first. On other calls: for a call a person answered, from the answering leg's creation to its bridge; for one nobody answered, from the first leg dialled to the last one released 鈥?a queue that re-offers dials a fresh leg each time, so no single leg holds the answer. For an inbound call the bot answered and that never reached a person, the ringing before the bot answered: from startedAt to answeredAt.
 	//
 	// Not a segment of the call to be added to the others: on a queued call it lies inside queueWaitSec, and on a call that never queued there is no queue window for it to lie inside, so it overlaps whatever else was happening. See totalSec.
 	RingSec   int       `json:"ringSec"`
@@ -1988,7 +2099,7 @@ type CDR struct {
 	// Status How the call concluded. There is no MISSED status: abandonment is a missedReason on an ANSWERED row, because the bot answered first. BUSY is an unanswered outbound call whose callee released the dialled leg with USER_BUSY; every other unanswered call, including a decline reported as CALL_REJECTED, is NO_ANSWER.
 	Status CDRStatus `json:"status"`
 
-	// TalkSec Seconds an agent had two-way media with the caller, measured from the bridges on the agent legs and unioned across them, so a call passed from one agent to another counts both stretches once. A leg that answered without a bridge — an auto-answer phone in front of nobody, a codec mismatch — contributes nothing. Hold counts as talk.
+	// TalkSec Seconds an agent had two-way media with the caller, measured from the bridges on the agent legs and unioned across them, so a call passed from one agent to another counts both stretches once. A leg that answered without a bridge 鈥?an auto-answer phone in front of nobody, a codec mismatch 鈥?contributes nothing. Hold counts as talk.
 	TalkSec int `json:"talkSec"`
 
 	// Tech Technical residue (switch causes and the like); never business data. On a call placed to an outside number, the carrier-facing leg adds sipStatus (a number: the SIP status the far end ended the call with, such as 408 or 487 for a carrier that ends an unanswered call itself, present only when the switch reported one), ringStartedAt (an RFC 3339 UTC timestamp with fractional seconds: when that leg first sent a 180 or 183, present only when it did) and endedBy (which side ended that leg: PEER for its far end, as when the carrier ends a ringing call itself, or PLATFORM for this platform, as when its ring timeout cancels the call; present only when the switch said). The keys are open and may grow.
@@ -1997,7 +2108,7 @@ type CDR struct {
 
 	// TotalSec Seconds from startedAt to endedAt, the whole life of the call including the time before it was answered. Not the billable duration; see billSec.
 	//
-	// The other durations do not partition this one. botSec, queueWaitSec, ringSec and talkSec each measure a stretch of the call in its own terms and those stretches overlap — ringing happens inside the queue's window, most obviously — so subtracting them from totalSec to find unaccounted time yields a number that means nothing. Adding them can exceed totalSec on a perfectly ordinary call. The three the caller passes through in order — botSec, queueWaitSec, talkSec — are consecutive and do fit.
+	// The other durations do not partition this one. botSec, queueWaitSec, ringSec and talkSec each measure a stretch of the call in its own terms and those stretches overlap 鈥?ringing happens inside the queue's window, most obviously 鈥?so subtracting them from totalSec to find unaccounted time yields a number that means nothing. Adding them can exceed totalSec on a perfectly ordinary call. The three the caller passes through in order 鈥?botSec, queueWaitSec, talkSec 鈥?are consecutive and do fit.
 	TotalSec int `json:"totalSec"`
 
 	// UnbackedClaims Each kind of claim the bot made with no tool call behind it, once. Absent when it made none. Recording one does not change whether the call counts as contained: a call can be contained and still carry one, and a containment figure that should not count a caller who was told something that never happened leaves such calls out.
@@ -2640,13 +2751,13 @@ type CreateCallRequest struct {
 	// CallID Client-minted id making the request idempotent: a retry with the same id answers isDuplicate instead of redialing. Optional: left out, the server mints one. It must be a UUIDv7 (version nibble 7, RFC 4122 variant), so call ids are time-ordered; any other UUID, the nil UUID included, is refused with 422 VALIDATION_FAILED, params {"field":"callId","rule":"UUID_V7"}, before anything is dialled or written.
 	CallID *openapi_types.UUID `json:"callId,omitempty"`
 
-	// CallbackID AGENT_OUTBOUND only: the callback this call is placed to keep. It must be CLAIMED by the caller — a dial for a callback somebody else holds, or nobody does, is refused with 409 before anything is dialled or written. The call id is noted on the callback (lastAttemptCallId, lastAttemptAt) once the call is placed (201) or its placement is unconfirmed (202), and its outcome is copied back when the call ends, or at once if the call has already ended by then. A request that places nothing leaves the callback's last attempt as it was: a refusal of any kind, and a retry answering isDuplicate, whose call was noted by the request that placed it. A claim lost while the call is being placed leaves the callback alone; the call is still answered as placed. The callback itself stays CLAIMED until the agent closes it.
+	// CallbackID AGENT_OUTBOUND only: the callback this call is placed to keep. It must be CLAIMED by the caller 鈥?a dial for a callback somebody else holds, or nobody does, is refused with 409 before anything is dialled or written. The call id is noted on the callback (lastAttemptCallId, lastAttemptAt) once the call is placed (201) or its placement is unconfirmed (202), and its outcome is copied back when the call ends, or at once if the call has already ended by then. A request that places nothing leaves the callback's last attempt as it was: a refusal of any kind, and a retry answering isDuplicate, whose call was noted by the request that placed it. A claim lost while the call is being placed leaves the callback alone; the call is still answered as placed. The callback itself stays CLAIMED until the agent closes it.
 	CallbackID *openapi_types.UUID `json:"callbackId,omitempty"`
 
 	// DID AI_OUTBOUND only: the DID whose flow and caller id the call uses.
 	DID *string `json:"did,omitempty"`
 
-	// ExtensionNumber AGENT_OUTBOUND only: the extension whose phone is raised first. A signed-in agent may leave it out — the phone they signed in at is used — and may not name another's. A supervisor or an API-key caller has no phone of their own, so they must name one.
+	// ExtensionNumber AGENT_OUTBOUND only: the extension whose phone is raised first. A signed-in agent may leave it out 鈥?the phone they signed in at is used 鈥?and may not name another's. A supervisor or an API-key caller has no phone of their own, so they must name one.
 	ExtensionNumber *string `json:"extensionNumber,omitempty"`
 
 	// Kind AI_OUTBOUND hands the answered customer to the bot; AGENT_OUTBOUND rings an agent's phone first and dials the destination when they pick up. Both produce a call of type OUTBOUND. Left out, it is AGENT_OUTBOUND: a plain {to} is a click-to-dial.
@@ -2658,7 +2769,7 @@ type CreateCallRequest struct {
 	// To The number to dial: 3 to 20 digits, optionally with one leading "+" (canonical E.164, for example +8613800138000). A national number is accepted too. The number is dialled and recorded in the call ledger exactly as sent. Spaces, dashes, brackets and a second "+" are refused.
 	To string `json:"to"`
 
-	// UserData Business data attached to the call: the order, ticket or case this conversation is about. Flat key/value only, values strings, because this is read as a list of labelled facts and nothing renders a nested object. At most 32 keys, each value at most 1024 bytes of UTF-8; over either limit the request is refused with 400 USER_DATA_TOO_LARGE rather than truncated — a screen showing half a customer's details, with no sign the other half was sent, is worse than a gap. The value limit counts bytes, not characters: 1024 ASCII characters fit, and so do 341 Chinese characters at three bytes each, but not 342. JSON Schema's maxLength counts characters and cannot state a limit in bytes, so the value schema carries none and the server applies the limit. Omitted and {} mean the same thing: no business data. It never reaches the switch.
+	// UserData Business data attached to the call: the order, ticket or case this conversation is about. Flat key/value only, values strings, because this is read as a list of labelled facts and nothing renders a nested object. At most 32 keys, each value at most 1024 bytes of UTF-8; over either limit the request is refused with 400 USER_DATA_TOO_LARGE rather than truncated 鈥?a screen showing half a customer's details, with no sign the other half was sent, is worse than a gap. The value limit counts bytes, not characters: 1024 ASCII characters fit, and so do 341 Chinese characters at three bytes each, but not 342. JSON Schema's maxLength counts characters and cannot state a limit in bytes, so the value schema carries none and the server applies the limit. Omitted and {} mean the same thing: no business data. It never reaches the switch.
 	UserData *UserData `json:"userData,omitempty"`
 }
 
@@ -2881,7 +2992,7 @@ type ExtensionList struct {
 
 // ExtensionSecret A phone's SIP registration password, in clear.
 //
-// It is stored in clear deliberately (D4): the a1-hash alternative is bound to the SIP realm, this deployment's realm follows the host address, and that address has already moved twice — a hash cannot be recomputed, so every phone would need a new password and every registered agent would be knocked off mid-shift. The cost of that choice is this endpoint, and the price of this endpoint is that reading it is recorded.
+// It is stored in clear deliberately (D4): the a1-hash alternative is bound to the SIP realm, this deployment's realm follows the host address, and that address has already moved twice 鈥?a hash cannot be recomputed, so every phone would need a new password and every registered agent would be knocked off mid-shift. The cost of that choice is this endpoint, and the price of this endpoint is that reading it is recorded.
 //
 // It is what a manually configured phone registers with. An agent signed in to the panel is issued a SIP session instead (POST /agent/sip-session), and while that session is live its credential is the one the switch is given.
 type ExtensionSecret struct {
@@ -2913,7 +3024,7 @@ type Flow struct {
 	// PublishedAt When the current revision went live. Absent while nothing is published.
 	PublishedAt *time.Time `json:"publishedAt,omitempty"`
 
-	// PublishedRevisionID The revision live calls run. Absent while the flow has never been published — a number pointing at it reaches no bot.
+	// PublishedRevisionID The revision live calls run. Absent while the flow has never been published 鈥?a number pointing at it reaches no bot.
 	PublishedRevisionID *openapi_types.UUID `json:"publishedRevisionId,omitempty"`
 
 	// Slug Stable identifier chosen at creation and never changed: it is the key `aicc flowadd` updates an existing flow by.
@@ -2929,7 +3040,7 @@ type FlowCreate struct {
 	PlatformID string `json:"platformId"`
 	Slug       string `json:"slug"`
 
-	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
+	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` 鈥?a line the bot says as written on entering it, rather than a brief it improvises from.
 	//
 	// One deployment-dependent rule comes with that field: where the deployment's speech provider cannot be prompted into a turn by text, a phase the conversation does not leave has no way to say anything unless it carries its own line, so publishing a flow whose terminal phases lack one is refused with TERMINAL_ANNOUNCE_REQUIRED. Which provider answers is a property of the installation, not of this request.
 	//
@@ -2939,7 +3050,7 @@ type FlowCreate struct {
 
 // FlowDetail One flow: what it is, what its draft says, and every time it has been published.
 type FlowDetail struct {
-	// DraftSpec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
+	// DraftSpec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` 鈥?a line the bot says as written on entering it, rather than a brief it improvises from.
 	//
 	// One deployment-dependent rule comes with that field: where the deployment's speech provider cannot be prompted into a turn by text, a phase the conversation does not leave has no way to say anything unless it carries its own line, so publishing a flow whose terminal phases lack one is refused with TERMINAL_ANNOUNCE_REQUIRED. Which provider answers is a property of the installation, not of this request.
 	//
@@ -2960,7 +3071,7 @@ type FlowDraftWrite struct {
 	// PlatformID Updates the hotel's platform identifier. Leading and trailing whitespace is trimmed. Omit to preserve the current binding.
 	PlatformID *string `json:"platformId,omitempty"`
 
-	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
+	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` 鈥?a line the bot says as written on entering it, rather than a brief it improvises from.
 	//
 	// One deployment-dependent rule comes with that field: where the deployment's speech provider cannot be prompted into a turn by text, a phase the conversation does not leave has no way to say anything unless it carries its own line, so publishing a flow whose terminal phases lack one is refused with TERMINAL_ANNOUNCE_REQUIRED. Which provider answers is a property of the installation, not of this request.
 	//
@@ -3002,7 +3113,7 @@ type FlowRevisionDetail struct {
 	Note       string             `json:"note"`
 	RevisionID openapi_types.UUID `json:"revisionId"`
 
-	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
+	// Spec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` 鈥?a line the bot says as written on entering it, rather than a brief it improvises from.
 	//
 	// One deployment-dependent rule comes with that field: where the deployment's speech provider cannot be prompted into a turn by text, a phase the conversation does not leave has no way to say anything unless it carries its own line, so publishing a flow whose terminal phases lack one is refused with TERMINAL_ANNOUNCE_REQUIRED. Which provider answers is a property of the installation, not of this request.
 	//
@@ -3010,7 +3121,7 @@ type FlowRevisionDetail struct {
 	Spec FlowSpec `json:"spec"`
 }
 
-// FlowSpec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` — a line the bot says as written on entering it, rather than a brief it improvises from.
+// FlowSpec One complete conversation flow in the v2 flow DSL: the bot's persona, rules and voice, the phases a call moves through, the tools each phase allows, the transitions between them, and optionally each phase's `announce` 鈥?a line the bot says as written on entering it, rather than a brief it improvises from.
 //
 // One deployment-dependent rule comes with that field: where the deployment's speech provider cannot be prompted into a turn by text, a phase the conversation does not leave has no way to say anything unless it carries its own line, so publishing a flow whose terminal phases lack one is refused with TERMINAL_ANNOUNCE_REQUIRED. Which provider answers is a property of the installation, not of this request.
 //
@@ -3199,7 +3310,7 @@ type KeenonStoreList struct {
 type Leg struct {
 	DurationSec int `json:"durationSec"`
 
-	// Kind What a hop of the journey was: TRUNK a leg to the carrier (the customer's own, or the one a person dialled out on), DIALING the number a call was ringing when it ended with nobody answered — never an answered call, whatever failed to join it afterwards — BOT the AI flow that served the call, QUEUE a stay in a queue, AGENT one of this deployment's phones.
+	// Kind What a hop of the journey was: TRUNK a leg to the carrier (the customer's own, or the one a person dialled out on), DIALING the number a call was ringing when it ended with nobody answered 鈥?never an answered call, whatever failed to join it afterwards 鈥?BOT the AI flow that served the call, QUEUE a stay in a queue, AGENT one of this deployment's phones.
 	Kind  LegKind `json:"kind"`
 	Label string  `json:"label"`
 
@@ -3207,7 +3318,7 @@ type Leg struct {
 	Note *string `json:"note,omitempty"`
 }
 
-// LegKind What a hop of the journey was: TRUNK a leg to the carrier (the customer's own, or the one a person dialled out on), DIALING the number a call was ringing when it ended with nobody answered — never an answered call, whatever failed to join it afterwards — BOT the AI flow that served the call, QUEUE a stay in a queue, AGENT one of this deployment's phones.
+// LegKind What a hop of the journey was: TRUNK a leg to the carrier (the customer's own, or the one a person dialled out on), DIALING the number a call was ringing when it ended with nobody answered 鈥?never an answered call, whatever failed to join it afterwards 鈥?BOT the AI flow that served the call, QUEUE a stay in a queue, AGENT one of this deployment's phones.
 type LegKind string
 
 // LoginRequest defines model for LoginRequest.
@@ -3216,9 +3327,9 @@ type LoginRequest struct {
 	Username string `json:"username"`
 }
 
-// MissedReason Why the caller went unserved, decided from recorded facts rather than a hangup cause, caller's own phase first. Absent when the call was not missed — there is no empty member.
+// MissedReason Why the caller went unserved, decided from recorded facts rather than a hangup cause, caller's own phase first. Absent when the call was not missed 鈥?there is no empty member.
 //
-// It describes one journey: an inbound caller who wanted a person. Every value is a place on that journey, so the field is deliberately absent on the calls that were never on it — an outbound call this platform placed, a call between two extensions, and an inbound call that never reached a queue or an agent (a number this deployment does not serve, or a caller who hung up on a direct extension before it was picked up). Those did not go unserved; they did not go. Why they ended is hangupCause, which says it exactly, and a NO_ANSWER row with no missedReason is that and not a gap. Counting missed calls therefore means counting this field, never counting NO_ANSWER.
+// It describes one journey: an inbound caller who wanted a person. Every value is a place on that journey, so the field is deliberately absent on the calls that were never on it 鈥?an outbound call this platform placed, a call between two extensions, and an inbound call that never reached a queue or an agent (a number this deployment does not serve, or a caller who hung up on a direct extension before it was picked up). Those did not go unserved; they did not go. Why they ended is hangupCause, which says it exactly, and a NO_ANSWER row with no missedReason is that and not a gap. Counting missed calls therefore means counting this field, never counting NO_ANSWER.
 type MissedReason string
 
 // ModelAccount defines model for ModelAccount.
@@ -3364,7 +3475,7 @@ type NotReadyReason string
 
 // Overflow Where an unserved caller goes. BOT_FLOW and FORWARD need a target.
 type Overflow struct {
-	// Sound ANNOUNCE_HANGUP: played before the caller is hung up. The switch expands a sound before it plays it: it may name a variable (${name} or $${name}), but holds no other ${…} and no control characters. Anything else is refused with 422 VALIDATION_FAILED (params.rule SOUND_EXPANSION).
+	// Sound ANNOUNCE_HANGUP: played before the caller is hung up. The switch expands a sound before it plays it: it may name a variable (${name} or $${name}), but holds no other ${鈥 and no control characters. Anything else is refused with 422 VALIDATION_FAILED (params.rule SOUND_EXPANSION).
 	Sound *string `json:"sound,omitempty"`
 
 	// Target BOT_FLOW: the DID the bot answers on. FORWARD: the extension or number the caller is transferred to. No whitespace, control characters or quotes, and none of \ ^ , | { } $ or the sequence :_: (422 VALIDATION_FAILED, params.field overflow.target, params.rule TARGET_CHARSET).
@@ -3476,7 +3587,7 @@ type PostCallTranscriptionStatus string
 
 // Presence One agent's presence. enteredAt is when this state began. WRAP_UP holds routing only while the platform automatically saves the default after-call record, including storage retries. No agent confirmation is required; a break, sign-out, new call or missing phone is never overridden by automatic completion.
 type Presence struct {
-	// AgentID Whose presence this is. The cockpit needs it to tell its own party from the other side on a call where both parties are agents — an internal extension-to-extension call reaches both of them through /calls/mine, and picking the first party that happens to carry an agentId shows one agent the other one's state.
+	// AgentID Whose presence this is. The cockpit needs it to tell its own party from the other side on a call where both parties are agents 鈥?an internal extension-to-extension call reaches both of them through /calls/mine, and picking the first party that happens to carry an agentId shows one agent the other one's state.
 	AgentID openapi_types.UUID `json:"agentId"`
 
 	// Availability The single word that answers: could this agent take a call, and if not, why.
@@ -3627,12 +3738,12 @@ type QueueReportList struct {
 type QueueWrite struct {
 	AnnounceFrequencySec *int `json:"announceFrequencySec,omitempty"`
 
-	// AnnounceSound The switch expands a sound before it plays it: it may name a variable (${name} or $${name}), but holds no other ${…} and no control characters. Anything else is refused with 422 VALIDATION_FAILED (params.rule SOUND_EXPANSION).
+	// AnnounceSound The switch expands a sound before it plays it: it may name a variable (${name} or $${name}), but holds no other ${鈥 and no control characters. Anything else is refused with 422 VALIDATION_FAILED (params.rule SOUND_EXPANSION).
 	AnnounceSound            *string `json:"announceSound,omitempty"`
 	DiscardAbandonedAfterSec *int    `json:"discardAbandonedAfterSec,omitempty"`
 	DisplayName              *string `json:"displayName,omitempty"`
 
-	// ExtNumber Omit it and the next free number in the queue pool (AICC_QUEUE_RANGE) is allocated — which is what a form should do, because whoever adds a queue is asking for a queue, not for 7004. Supplying one is for a deployment that has to match numbers it does not own.
+	// ExtNumber Omit it and the next free number in the queue pool (AICC_QUEUE_RANGE) is allocated 鈥?which is what a form should do, because whoever adds a queue is asking for a queue, not for 7004. Supplying one is for a deployment that has to match numbers it does not own.
 	ExtNumber                *string          `json:"extNumber,omitempty"`
 	Hours                    *[]BusinessHours `json:"hours,omitempty"`
 	IsAbandonedResumeAllowed *bool            `json:"isAbandonedResumeAllowed,omitempty"`
@@ -3641,7 +3752,7 @@ type QueueWrite struct {
 	MaxWaitNoAgentSec        *int             `json:"maxWaitNoAgentSec,omitempty"`
 	MaxWaitSec               *int             `json:"maxWaitSec,omitempty"`
 
-	// MohSound The switch expands a sound before it plays it: it may name a variable (${name} or $${name}), but holds no other ${…} and no control characters. Anything else is refused with 422 VALIDATION_FAILED (params.rule SOUND_EXPANSION).
+	// MohSound The switch expands a sound before it plays it: it may name a variable (${name} or $${name}), but holds no other ${鈥 and no control characters. Anything else is refused with 422 VALIDATION_FAILED (params.rule SOUND_EXPANSION).
 	MohSound *string `json:"mohSound,omitempty"`
 
 	// Name Switch-safe identifier: no whitespace or control characters, no @ or quotes, and none of \ ^ , | { } $ or the sequence :_:. A name that breaks this is refused with 422 VALIDATION_FAILED (params.field name, params.rule NAME_CHARSET).
@@ -3918,6 +4029,17 @@ type ScheduledTaskWrite struct {
 	Window *ScheduledTaskWindow `json:"window,omitempty"`
 }
 
+// SetWorkOrderTaskStatusesRequest defines model for SetWorkOrderTaskStatusesRequest.
+type SetWorkOrderTaskStatusesRequest struct {
+	Items []WorkOrderTaskStatusUpdate `json:"items"`
+}
+
+// SetWorkOrderTaskStatusesResult defines model for SetWorkOrderTaskStatusesResult.
+type SetWorkOrderTaskStatusesResult struct {
+	// UpdatedWorkOrders How many work orders belong to the updated calls. Calls still waiting for reconstruction count zero here but keep the new status for their future rows.
+	UpdatedWorkOrders int `json:"updatedWorkOrders"`
+}
+
 // SIPSession The credentials one agent's phone registers with. The platform mints them; nobody types them into a handset. The plaintext password is generated server-side, hashed into a1Hash and discarded, so it appears in no response, no log and no table.
 //
 // One active SIP session per agent: issuing a new one replaces the previous, and the previous registration is flushed from the switch.
@@ -3966,13 +4088,13 @@ type SSEAgentPresencePayload struct {
 	WrapUpCallID *openapi_types.UUID `json:"wrapUpCallId,omitempty"`
 }
 
-// SSEBotSessionStartedPayload Payload of BOT_SESSION_STARTED: the conversation is running, which is not the same as the bot's leg being up. The leg answers first and the model session is opened afterwards, and it can fail — the caller is then rescued to a queue. Until this arrives, a caller on an answered bot leg may be talking to nothing.
+// SSEBotSessionStartedPayload Payload of BOT_SESSION_STARTED: the conversation is running, which is not the same as the bot's leg being up. The leg answers first and the model session is opened afterwards, and it can fail 鈥?the caller is then rescued to a queue. Until this arrives, a caller on an answered bot leg may be talking to nothing.
 type SSEBotSessionStartedPayload struct {
 	// FlowID The published flow revision answering this call. Not otherwise knowable while the call is running; the ledger only says so afterwards.
 	FlowID openapi_types.UUID `json:"flowId"`
 }
 
-// SSECallUserDataPayload Payload of CALL_USER_DATA: the call's business data changed, and these are the keys that moved. The resulting data itself is on the envelope's userData, as it is on every call event — this names what is different about it, so a screen can highlight the change without diffing. Both lists are sorted, and a key set to the value it already held appears in neither: what is announced here is movement, not merely that a write arrived.
+// SSECallUserDataPayload Payload of CALL_USER_DATA: the call's business data changed, and these are the keys that moved. The resulting data itself is on the envelope's userData, as it is on every call event 鈥?this names what is different about it, so a screen can highlight the change without diffing. Both lists are sorted, and a key set to the value it already held appears in neither: what is announced here is movement, not merely that a write arrived.
 type SSECallUserDataPayload struct {
 	// ChangedKeys Keys that were added or given a new value.
 	ChangedKeys []string `json:"changedKeys"`
@@ -4026,13 +4148,13 @@ type SSEEvent struct {
 	// Seq Global order. Echo the last seen value as Last-Event-ID to resume.
 	Seq int64 `json:"seq"`
 
-	// Type Every event name on the stream. PARTY_* are leg-scoped, CALL_* call-scoped, CAMPAIGN_* describe an outbound campaign (supervision only). SYSTEM_* stream-control. DEVICE_* report a phone on two independent axes and name one transition each: REGISTERED/UNREGISTERED say whether a SIP registration exists, REACHABLE/UNREACHABLE whether the registered phone still answers the switch's OPTIONS ping. A registered phone that stops answering is the agent-side failure that matters most — it looks exactly like a working one — so it has a name of its own rather than borrowing UNREGISTERED.
+	// Type Every event name on the stream. PARTY_* are leg-scoped, CALL_* call-scoped, CAMPAIGN_* describe an outbound campaign (supervision only). SYSTEM_* stream-control. DEVICE_* report a phone on two independent axes and name one transition each: REGISTERED/UNREGISTERED say whether a SIP registration exists, REACHABLE/UNREACHABLE whether the registered phone still answers the switch's OPTIONS ping. A registered phone that stops answering is the agent-side failure that matters most 鈥?it looks exactly like a working one 鈥?so it has a name of its own rather than borrowing UNREGISTERED.
 	Type     SSEEventType            `json:"type"`
 	UserData *map[string]interface{} `json:"userData,omitempty"`
 	Version  int                     `json:"version"`
 }
 
-// SSEEventType Every event name on the stream. PARTY_* are leg-scoped, CALL_* call-scoped, CAMPAIGN_* describe an outbound campaign (supervision only). SYSTEM_* stream-control. DEVICE_* report a phone on two independent axes and name one transition each: REGISTERED/UNREGISTERED say whether a SIP registration exists, REACHABLE/UNREACHABLE whether the registered phone still answers the switch's OPTIONS ping. A registered phone that stops answering is the agent-side failure that matters most — it looks exactly like a working one — so it has a name of its own rather than borrowing UNREGISTERED.
+// SSEEventType Every event name on the stream. PARTY_* are leg-scoped, CALL_* call-scoped, CAMPAIGN_* describe an outbound campaign (supervision only). SYSTEM_* stream-control. DEVICE_* report a phone on two independent axes and name one transition each: REGISTERED/UNREGISTERED say whether a SIP registration exists, REACHABLE/UNREACHABLE whether the registered phone still answers the switch's OPTIONS ping. A registered phone that stops answering is the agent-side failure that matters most 鈥?it looks exactly like a working one 鈥?so it has a name of its own rather than borrowing UNREGISTERED.
 type SSEEventType string
 
 // SSEModelAccountUsagePayload defines model for SseModelAccountUsagePayload.
@@ -4350,14 +4472,14 @@ type Trunk struct {
 	// Address Where the switch sends calls for it.
 	Address string `json:"address"`
 
-	// IsUp Whether the switch would place a call through it now. A NOREG gateway is dialable as it stands — an IP trunk never registers by design — so registration is not the question.
+	// IsUp Whether the switch would place a call through it now. A NOREG gateway is dialable as it stands 鈥?an IP trunk never registers by design 鈥?so registration is not the question.
 	IsUp bool   `json:"isUp"`
 	Name string `json:"name"`
 
 	// Profile The sofia profile it lives on.
 	Profile string `json:"profile"`
 
-	// State The switch's own word — REGED, NOREG, DOWN, FAIL_WAIT. Passed through rather than mapped: a trunk down for a reason the switch has a name for should say that name.
+	// State The switch's own word 鈥?REGED, NOREG, DOWN, FAIL_WAIT. Passed through rather than mapped: a trunk down for a reason the switch has a name for should say that name.
 	State string `json:"state"`
 }
 
@@ -4366,7 +4488,7 @@ type UnbackedClaim string
 
 // User An account, with the agent identity and phone that belong to it when it has them.
 type User struct {
-	// AgentID The ACD identity, present for an account that takes calls. An administrator has none — they are a user but not an agent, and the two are not the same thing.
+	// AgentID The ACD identity, present for an account that takes calls. An administrator has none 鈥?they are a user but not an agent, and the two are not the same thing.
 	AgentID *openapi_types.UUID `json:"agentId,omitempty"`
 
 	// CallcenterName How the switch names this agent. Stamped when the identity is created and never renamed afterwards: it is what mod_callcenter, its tiers and every historical record know them by.
@@ -4404,7 +4526,7 @@ type UserCreate struct {
 	Username string `json:"username"`
 }
 
-// UserData Business data attached to the call: the order, ticket or case this conversation is about. Flat key/value only, values strings, because this is read as a list of labelled facts and nothing renders a nested object. At most 32 keys, each value at most 1024 bytes of UTF-8; over either limit the request is refused with 400 USER_DATA_TOO_LARGE rather than truncated — a screen showing half a customer's details, with no sign the other half was sent, is worse than a gap. The value limit counts bytes, not characters: 1024 ASCII characters fit, and so do 341 Chinese characters at three bytes each, but not 342. JSON Schema's maxLength counts characters and cannot state a limit in bytes, so the value schema carries none and the server applies the limit. Omitted and {} mean the same thing: no business data. It never reaches the switch.
+// UserData Business data attached to the call: the order, ticket or case this conversation is about. Flat key/value only, values strings, because this is read as a list of labelled facts and nothing renders a nested object. At most 32 keys, each value at most 1024 bytes of UTF-8; over either limit the request is refused with 400 USER_DATA_TOO_LARGE rather than truncated 鈥?a screen showing half a customer's details, with no sign the other half was sent, is worse than a gap. The value limit counts bytes, not characters: 1024 ASCII characters fit, and so do 341 Chinese characters at three bytes each, but not 342. JSON Schema's maxLength counts characters and cannot state a limit in bytes, so the value schema carries none and the server applies the limit. Omitted and {} mean the same thing: no business data. It never reaches the switch.
 type UserData map[string]string
 
 // UserDataPatch An RFC 7386 merge patch over a call's business data: a value replaces the key, and null removes it. Keys the patch does not mention are left alone. Setting a key to the value it already holds changes nothing and is announced as nothing. The bounds are UserData's. A patch of more than 32 keys, or with a value over 1024 bytes of UTF-8 (bytes, not characters, which is why the value schema carries no maxLength), is refused with 400 USER_DATA_TOO_LARGE. The bounds apply to the result too, so a patch that would take the call past 32 keys is refused whole with 409 rather than partly applied.
@@ -4415,7 +4537,7 @@ type UserDataResponse struct {
 	ChangedKeys []string `json:"changedKeys"`
 	DeletedKeys []string `json:"deletedKeys"`
 
-	// UserData Business data attached to the call: the order, ticket or case this conversation is about. Flat key/value only, values strings, because this is read as a list of labelled facts and nothing renders a nested object. At most 32 keys, each value at most 1024 bytes of UTF-8; over either limit the request is refused with 400 USER_DATA_TOO_LARGE rather than truncated — a screen showing half a customer's details, with no sign the other half was sent, is worse than a gap. The value limit counts bytes, not characters: 1024 ASCII characters fit, and so do 341 Chinese characters at three bytes each, but not 342. JSON Schema's maxLength counts characters and cannot state a limit in bytes, so the value schema carries none and the server applies the limit. Omitted and {} mean the same thing: no business data. It never reaches the switch.
+	// UserData Business data attached to the call: the order, ticket or case this conversation is about. Flat key/value only, values strings, because this is read as a list of labelled facts and nothing renders a nested object. At most 32 keys, each value at most 1024 bytes of UTF-8; over either limit the request is refused with 400 USER_DATA_TOO_LARGE rather than truncated 鈥?a screen showing half a customer's details, with no sign the other half was sent, is worse than a gap. The value limit counts bytes, not characters: 1024 ASCII characters fit, and so do 341 Chinese characters at three bytes each, but not 342. JSON Schema's maxLength counts characters and cannot state a limit in bytes, so the value schema carries none and the server applies the limit. Omitted and {} mean the same thing: no business data. It never reaches the switch.
 	UserData UserData `json:"userData"`
 }
 
@@ -4427,7 +4549,7 @@ type UserList struct {
 // UserStatus Whether the account may sign in. A suspended account is refused on its next request, not at its next login: the session check reads the account, so suspending takes hold at once.
 type UserStatus string
 
-// UserUpdate The account as it should now read — a whole replacement, so read it, change what you meant, and send all of it back. A call-taking account without a phone is given one from the extension pool: promoting an ADMIN provisions the identity and phone they lack, and an AGENT or SUPERVISOR whose identity has no phone gets a phone bound to that identity, so sending the account back unchanged is how to give it one. An ADMIN is never given a phone. Demoting an account never removes its identity or phone, because their state history and filed wrap-ups hang off that identity.
+// UserUpdate The account as it should now read 鈥?a whole replacement, so read it, change what you meant, and send all of it back. A call-taking account without a phone is given one from the extension pool: promoting an ADMIN provisions the identity and phone they lack, and an AGENT or SUPERVISOR whose identity has no phone gets a phone bound to that identity, so sending the account back unchanged is how to give it one. An ADMIN is never given a phone. Demoting an account never removes its identity or phone, because their state history and filed wrap-ups hang off that identity.
 type UserUpdate struct {
 	DisplayName *string `json:"displayName,omitempty"`
 
@@ -4504,7 +4626,7 @@ type WebhookDelivery struct {
 	LastStatusCode *int      `json:"lastStatusCode,omitempty"`
 	NextAttemptAt  time.Time `json:"nextAttemptAt"`
 
-	// Revision 1 for the first delivery of a call. A later, fuller CDR written after an attempt on the first delivery was made (in flight, waiting to retry, delivered or failed) produces revision 2 under a new deliveryId, and the receiver's rule is last-revision-wins per callId — deliveries are concurrent, so the number decides, not the arrival order.
+	// Revision 1 for the first delivery of a call. A later, fuller CDR written after an attempt on the first delivery was made (in flight, waiting to retry, delivered or failed) produces revision 2 under a new deliveryId, and the receiver's rule is last-revision-wins per callId 鈥?deliveries are concurrent, so the number decides, not the arrival order.
 	Revision int                   `json:"revision"`
 	Status   WebhookDeliveryStatus `json:"status"`
 }
@@ -4517,7 +4639,7 @@ type WebhookDeliveryList struct {
 	Items []WebhookDelivery `json:"items"`
 }
 
-// WebhookFilter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 §5).
+// WebhookFilter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 搂5).
 type WebhookFilter struct {
 	CallType *[]CallType `json:"callType,omitempty"`
 
@@ -4533,13 +4655,13 @@ type WebhookFilter struct {
 	Status *[]string `json:"status,omitempty"`
 }
 
-// WebhookSubscription A place finished calls are delivered to. authToken is never returned: the customer supplied it and already has it, so there is nothing to hand back (design 09 §8).
+// WebhookSubscription A place finished calls are delivered to. authToken is never returned: the customer supplied it and already has it, so there is nothing to hand back (design 09 搂8).
 type WebhookSubscription struct {
 	// BodyTemplate Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt and {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written.
 	BodyTemplate string    `json:"bodyTemplate"`
 	CreatedAt    time.Time `json:"createdAt"`
 
-	// Filter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 §5).
+	// Filter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 搂5).
 	Filter WebhookFilter `json:"filter"`
 
 	// HasAuthToken Whether a token is configured. The token itself is never served; this says only whether there is one, so a screen can show a subscription that would reach an endpoint with no credential at all.
@@ -4564,13 +4686,13 @@ type WebhookSubscriptionList struct {
 
 // WebhookSubscriptionWrite Create or update a subscription. authToken is write-only: send it to set or replace it, omit it to leave it as it is, send an empty string to clear it.
 type WebhookSubscriptionWrite struct {
-	// AuthToken The customer's own credential, presented as `Authorization: Bearer <token>` on every delivery. It is theirs, not one of this deployment's own API keys, which point the other way and must never be used here (design 09 §8).
+	// AuthToken The customer's own credential, presented as `Authorization: Bearer <token>` on every delivery. It is theirs, not one of this deployment's own API keys, which point the other way and must never be used here (design 09 搂8).
 	AuthToken *string `json:"authToken,omitempty"`
 
-	// BodyTemplate Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}), {tasks}, and {taskMessages} (all task messages joined by ｜). A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written.
+	// BodyTemplate Optional JSON body template. Empty uses the fixed WebhookCdrDelivery body. Placeholders use {path}: deliveryId, subscriptionId, revision, attempt {cdr.<field>} (for example {cdr.callId}, {cdr.userData.guest_name}), {tasks}, and {taskMessages} (all task messages joined by 锝?. A placeholder inside a JSON string is escaped; outside it is rendered as a JSON value. The stored template is validated as JSON when written.
 	BodyTemplate *string `json:"bodyTemplate,omitempty"`
 
-	// Filter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 §5).
+	// Filter Which finished calls this subscription wants. A key present means the CDR's field must be one of the listed values; keys are ANDed; an absent key does not constrain, so {} means every call. Deliberately not an expression language: the keys are a closed list checked when the subscription is written, because a filter validated at delivery time is discovered as a customer receiving silence (design 09 搂5).
 	Filter    *WebhookFilter `json:"filter,omitempty"`
 	IsEnabled *bool          `json:"isEnabled,omitempty"`
 	Name      string         `json:"name"`
@@ -4590,6 +4712,50 @@ type WebhookTask struct {
 
 // Weekday defines model for Weekday.
 type Weekday string
+
+// WorkOrder A task reconstructed from one or more callbacks of a finished call. It is independent of the callback rows and may be more or fewer than they are.
+type WorkOrder struct {
+	CallID            openapi_types.UUID  `json:"callId"`
+	Category          WorkOrderCategory   `json:"category"`
+	CreatedAt         time.Time           `json:"createdAt"`
+	HandledAt         *time.Time          `json:"handledAt,omitempty"`
+	HandledBy         *openapi_types.UUID `json:"handledBy,omitempty"`
+	ID                openapi_types.UUID  `json:"id"`
+	LastAttemptAt     *time.Time          `json:"lastAttemptAt,omitempty"`
+	LastAttemptCallID *openapi_types.UUID `json:"lastAttemptCallId,omitempty"`
+	LastAttemptStatus *string             `json:"lastAttemptStatus,omitempty"`
+	Message           string              `json:"message"`
+	PhoneNumber       string              `json:"phoneNumber"`
+	QueueID           *openapi_types.UUID `json:"queueId,omitempty"`
+
+	// RobotDeliveryStatus The call's robot delivery status, shown on DELIVERY work orders. It is null when there is no delivery order or for other categories.
+	RobotDeliveryStatus *WorkOrderRobotDeliveryStatus `json:"robotDeliveryStatus"`
+
+	// Status Reserved callback status column. Exists on the row and is always null for now; taskStatus is the implemented workflow field.
+	Status     *string             `json:"status"`
+	TaskStatus WorkOrderTaskStatus `json:"taskStatus"`
+}
+
+// WorkOrderRobotDeliveryStatus The call's robot delivery status, shown on DELIVERY work orders. It is null when there is no delivery order or for other categories.
+type WorkOrderRobotDeliveryStatus string
+
+// WorkOrderCategory defines model for WorkOrderCategory.
+type WorkOrderCategory string
+
+// WorkOrderList defines model for WorkOrderList.
+type WorkOrderList struct {
+	Items []WorkOrder `json:"items"`
+	Total int         `json:"total"`
+}
+
+// WorkOrderTaskStatus defines model for WorkOrderTaskStatus.
+type WorkOrderTaskStatus string
+
+// WorkOrderTaskStatusUpdate defines model for WorkOrderTaskStatusUpdate.
+type WorkOrderTaskStatusUpdate struct {
+	CallID     openapi_types.UUID  `json:"callId"`
+	TaskStatus WorkOrderTaskStatus `json:"taskStatus"`
+}
 
 // WrapUp One agent's after-call record for one call. The platform saves the default disposition and an empty note automatically when the call ends, then releases after-call work without requiring agent confirmation. isConfirmed remains false for automatic records; true means an agent explicitly confirmed the record through the API. The label is captured at filing time so the record survives later edits to the vocabulary.
 type WrapUp struct {
@@ -4653,7 +4819,7 @@ type ListAuditLogsParams struct {
 	// ActorID Only this account's actions.
 	ActorID *openapi_types.UUID `form:"actorId,omitempty" json:"actorId,omitempty"`
 
-	// ActionPrefix Only actions starting with this, matched literally. The action is "METHOD /route/template", so a prefix selects by method, by resource, or by both — "DELETE " for every deletion, "PUT /api/v1/queues" for queue edits.
+	// ActionPrefix Only actions starting with this, matched literally. The action is "METHOD /route/template", so a prefix selects by method, by resource, or by both 鈥?"DELETE " for every deletion, "PUT /api/v1/queues" for queue edits.
 	ActionPrefix *string `form:"actionPrefix,omitempty" json:"actionPrefix,omitempty"`
 
 	// From Inclusive lower bound on occurredAt.
@@ -4958,6 +5124,17 @@ type ListWebhookDeliveriesParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListWorkOrdersParams defines parameters for ListWorkOrders.
+type ListWorkOrdersParams struct {
+	// Category Omitted or empty returns every category.
+	Category *WorkOrderCategory `form:"category,omitempty" json:"category,omitempty"`
+
+	// TaskStatus Omitted or empty returns every task status.
+	TaskStatus *WorkOrderTaskStatus `form:"taskStatus,omitempty" json:"taskStatus,omitempty"`
+	Limit      *int                 `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset     *int                 `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // CDRDeliveryParams defines parameters for CDRDelivery.
 type CDRDeliveryParams struct {
 	// XAICCWebhookID The delivery's `deliveryId`, sent as a header so a receiver can deduplicate before parsing the body. Identical on every retry of one delivery.
@@ -5104,6 +5281,9 @@ type UpdateWebhookSubscriptionJSONRequestBody = WebhookSubscriptionWrite
 
 // ReceiveKeenonOrderStatusJSONRequestBody defines body for ReceiveKeenonOrderStatus for application/json ContentType.
 type ReceiveKeenonOrderStatusJSONRequestBody = KeenonOrderStatusCallback
+
+// SetWorkOrderTaskStatusesJSONRequestBody defines body for SetWorkOrderTaskStatuses for application/json ContentType.
+type SetWorkOrderTaskStatusesJSONRequestBody = SetWorkOrderTaskStatusesRequest
 
 // CDRDeliveryJSONRequestBody defines body for CDRDelivery for application/json ContentType.
 type CDRDeliveryJSONRequestBody = WebhookCDRDelivery
@@ -5572,6 +5752,12 @@ type ServerInterface interface {
 	// ReceiveKeenonOrderStatus Receive a Keenon hotel order status update
 	// (POST /webhooks/keenon/hotels/{hotelId})
 	ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID)
+	// ListWorkOrders Page reconstructed work orders
+	// (GET /work-orders)
+	ListWorkOrders(w http.ResponseWriter, r *http.Request, params ListWorkOrdersParams)
+	// SetWorkOrderTaskStatuses Set task status by call
+	// (POST /work-orders/task-status)
+	SetWorkOrderTaskStatuses(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -6499,6 +6685,18 @@ func (_ Unimplemented) ListWebhookDeliveries(w http.ResponseWriter, r *http.Requ
 // ReceiveKeenonOrderStatus Receive a Keenon hotel order status update
 // (POST /webhooks/keenon/hotels/{hotelId})
 func (_ Unimplemented) ReceiveKeenonOrderStatus(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListWorkOrders Page reconstructed work orders
+// (GET /work-orders)
+func (_ Unimplemented) ListWorkOrders(w http.ResponseWriter, r *http.Request, params ListWorkOrdersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetWorkOrderTaskStatuses Set task status by call
+// (POST /work-orders/task-status)
+func (_ Unimplemented) SetWorkOrderTaskStatuses(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11220,6 +11418,92 @@ func (siw *ServerInterfaceWrapper) ReceiveKeenonOrderStatus(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkOrders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkOrdersParams
+
+	// ------------- Optional query parameter "category" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "category", r.URL.Query(), &params.Category, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "category"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "category", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "taskStatus" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "taskStatus", r.URL.Query(), &params.TaskStatus, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "taskStatus"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskStatus", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkOrders(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetWorkOrderTaskStatuses operation middleware
+func (siw *ServerInterfaceWrapper) SetWorkOrderTaskStatuses(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetWorkOrderTaskStatuses(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -11794,6 +12078,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/webhooks/keenon/hotels/{hotelId}", wrapper.ReceiveKeenonOrderStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/work-orders", wrapper.ListWorkOrders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/work-orders/task-status", wrapper.SetWorkOrderTaskStatuses)
 	})
 
 	return r

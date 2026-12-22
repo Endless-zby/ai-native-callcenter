@@ -1,0 +1,102 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ReactElement } from 'react'
+
+import type { WorkOrder } from '@/lib/workorders'
+import { Route } from '@/routes/_app.admin.work-orders'
+import { identityFixture, installBackend, renderWithProviders } from '@/test/harness'
+
+const WorkOrdersPage = Route.options.component as () => ReactElement
+
+const id = (n: number) => `0199f3a2-7c41-7d22-9b1e-${String(n).padStart(12, '0')}`
+const at = '2026-10-20T09:12:00Z'
+
+function order(n: number, over: Partial<WorkOrder> = {}): WorkOrder {
+  return {
+    id: id(n), callId: id(100 + n), phoneNumber: `+86138000000${String(n).padStart(2, '0')}`,
+    message: `work order ${n}`, category: 'DELIVERY', status: null,
+    taskStatus: 'PENDING_RECEIPT', robotDeliveryStatus: null, createdAt: at, ...over,
+  }
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function render(handle: (path: string) => unknown) {
+  const api = installBackend({
+    handle: ({ path, method }) => {
+      if (method !== 'GET') return undefined
+      return path.startsWith('/work-orders') ? handle(path) : undefined
+    },
+  })
+  return { api, ...renderWithProviders(<WorkOrdersPage />) }
+}
+
+const orderRequests = (api: { requests: Array<{ path: string }> }) =>
+  api.requests.filter((r) => r.path.startsWith('/work-orders')).map((r) => r.path)
+
+describe('the reconstructed work order list', () => {
+  it('asks for the first page and shows classification, task and robot status', async () => {
+    const { api } = render(() => ({
+      items: [order(1, {
+        category: 'ROOM_SERVICE', taskStatus: 'IN_PROGRESS',
+        robotDeliveryStatus: 'DELIVERING', message: '加床并补充两瓶水',
+      })],
+      total: 1,
+    }))
+    expect(await screen.findByText('加床并补充两瓶水')).toBeInTheDocument()
+    expect(orderRequests(api)[0]).toBe('/work-orders?limit=50&offset=0')
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('Room service')).toBeInTheDocument()
+    expect(within(table).getByText('In progress')).toBeInTheDocument()
+    expect(within(table).getByText('Delivering')).toBeInTheDocument()
+  })
+
+  it('filters by category and task status and returns to the first page', async () => {
+    const { api } = render((path) => {
+      const offset = new URL(path, 'http://x').searchParams.get('offset')
+      return { items: [order(offset === '50' ? 2 : 1)], total: 120 }
+    })
+    await screen.findByText('work order 1')
+    await screen.findByRole('button', { name: 'Next' })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByText('work order 2')
+    expect(orderRequests(api).at(-1)).toBe('/work-orders?limit=50&offset=50')
+
+    const [category, taskStatus] = screen.getAllByRole('combobox')
+    fireEvent.change(category, { target: { value: 'OTHER' } })
+    await waitFor(() =>
+      expect(orderRequests(api).at(-1)).toBe('/work-orders?category=OTHER&limit=50&offset=0'),
+    )
+    fireEvent.change(taskStatus, { target: { value: 'EXCEPTION' } })
+    await waitFor(() =>
+      expect(orderRequests(api).at(-1))
+        .toBe('/work-orders?category=OTHER&taskStatus=EXCEPTION&limit=50&offset=0'),
+    )
+  })
+
+  it('keeps the reserved callback status blank and offers no workflow actions', async () => {
+    render(() => ({ items: [order(1, { status: null })], total: 1 }))
+    await screen.findByText('work order 1')
+    expect(screen.queryByRole('button', { name: /claim|release|done|dismiss|edit/i })).toBeNull()
+  })
+})
+
+const bounce = (role: 'ADMIN' | 'SUPERVISOR' | 'AGENT') => {
+  try {
+    Route.options.beforeLoad?.({ context: { user: identityFixture({ role }) } } as never)
+  } catch (thrown) {
+    return (thrown as { options?: { to?: string } }).options?.to
+  }
+  return undefined
+}
+
+describe('who may open the work order list', () => {
+  it('lets an administrator and a supervisor in', () => {
+    expect(bounce('ADMIN')).toBeUndefined()
+    expect(bounce('SUPERVISOR')).toBeUndefined()
+  })
+
+  it('turns an agent away to their own home', () => {
+    expect(bounce('AGENT')).toBe('/agent')
+  })
+})
