@@ -15,7 +15,7 @@ import (
 )
 
 //
-// Acting on an unbacked claim (#438): a lookup, transfer or message the bot
+// Acting on an unbacked claim (#438): a lookup or transfer the bot
 // promised and never made is asked for once when the caller has heard the
 // promise, and a caller who goes quiet instead is told what to do rather than
 // asked to hear the promise again.
@@ -358,8 +358,6 @@ func TestTheCueNamesTheToolThatMakesTheClaimTrue(t *testing.T) {
 	}{
 		{"transfer", lookupCueFlow, "好的，我马上为您转接人工客服。",
 			[]string{"调用 transfer_to_agent", "转接并没有发生"}},
-		{"message", lookupCueFlow, "已为您记录留言。",
-			[]string{"调用 take_message", "留言并没有被记录"}},
 		{"no tool for a transfer", bareCueFlow, "好的，我马上为您转接人工客服。",
 			[]string{"你在这里没有任何工具能做这件事", "没有办成"}},
 		{"no tool for a lookup", bareCueFlow, zhLookupClaim,
@@ -395,12 +393,6 @@ func TestTheCueInEnglish(t *testing.T) {
 				"transfer_to_agent now, without saying anything first. If you do not have what it " +
 				"needs (for example which queue or why), ask the caller for it instead. Do not say " +
 				"again that you are transferring them.)"},
-		{"message", lookupCueFlow, "I've passed on your message.",
-			"(Your last reply told the caller \"i've passed on your message\", but no message was " +
-				"saved, so nothing has been recorded and the caller is waiting. Call take_message " +
-				"now, without saying anything first. If you do not have what it needs (for example " +
-				"the message or a callback number), ask the caller for it instead. Do not say again " +
-				"that it is saved.)"},
 		{"no tool", bareCueFlow, "Let me check that order for you.",
 			"(Your last reply told the caller \"let me check\", but nothing happened: you have no " +
 				"tool here that can do that. Tell the caller plainly that it was not done, and say " +

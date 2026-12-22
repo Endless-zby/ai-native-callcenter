@@ -1091,7 +1091,7 @@ func (o *Orchestrator) after(d time.Duration) <-chan time.Time {
 // reportUnbackedClaim records a claim the bot made with no tool call behind
 // it (claimWatch). It is counted, logged and written to the call's record, so
 // the rate can be measured and the engines compared (#44); what is done about
-// a lookup, transfer or message claim is reAskClaim's and handleDeadAir's
+// a lookup or transfer claim is reAskClaim's and handleDeadAir's
 // (#438). The log carries the words that matched and not the line, which is
 // the transcript's to keep.
 func (o *Orchestrator) reportUnbackedClaim(turn int, c claim, recorder *callRecorder,
@@ -1103,7 +1103,7 @@ func (o *Orchestrator) reportUnbackedClaim(turn int, c claim, recorder *callReco
 }
 
 // reAskClaim asks the model once, at the end of the turn that made it, to do
-// what an unbacked lookup, transfer or message claim said it was doing (#438).
+// what an unbacked lookup or transfer claim said it was doing (#438).
 // The caller has heard the promise by now and is waiting; the model is the only
 // one who can make it true, and the cue says which tool and that nothing has
 // run. It is not sent when the call is ending or being handed over, when the
@@ -1806,8 +1806,8 @@ func (o *Orchestrator) armTheEnding(moved string, session *Session,
 // it keeps its own.
 //
 // claims is the call's claim watch (nil when there is none to consult). A
-// lookup, transfer or message the bot promised and never made (#438) gets the
-// claim cue in place of the generic one, which would ask for the promise again.
+// lookup or transfer the bot promised and never made (#438) gets the claim cue
+// in place of the generic one, which would ask for the promise again.
 func (o *Orchestrator) handleDeadAir(session *Session, runtime *flow.Runtime,
 	actions *callActions, isFarewellUnhung bool, claims *claimWatch, guard *answerGuard,
 	callerWords string, log *slog.Logger) {
@@ -1841,8 +1841,8 @@ func (o *Orchestrator) handleDeadAir(session *Session, runtime *flow.Runtime,
 		return
 	}
 
-	// A caller waiting on a lookup, transfer or message the bot promised and
-	// never made (#438) is not waiting for "the current question", which the
+	// A caller waiting on a lookup or transfer the bot promised and never made
+	// (#438) is not waiting for "the current question", which the
 	// model has defined as that promise: the cue names the tool instead. Not
 	// when the flow has just moved to a closing phase, whose goodbye is next.
 	if c := claims.standingClaim(); c != nil && !actions.isArmed() && !(moved != "" && runtime.Engine().IsTerminal()) {

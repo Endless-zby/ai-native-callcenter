@@ -26,12 +26,17 @@ import (
 // one the conversation already hid; a claim invented here would make the
 // count one nobody trusts, so the patterns err narrow.
 //
-// A claim is first measured (#44) and, for the kinds a tool can make true, then
-// acted on once (#438): LOOKUP, TRANSFER and MESSAGE. The caller who has heard
-// the promise is re-asked once, at the end of the turn's playback, with a cue
-// that names the tool; a caller who goes quiet instead gets the same cue in
-// place of the dead-air prompt, which would otherwise ask the model to repeat
-// the promise as "the current question". FAREWELL has its own path (#147).
+// A claim is first measured (#44) and, for the kinds a tool can make true
+// during the call, then acted on once (#438): LOOKUP and TRANSFER. A message
+// claim is measured only: a callback the call never recorded is repaired after
+// it ends by callbackreconcile, and a per-turn check cannot tell a missing
+// take_message from a turn restating an earlier one that succeeded — acting
+// on it registered the same request again. The caller who has heard a lookup
+// or transfer promise is re-asked once, at the end of the turn's playback,
+// with a cue that names the tool; a caller who goes quiet instead gets the
+// same cue in place of the dead-air prompt, which would otherwise ask the
+// model to repeat the promise as "the current question". FAREWELL has its own
+// path (#147).
 
 // claim is one kind of action a bot line claims, and the words that claimed it.
 type claim struct {
@@ -328,10 +333,14 @@ type claimCueOutcome struct {
 }
 
 // claimIsActionable says a tool call can make the claim true. A goodbye is
-// not: it has its own path (#147).
+// not: it has its own path (#147). A message claim is not either: the post-call
+// callback reconcile repairs a missing callback, and only the record of an
+// earlier successful take_message could tell a restatement of it from a
+// promise this turn never kept. Acting on one in the call sent the model back
+// to take_message and registered the same request twice.
 func claimIsActionable(kind string) bool {
 	switch kind {
-	case store.UnbackedClaimLookup, store.UnbackedClaimTransfer, store.UnbackedClaimMessage:
+	case store.UnbackedClaimLookup, store.UnbackedClaimTransfer:
 		return true
 	}
 	return false

@@ -89,7 +89,7 @@ func TestSignedMergedCallbackAndReceipt(t *testing.T) {
 					}
 					if err := json.Unmarshal(body, &in); err != nil || in.Message != "1. 送两瓶水\n2. 空调不制冷" ||
 						in.TurnID != callID.String() || in.Metadata["roomNum"] != "A102" || in.Metadata["platformId"] != "hotel-1" ||
-						in.Metadata["source"] != "AI电话" || !strings.Contains(in.Prompt, "2103084_hotel_10004") {
+						in.Metadata["source"] != "AI电话" || in.Prompt != workOrderPrompt {
 						t.Fatalf("message request = %s", body)
 					}
 					reply = tc.stream
