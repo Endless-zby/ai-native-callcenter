@@ -5,6 +5,29 @@ INSERT INTO work_order_generation_jobs (call_id)
 VALUES ($1)
 ON CONFLICT (call_id) DO NOTHING;
 
+-- name: EnqueueMissingWorkOrderGenerations :execrows
+INSERT INTO work_order_generation_jobs (call_id)
+SELECT c.call_id
+FROM callbacks c
+JOIN cdrs d ON d.call_id = c.call_id
+WHERE c.call_id IS NOT NULL
+  AND d.ended_at IS NOT NULL
+  AND btrim(c.message) <> ''
+  AND NOT EXISTS (
+      SELECT 1 FROM callback_reconcile_jobs r
+      WHERE r.call_id = c.call_id AND r.status IN ('PENDING', 'RUNNING', 'RETRY')
+  )
+  AND (
+      d.flow_id IS NULL
+      OR d.bot_sec = 0
+      OR EXISTS (
+          SELECT 1 FROM callback_reconcile_jobs r
+          WHERE r.call_id = c.call_id AND r.status IN ('DONE', 'FAILED')
+      )
+  )
+GROUP BY c.call_id
+ON CONFLICT (call_id) DO NOTHING;
+
 -- name: ClaimWorkOrderGeneration :one
 WITH candidate AS (
     SELECT call_id

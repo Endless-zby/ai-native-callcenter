@@ -95,6 +95,13 @@ func (l *LedgerStore) EnqueueWorkOrderGeneration(ctx context.Context, callID uui
 	return l.q.EnqueueWorkOrderGeneration(ctx, callID)
 }
 
+// EnqueueMissingWorkOrderGenerations backfills jobs for calls that ended
+// before this feature existed, and recovers calls whose in-memory finish hook
+// was lost.  Completed jobs conflict and are never scheduled a second time.
+func (l *LedgerStore) EnqueueMissingWorkOrderGenerations(ctx context.Context) (int64, error) {
+	return l.q.EnqueueMissingWorkOrderGenerations(ctx)
+}
+
 // ClaimWorkOrderGeneration leases one due job.  An expired RUNNING lease is
 // claimable again, and a worker that lost its lease cannot commit its result.
 func (l *LedgerStore) ClaimWorkOrderGeneration(ctx context.Context, workerID string,

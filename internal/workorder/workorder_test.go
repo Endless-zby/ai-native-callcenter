@@ -60,6 +60,10 @@ type fakeLedger struct {
 
 func (f *fakeLedger) EnqueueWorkOrderGeneration(context.Context, uuid.UUID) error { return nil }
 
+func (f *fakeLedger) EnqueueMissingWorkOrderGenerations(context.Context) (int64, error) {
+	return 0, nil
+}
+
 func (f *fakeLedger) ListTranscript(context.Context, uuid.UUID) ([]store.TranscriptLine, error) {
 	return append([]store.TranscriptLine(nil), f.lines...), nil
 }
