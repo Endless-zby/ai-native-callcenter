@@ -195,6 +195,28 @@ func TestClaimWatchReportsOnlyWhatNoToolBacks(t *testing.T) {
 	})
 }
 
+// A message claim is measured (#44) but never acted on in the call: the
+// callback reconcile repairs a missing callback after the call ends, and a
+// turn restating an earlier successful take_message must not be sent back to
+// it — that registered the same request again.
+func TestAMessageClaimIsMeasuredButNotActedOn(t *testing.T) {
+	t.Parallel()
+	var w claimWatch
+	w.onTurnDone(1, true, false)  // the turn that called take_message
+	w.onTurnDone(2, false, false) // the reply to its result
+	w.onBotSaid(3, "已经为您登记好了。")
+	found := w.onTurnDone(3, false, false)
+	if len(found) != 1 || found[0].kind != store.UnbackedClaimMessage {
+		t.Fatalf("found = %+v, want the MESSAGE claim reported", found)
+	}
+	if c := w.standingClaim(); c != nil {
+		t.Fatalf("standing = %+v, want none for a message claim", c)
+	}
+	if c := w.onPlaybackDone(3); c != nil {
+		t.Fatalf("onPlaybackDone = %+v, want no re-ask", c)
+	}
+}
+
 // The state a re-ask is made from: which turn is owed one, and what takes it back.
 func TestClaimWatchStandsForTheLatestUnbackedActionableClaim(t *testing.T) {
 	t.Parallel()

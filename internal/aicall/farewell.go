@@ -27,7 +27,7 @@ import (
 // grace did not catch, and closes the same way.
 //
 // An armed ending, a handover settling, a time limit waiting for the floor and
-// a promise the bot still owes (a standing lookup, transfer or message claim)
+// a promise the bot still owes (a standing lookup or transfer claim)
 // keep their own behaviour: none of these rules acts on them.
 
 // ownFarewellGrace is how long the caller must stay quiet after the bot's own

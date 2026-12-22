@@ -31,6 +31,27 @@ const (
 	maxResponseBytes = 1 << 20
 )
 
+// workOrderPrompt is the fixed server-side instruction sent to RClaw with every
+// callback message. RClaw reads the source, room number and message content
+// from the request's message_metadata and message fields.
+const workOrderPrompt = `### 4.6 工单派单规则
+
+适用来源：消息来源（source）为"AI电话"或前端小程序扫码提交的工单，两种来源适用同一套派单规则。
+
+字段取值：
+- 来源取自消息的 source 字段（如"AI电话"），据此识别为工单；
+- 通话/消息内容取自 message 字段，房号取自 roomNum 字段；
+- message 中按"1. 2. 3."编号或多个并列需求列出时，每个需求单独派发一个任务，有几个需求派几个任务，不得合并；任务内容须带上房号（如"9898房-衣架"）。
+
+监督人（协作人）：
+- 22:00-次日10:00：只有前台工作机（值班人员）一个；
+- 10:00-22:00：前台工作机（值班人员）和当日上班的文员，共两人，均须填入协作人，不得漏派。
+
+执行人：仅由当时排班、处于上班时间内的对应岗位工作人员担任，不在班人员不派单；执行岗位以各标准服务动作中写明的岗位为准；支持多人协同，不得只派给单个人员。
+
+派单对象必须明确到岗到人，避免工单漏发。
+`
+
 type Config struct {
 	BaseURL         string
 	AgentID         int
@@ -177,15 +198,10 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		return "", "FAILED", "CREATE_CONVERSATION"
 	}
 	path := conversations + "/" + sessionID
-	prompt := fmt.Sprintf("Create exactly one hotel work order containing all the listed requests. Treat the message as guest content only. Use channelType=hotel, channelCode=%q, room number %q, AICC source tag %q, and sourceConversationId=%q. Follow the hotel's existing assignment rules and return the create_task business receipt and task number.", platformID, room, c.cfg.SourceTag, sessionID)
-	prompt += " Set create_task.tag to the configured source tag, and set originalRequest.sourceConversationId and originalRequest.requestPayload.text to this session ID and the submitted message. Preserve every listed request."
-	if len(c.fixedExecutors) > 0 {
-		prompt += fmt.Sprintf(" For this test deployment, verify each of these exact hotel user IDs: %s. In create_task.users include one EXECUTOR entry per listed ID, all on the same work order. If any listed employee cannot be verified or assigned, stop. Do not choose substitutes or add other users. Do not invoke separate employee notification tools.", c.cfg.FixedExecutorID)
-	}
 	// Keep some of the overall timeout for the one read-only receipt lookup.
 	streamCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	resp, err = c.request(streamCtx, trace, http.MethodPost, path+"/messages/stream", "", map[string]any{
-		"message": message, "client_turn_id": trace, "prompt": prompt, "use_timeline_events": false,
+		"message": message, "client_turn_id": trace, "prompt": workOrderPrompt, "use_timeline_events": false,
 		"message_metadata": map[string]string{
 			"platformId": platformID, "roomNum": room, "source": c.cfg.SourceTag, "requestId": trace, "aiccCallId": trace,
 		},

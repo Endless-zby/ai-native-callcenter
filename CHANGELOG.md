@@ -17,6 +17,11 @@ carries the one-line installer's files.
 
 ### Fixed
 
+- A bot turn that restates an earlier, successful `take_message` is no longer
+  treated as an unbacked message claim and sent back to register again. A
+  MESSAGE claim is still measured but not re-asked: a callback the call did
+  not record is repaired after the call by the callback reconciliation; LOOKUP
+  and TRANSFER claims keep their in-call cue.
 - Docs: `deploy/README.md` names `grok` among the installer's `--provider`
   values, and says the `aicc_bot` gateway reads `Status DOWN` while the AI leg
   is off (an install made with `--provider none`, or `AICC_BOT_ENABLED=false`):
