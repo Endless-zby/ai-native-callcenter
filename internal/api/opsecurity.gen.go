@@ -840,8 +840,9 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 	},
 	"POST /work-orders/task-status": {
 		OperationID:   "setWorkOrderTaskStatuses",
+		IsAnonymous:   true,
 		SessionScopes: nil,
-		KeyScopes:     []string{"workorders:write"},
+		KeyScopes:     nil,
 	},
 	"PUT /agents/{agentId}": {
 		OperationID:   "updateAgent",

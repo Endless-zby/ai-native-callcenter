@@ -17,7 +17,6 @@ import (
 func TestWorkOrderTaskStatusCallbackUpdatesTheCallsAndKeepsPendingRows(t *testing.T) {
 	f := newFixture(t)
 	admin := f.seedAdmin()
-	_, writeKey := f.issueKey(admin, "workorders:write")
 	_, readKey := f.issueKey(admin, "workorders:read")
 
 	ctx := t.Context()
@@ -35,7 +34,7 @@ func TestWorkOrderTaskStatusCallbackUpdatesTheCallsAndKeepsPendingRows(t *testin
 	}
 
 	// The external callback can arrive before the worker has committed rows.
-	early := f.do(call{method: http.MethodPost, path: "/work-orders/task-status", bearer: writeKey,
+	early := f.do(call{method: http.MethodPost, path: "/work-orders/task-status",
 		body: map[string]any{"items": []map[string]any{{
 			"callId": callID, "taskStatus": "IN_PROGRESS",
 		}}}})
@@ -77,7 +76,7 @@ func TestWorkOrderTaskStatusCallbackUpdatesTheCallsAndKeepsPendingRows(t *testin
 		t.Fatalf("reserved callback status = %v, present=%v; want null", value, present)
 	}
 
-	done := f.do(call{method: http.MethodPost, path: "/work-orders/task-status", bearer: writeKey,
+	done := f.do(call{method: http.MethodPost, path: "/work-orders/task-status",
 		body: map[string]any{"items": []map[string]any{
 			{"callId": callID, "taskStatus": "DONE"},
 			{"callId": callID, "taskStatus": "DONE"},
@@ -99,45 +98,32 @@ type apiSetTaskStatusResult struct {
 	UpdatedWorkOrders int `json:"updatedWorkOrders"`
 }
 
-func TestWorkOrderTaskStatusCallbackNeedsTheWriteScopeAndRejectsBadBatches(t *testing.T) {
+func TestWorkOrderTaskStatusCallbackIsAnonymousAndRejectsBadBatches(t *testing.T) {
 	f := newFixture(t)
-	admin := f.seedAdmin()
-	_, readKey := f.issueKey(admin, "workorders:read")
-	_, writeKey := f.issueKey(admin, "workorders:write")
 	callID := uuid.Must(uuid.NewV7())
 
-	cases := []struct {
-		name   string
-		call   call
-		status int
-	}{
-		{"a read-only key cannot write", call{method: http.MethodPost,
-			path: "/work-orders/task-status", bearer: readKey,
-			body: map[string]any{"items": []map[string]any{{"callId": callID, "taskStatus": "DONE"}}}},
-			http.StatusForbidden},
-		{"a session cookie is not a machine callback credential", call{method: http.MethodPost,
-			path: "/work-orders/task-status", cookie: admin,
-			body: map[string]any{"items": []map[string]any{{"callId": callID, "taskStatus": "DONE"}}}},
-			http.StatusUnauthorized},
-		{"an empty batch is refused", call{method: http.MethodPost,
-			path: "/work-orders/task-status", bearer: writeKey, body: map[string]any{"items": []any{}}},
-			http.StatusBadRequest},
+	empty := f.do(call{method: http.MethodPost, path: "/work-orders/task-status",
+		body: map[string]any{"items": []any{}}})
+	if empty.status != http.StatusBadRequest {
+		t.Fatalf("empty batch = %d %s", empty.status, empty.body)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := f.do(tc.call)
-			if got.status != tc.status {
-				t.Fatalf("status = %d, want %d: %s", got.status, tc.status, got.body)
-			}
-		})
-	}
-
-	bad := f.do(call{method: http.MethodPost, path: "/work-orders/task-status", bearer: writeKey,
+	bad := f.do(call{method: http.MethodPost, path: "/work-orders/task-status",
 		body: map[string]any{"items": []map[string]any{
 			{"callId": callID, "taskStatus": "DONE"},
 			{"callId": callID, "taskStatus": "EXCEPTION"},
 		}}})
 	if bad.status != http.StatusBadRequest {
 		t.Fatalf("conflicting batch = %d %s", bad.status, bad.body)
+	}
+
+	// A valid anonymous call reaches storage and gets its normal not-found
+	// answer; authentication no longer rejects it before that point.
+	missing := f.do(call{method: http.MethodPost, path: "/work-orders/task-status",
+		body: map[string]any{"items": []map[string]any{{"callId": callID, "taskStatus": "DONE"}}}})
+	if missing.status != http.StatusNotFound {
+		t.Fatalf("unknown call = %d %s", missing.status, missing.body)
+	}
+	if list := f.do(call{method: http.MethodGet, path: "/work-orders"}); list.status != http.StatusUnauthorized {
+		t.Fatalf("work-order list without a credential = %d %s", list.status, list.body)
 	}
 }

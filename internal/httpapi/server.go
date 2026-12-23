@@ -269,6 +269,9 @@ func (s *Server) router() chi.Router {
 			// trust a file they found somewhere else.
 			short.Get("/openapi.json", op.GetOpenAPI)
 			short.With(s.auditTrail).Post("/webhooks/keenon/hotels/{hotelId}", op.ReceiveKeenonOrderStatus)
+			// External task systems call this directly. The contract marks it
+			// anonymous, so it is mounted outside the authenticated group.
+			short.With(s.auditTrail).Post("/work-orders/task-status", op.SetWorkOrderTaskStatuses)
 
 			// Everything else authenticates. Which credential reaches which
 			// operation, and what it must carry, is the contract's answer and
@@ -420,7 +423,6 @@ func (s *Server) router() chi.Router {
 					private.Post("/callbacks/{callbackId}/release", op.ReleaseCallback)
 					private.Post("/callbacks/{callbackId}/complete", op.CompleteCallback)
 					private.Get("/work-orders", op.ListWorkOrders)
-					private.Post("/work-orders/task-status", op.SetWorkOrderTaskStatuses)
 				}
 
 				if s.contacts != nil {

@@ -108,5 +108,5 @@ export const SCOPE_DESCRIPTIONS: Record<Scope, string> = {
     'testnumbers:write': "Add numbers to the list of test numbers and take them off it. Separate from campaigns:write because every entry gives up two protections for that number, the cross-campaign frequency window and the daily dial cap, which exist for customers: a compliance decision rather than a campaign setting.",
     'users:write': "Create and edit accounts, set roles and reset passwords. Separate from config:write because it is the one path to privilege.",
     'workorders:read': "Read work orders reconstructed from finished calls.",
-    'workorders:write': "Set the task status of every work order of a call, in one idempotent callback.",
+    'workorders:write': "Legacy scope retained so existing API keys remain valid. The work-order task-status callback is now unauthenticated and does not use this scope.",
 }

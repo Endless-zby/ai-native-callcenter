@@ -1520,7 +1520,7 @@ export interface paths {
         put?: never;
         /**
          * Set task status by call
-         * @description Sets every work order of each named call to the same task status. The whole batch commits atomically; repeating the same status is harmless. This is a machine callback authenticated with a Bearer API key carrying workorders:write.
+         * @description Sets every work order of each named call to the same task status. The whole batch commits atomically; repeating the same status is harmless. This callback is unauthenticated so an external system can call it directly.
          */
         post: operations["setWorkOrderTaskStatuses"];
         delete?: never;
@@ -7939,8 +7939,6 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
