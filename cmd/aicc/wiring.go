@@ -1079,18 +1079,12 @@ func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Ser
 		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log, onDone)
 }
 
-func rclawSyncer(cfg config.Config, st *store.Store, workOrders *rclaw.WorkOrders, log *slog.Logger) (*rclaw.Syncer, error) {
-	client, err := rclaw.NewClient(rclaw.Config{
-		BaseURL: cfg.RClawBaseURL, AgentID: cfg.RClawAgentID, KeyID: cfg.RClawAPIKeyID,
-		Secret: cfg.RClawAPISecret, ExternalUserID: cfg.RClawExternalUserID,
-		LoginType: cfg.RClawExternalLoginType, SourceTag: cfg.RClawSourceTag,
-		FixedExecutorID: cfg.RClawFixedExecutorID, FixedPlatformID: cfg.RClawFixedPlatformID,
-		Log: log,
-	})
+func rclawSyncer(cfg config.Config, st *store.Store, log *slog.Logger) (*rclaw.Syncer, error) {
+	client, err := rclaw.NewClient(rclaw.Config{BaseURL: cfg.RClawBaseURL, Log: log})
 	if err != nil {
 		return nil, err
 	}
-	return rclaw.NewSyncer(st.Ledger(), client, workOrders, log), nil
+	return rclaw.NewSyncer(st.Ledger(), client, log), nil
 }
 
 // removedSettings are AICC_* variables an earlier release read and this one

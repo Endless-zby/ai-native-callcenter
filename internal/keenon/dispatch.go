@@ -33,17 +33,16 @@ type WorkOrderLedger interface {
 }
 
 type Dispatch struct {
-	client     *Client
-	pool       *pgxpool.Pool
-	q          *queries.Queries
-	ledger     WorkOrderLedger
-	workOrders *rclaw.WorkOrders
-	reviewer   DeliveryReviewer
-	log        *slog.Logger
+	client   *Client
+	pool     *pgxpool.Pool
+	q        *queries.Queries
+	ledger   WorkOrderLedger
+	reviewer DeliveryReviewer
+	log      *slog.Logger
 }
 
-func NewDispatch(client *Client, pool *pgxpool.Pool, ledger WorkOrderLedger, workOrders *rclaw.WorkOrders, reviewer DeliveryReviewer, log *slog.Logger) *Dispatch {
-	return &Dispatch{client: client, pool: pool, q: queries.New(pool), ledger: ledger, workOrders: workOrders, reviewer: reviewer, log: log}
+func NewDispatch(client *Client, pool *pgxpool.Pool, ledger WorkOrderLedger, reviewer DeliveryReviewer, log *slog.Logger) *Dispatch {
+	return &Dispatch{client: client, pool: pool, q: queries.New(pool), ledger: ledger, reviewer: reviewer, log: log}
 }
 
 func (d *Dispatch) Queries() *queries.Queries { return d.q }
@@ -131,7 +130,7 @@ func (d *Dispatch) dispatch(parent context.Context, order queries.HotelDeliveryO
 		d.preparation(parent, order, "SKIPPED", "NO_CONFIRMED_DELIVERABLE")
 		return
 	}
-	if order.Remark == "" && !d.prepareWorkOrder(ctx, parent, hotel.PlatformID, cdr, &order) {
+	if order.Remark == "" && !d.prepareWorkOrder(ctx, parent, cdr, &order) {
 		return
 	}
 	eligible, err := d.reviewer.DeliveryEligible(ctx, order.CallID, *cdr.FlowID, order.FlowRevisionID, order.Remark)
@@ -215,13 +214,13 @@ func (d *Dispatch) orderLogger(order queries.HotelDeliveryOrder) *slog.Logger {
 	return d.log.With("hotelId", order.HotelID, "callId", order.CallID, "attempt", order.Attempts)
 }
 
-func (d *Dispatch) prepareWorkOrder(ctx, parent context.Context, platformID string, cdr store.CDR, order *queries.HotelDeliveryOrder) bool {
+func (d *Dispatch) prepareWorkOrder(ctx, parent context.Context, cdr store.CDR, order *queries.HotelDeliveryOrder) bool {
 	messages, err := d.ledger.ListCallbackMessagesForCall(ctx, order.CallID)
 	if err != nil {
 		d.retry(parent, *order, "READ_CALLBACKS_FAILED", err)
 		return false
 	}
-	room, remark, count, reason := d.workOrders.Prepare(platformID, cdr, messages)
+	room, remark, count, reason := rclaw.Prepare(cdr, messages)
 	if reason != "" {
 		d.preparation(parent, *order, "SKIPPED", reason)
 		return false

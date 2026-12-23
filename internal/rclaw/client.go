@@ -3,43 +3,47 @@
 package rclaw
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 )
 
+const maxResponseBytes = 1 << 20
+
+// The hotel chat API's fixed request values.  The endpoint itself differs
+// between test and production, so it is the one configured setting.
 const (
-	conversations    = "/api/openapi/v1/external/conversations"
-	maxResponseBytes = 1 << 20
+	agentID      = "1000047"
+	channelType  = "hotel"
+	roleCode     = "2"
+	sourceTag    = "AI电话"
+	userIDPrefix = "system_hotel_"
 )
 
-// workOrderPrompt is the fixed server-side instruction sent to RClaw with every
-// callback message. RClaw reads the source, room number and message content
-// from the request's message_metadata and message fields.
-const workOrderPrompt = `### 4.6 工单派单规则
+const (
+	// requestPrefix opens every callback message.
+	requestPrefix = "根据以下信息，直接使用 hotel-task-management 生成服务动作并创建任务并返回 response："
+	// currentMessage labels the JSON that carries the call's own data.
+	currentMessage = "本次消息"
+)
 
-适用来源：消息来源（source）为"AI电话"或前端小程序扫码提交的工单，两种来源适用同一套派单规则。
+// workOrderPrompt is the fixed dispatch instruction sent with every callback
+// message.  The room number and the message content come from the JSON that
+// follows it (callbackPayload).
+const workOrderPrompt = `工单派单规则
+适用来源：消息来源（source）为"AI电话"或前端小程序扫码提交，两种来源适用同一套派单规则。
 
 字段取值：
-- 来源取自消息的 source 字段（如"AI电话"），据此识别为工单；
+- 来源取自消息的 source 字段（如"AI电话"），原样记录到任务的 source 字段，不要改写；
 - 通话/消息内容取自 message 字段，房号取自 roomNum 字段；
 - message 中按"1. 2. 3."编号或多个并列需求列出时，每个需求单独派发一个任务，有几个需求派几个任务，不得合并；任务内容须带上房号（如"9898房-衣架"）。
 
@@ -49,390 +53,257 @@ const workOrderPrompt = `### 4.6 工单派单规则
 
 执行人：仅由当时排班、处于上班时间内的对应岗位工作人员担任，不在班人员不派单；执行岗位以各标准服务动作中写明的岗位为准；支持多人协同，不得只派给单个人员。
 
-派单对象必须明确到岗到人，避免工单漏发。
-`
+派单对象必须明确到岗到人，避免工单漏发。`
 
 type Config struct {
-	BaseURL         string
-	AgentID         int
-	KeyID           string
-	Secret          string
-	ExternalUserID  string
-	LoginType       string
-	SourceTag       string
-	FixedExecutorID string
-	FixedPlatformID string
-	// Log receives the JSON request bodies sent to RClaw. Nil uses the
-	// process-wide default logger.
+	// BaseURL is the complete URL of the chat endpoint.
+	BaseURL string
+	// Log receives the JSON request bodies sent to the chat API.  Nil uses
+	// the process-wide default logger.
 	Log *slog.Logger
 }
 
 type Client struct {
-	cfg            Config
-	base           string
-	http           *http.Client
-	fixedExecutors map[string]struct{}
-	log            *slog.Logger
+	endpoint string
+	http     *http.Client
+	log      *slog.Logger
 }
 
 func NewClient(cfg Config) (*Client, error) {
 	u, err := url.Parse(cfg.BaseURL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return nil, errors.New("AICC_RCLAW_BASE_URL must be an absolute HTTPS API base URL")
-	}
-	if cfg.AgentID <= 0 || strings.TrimSpace(cfg.Secret) == "" || strings.TrimSpace(cfg.SourceTag) == "" {
-		return nil, errors.New("RClaw agent ID, signing secret and source tag are required")
-	}
-	for _, value := range []string{cfg.KeyID, cfg.ExternalUserID, cfg.LoginType} {
-		if strings.TrimSpace(value) == "" || strings.ContainsAny(value, "\r\n") {
-			return nil, errors.New("RClaw key ID, external user ID and login type are required HTTP header values")
-		}
-	}
-	var fixedExecutors map[string]struct{}
-	if cfg.FixedExecutorID != "" || cfg.FixedPlatformID != "" {
-		if !receiptID.MatchString(cfg.FixedPlatformID) {
-			return nil, errors.New("RClaw fixed executors require a valid fixed platform ID")
-		}
-		fixedExecutors = make(map[string]struct{})
-		ids := strings.Split(cfg.FixedExecutorID, ",")
-		for i, id := range ids {
-			id = strings.TrimSpace(id)
-			if !receiptID.MatchString(id) {
-				return nil, errors.New("RClaw fixed executors must be comma-separated valid user IDs")
-			}
-			if _, exists := fixedExecutors[id]; exists {
-				return nil, errors.New("RClaw fixed executor IDs must be unique")
-			}
-			fixedExecutors[id] = struct{}{}
-			ids[i] = id
-		}
-		cfg.FixedExecutorID = strings.Join(ids, ", ")
+		return nil, errors.New("AICC_RCLAW_BASE_URL must be the absolute HTTPS URL of the hotel chat endpoint")
 	}
 	log := cfg.Log
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Client{cfg: cfg, base: strings.TrimRight(u.String(), "/"), fixedExecutors: fixedExecutors, log: log, http: &http.Client{
+	return &Client{endpoint: strings.TrimRight(u.String(), "/"), log: log, http: &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
 }
 
-func (c *Client) request(ctx context.Context, trace, method, path, query string, payload any) (*http.Response, error) {
-	var body []byte
-	var err error
-	if payload != nil {
-		body, err = json.Marshal(payload)
-		if err != nil {
-			return nil, err
-		}
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path+query, bytes.NewReader(body))
+type chatRequest struct {
+	AgentID            string        `json:"agentId"`
+	UserID             string        `json:"userId"`
+	ChannelType        string        `json:"channelType"`
+	ChannelCode        string        `json:"channelCode"`
+	RoleCode           string        `json:"roleCode"`
+	AdditionalMessages []chatMessage `json:"additionalMessages"`
+}
+
+type chatMessage struct {
+	Role        string `json:"role"`
+	Content     string `json:"content"`
+	ContentType string `json:"contentType"`
+}
+
+// callbackPayload is the JSON placed after currentMessage.
+type callbackPayload struct {
+	Source  string `json:"source"`
+	RoomNum string `json:"roomNum"`
+	Message string `json:"message"`
+}
+
+// buildContent joins the fixed instruction and the call's own message.
+func buildContent(room, message string) (string, error) {
+	payload, err := json.Marshal(callbackPayload{Source: sourceTag, RoomNum: room, Message: message})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	// Prevent replay of a POST by net/http on a stale reused connection.
+	return requestPrefix + "\n\n" + workOrderPrompt + "\n\n" + currentMessage + "\n" + string(payload), nil
+}
+
+// submit sends one callback message and returns the numbers of the tasks the
+// chat API reported as created.  A request that may have reached the API but
+// whose answer cannot be read is UNKNOWN and is never sent again: a second
+// request would create the same work orders twice.
+func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskIDs []string, conversationID, result, reason string) {
+	content, err := buildContent(room, message)
+	if err != nil {
+		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+	}
+	body, err := json.Marshal(chatRequest{
+		AgentID: agentID, UserID: userIDPrefix + platformID, ChannelType: channelType,
+		ChannelCode: platformID, RoleCode: roleCode,
+		AdditionalMessages: []chatMessage{{Role: "user", Content: content, ContentType: "text"}},
+	})
+	if err != nil {
+		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+	}
+	// Prevent replay of the POST by net/http on a stale reused connection.
 	req.GetBody = nil
-	var random [16]byte
-	if _, err := rand.Read(random[:]); err != nil {
-		return nil, err
-	}
-	ts, nonce := strconv.FormatInt(time.Now().Unix(), 10), hex.EncodeToString(random[:])
-	mac := hmac.New(sha256.New, []byte(c.cfg.Secret))
-	_, _ = io.WriteString(mac, strings.Join([]string{method, path, string(body), ts, nonce}, "\n"))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Api-Key-Id", c.cfg.KeyID)
-	req.Header.Set("X-Api-Signature", hex.EncodeToString(mac.Sum(nil)))
-	req.Header.Set("X-Timestamp", ts)
-	req.Header.Set("X-Nonce", nonce)
-	req.Header.Set("X-External-User-Id", c.cfg.ExternalUserID)
-	req.Header.Set("X-External-Login-Type", c.cfg.LoginType)
-	req.Header.Set("X-Trace-ID", trace)
-	if payload != nil {
-		c.log.Info("RClaw request",
-			slog.String("callId", trace),
-			slog.String("method", method),
-			slog.String("path", path),
-			slog.Any("body", json.RawMessage(body)),
-		)
-	}
+	req.Header.Set("X-Trace-ID", callID.String())
+	c.log.Info("RClaw request",
+		slog.String("callId", callID.String()),
+		slog.String("method", http.MethodPost),
+		slog.String("url", c.endpoint),
+		slog.Any("body", json.RawMessage(body)),
+	)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, "", "UNKNOWN", "REQUEST"
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		resp.Body.Close()
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return resp, nil
-}
-
-func readEnvelope[T any](resp *http.Response, into *T) error {
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, "", "UNKNOWN", "HTTP " + strconv.Itoa(resp.StatusCode)
+	}
+	reply, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil || len(reply) > maxResponseBytes {
+		return nil, "", "UNKNOWN", "READ_RESPONSE"
+	}
+	text, conversationID, reason, ok := replyText(resp.Header.Get("Content-Type"), reply)
+	if !ok {
+		return nil, conversationID, "UNKNOWN", reason
+	}
+	objects := taskReceipts(text)
+	for _, object := range objects {
+		if conversationID == "" {
+			conversationID = object.conversationID
+		}
+	}
+	var ids []string
+	seen := make(map[string]bool, len(objects))
+	for _, object := range objects {
+		if object.status == "created" && !seen[object.id] {
+			seen[object.id] = true
+			ids = append(ids, object.id)
+		}
+	}
+	if len(ids) > 0 {
+		return ids, conversationID, "SUCCEEDED", ""
+	}
+	if len(objects) > 0 {
+		// Tasks were named but none was created.
+		return nil, conversationID, "FAILED", "TASK_NOT_CREATED"
+	}
+	// The API may still have created the tasks; the answer does not say.
+	return nil, conversationID, "UNKNOWN", "NO_TASK_RECEIPT"
+}
+
+// replyText returns the text the chat API answered with.
+func replyText(contentType string, body []byte) (text, conversationID, reason string, ok bool) {
+	if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+		return readAnswerStream(body)
+	}
 	var envelope struct {
-		Code *int            `json:"code"`
-		Data json.RawMessage `json:"data"`
+		ConversationID string `json:"conversation_id"`
+		Answer         string `json:"answer"`
+		Data           struct {
+			Answer string `json:"answer"`
+		} `json:"data"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&envelope); err != nil {
-		return err
+	if json.Unmarshal(body, &envelope) == nil {
+		switch {
+		case envelope.Answer != "":
+			return envelope.Answer, envelope.ConversationID, "", true
+		case envelope.Data.Answer != "":
+			return envelope.Data.Answer, envelope.ConversationID, "", true
+		}
 	}
-	if envelope.Code == nil || *envelope.Code != 0 || len(envelope.Data) == 0 || string(envelope.Data) == "null" {
-		return errors.New("RClaw API did not return a successful result")
-	}
-	return json.Unmarshal(envelope.Data, into)
+	// Not a chat envelope: the body itself carries the task receipts.
+	return string(body), "", "", true
 }
 
-func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskID, result, reason string) {
-	trace := callID.String()
-	sessionID := SessionID(callID)
-	if c.cfg.FixedPlatformID != "" && platformID != c.cfg.FixedPlatformID {
-		return "", "SKIPPED", "FIXED_EXECUTOR_PLATFORM_MISMATCH"
-	}
-	var created struct {
-		ID string `json:"id"`
-	}
-	resp, err := c.request(ctx, trace, http.MethodPost, conversations, "", map[string]any{
-		"agent_id": c.cfg.AgentID, "session_id": sessionID, "title": "AICC callback " + trace,
-	})
-	if err != nil || readEnvelope(resp, &created) != nil || created.ID != sessionID {
-		return "", "FAILED", "CREATE_CONVERSATION"
-	}
-	path := conversations + "/" + sessionID
-	// Keep some of the overall timeout for the one read-only receipt lookup.
-	streamCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	resp, err = c.request(streamCtx, trace, http.MethodPost, path+"/messages/stream", "", map[string]any{
-		"message": message, "client_turn_id": trace, "prompt": workOrderPrompt, "use_timeline_events": false,
-		"message_metadata": map[string]string{
-			"platformId": platformID, "roomNum": room, "source": c.cfg.SourceTag, "requestId": trace, "aiccCallId": trace,
-		},
-	})
-	if err == nil {
-		err = readStream(resp.Body)
-	}
-	cancel()
-	if err != nil && ctx.Err() != nil {
-		return "", "UNKNOWN", "MESSAGE_STREAM"
-	}
-	return c.receipt(ctx, trace, path, platformID, err != nil)
-}
-
-// readStream consumes events line by line, including CRLF and split writes.
-func readStream(body io.ReadCloser) error {
-	defer body.Close()
-	s := bufio.NewScanner(io.LimitReader(body, maxResponseBytes))
-	event := ""
-	for s.Scan() {
-		line := s.Text()
-		if line == "" {
-			if event == "done" {
-				return nil
-			}
-			event = ""
-		} else if field, ok := strings.CutPrefix(line, "event:"); ok {
-			event = strings.TrimSpace(field)
-		}
-	}
-	return errors.New("RClaw stream ended without a done event")
-}
-
-var receiptID = regexp.MustCompile("^[A-Za-z0-9_-]{1,120}$")
-
-type toolCall struct {
-	ID        string          `json:"tool_call_id"`
-	Name      string          `json:"tool_name"`
-	ModelName string          `json:"model_tool_name"`
-	Sequence  int64           `json:"sequence"`
-	Status    string          `json:"status"`
-	IsError   bool            `json:"is_error"`
-	Input     json.RawMessage `json:"input"`
-	Output    json.RawMessage `json:"output"`
-}
-
-type taskInput struct {
-	ChannelType string `json:"channelType"`
-	ChannelCode string `json:"channelCode"`
-	Tag         string `json:"tag"`
-	Original    struct {
-		SessionID string `json:"sourceConversationId"`
-	} `json:"originalRequest"`
-	Users []struct {
-		Role string `json:"userRole"`
-		ID   string `json:"userId"`
-	} `json:"users"`
-}
-
-func (c *Client) matchesFixedExecutors(input taskInput) bool {
-	if len(c.fixedExecutors) == 0 {
-		return true
-	}
-	if len(input.Users) != len(c.fixedExecutors) {
-		return false
-	}
-	remaining := maps.Clone(c.fixedExecutors)
-	for _, user := range input.Users {
-		if _, ok := remaining[user.ID]; !ok || user.Role != "EXECUTOR" {
-			return false
-		}
-		delete(remaining, user.ID)
-	}
-	return true
-}
-
-func (c *Client) receipt(ctx context.Context, trace, path, platformID string, streamFailed bool) (string, string, string) {
-	var calls []toolCall
-	var cursor int64
-	for page := 0; ; page++ {
-		if page >= 20 {
-			return "", "UNKNOWN", "TOOL_HISTORY_LIMIT"
-		}
-		query := fmt.Sprintf("?after_sequence=%d&page_size=10", cursor)
-		resp, err := c.request(ctx, trace, http.MethodGet, path+"/tool-calls", query, nil)
-		var history struct {
-			Items      []toolCall `json:"items"`
-			HasMore    bool       `json:"has_more"`
-			Incomplete bool       `json:"incomplete"`
-		}
-		if err != nil || readEnvelope(resp, &history) != nil || history.Items == nil {
-			return "", "UNKNOWN", "TOOL_HISTORY"
-		}
-		next := cursor
-		for _, call := range history.Items {
-			next = max(next, call.Sequence)
-			for _, name := range []string{call.Name, call.ModelName} {
-				if name == "create_task" || name == "connector__task-collaboration-mcp__create_task" {
-					calls = append(calls, call)
-					break
-				}
-			}
-		}
-		if !history.HasMore {
-			if history.Incomplete {
-				return "", "UNKNOWN", "TOOL_HISTORY_INCOMPLETE"
-			}
-			break
-		}
-		if next <= cursor {
-			return "", "UNKNOWN", "TOOL_HISTORY_CURSOR"
-		}
-		cursor = next
-	}
-	if len(calls) == 0 {
-		if streamFailed {
-			return "", "UNKNOWN", "MESSAGE_STREAM"
-		}
-		return "", "UNKNOWN", "NO_CREATE_TASK_RESULT"
-	}
-	taskID := ""
-	for _, call := range calls {
-		var evidence taskEvidence
-		evidence.inspect(call.Output, 0)
-		if evidence.bad || call.IsError || call.Status == "failed" {
-			if evidence.taskID != "" {
-				return "", "UNKNOWN", "AMBIGUOUS_TASK_RECEIPT"
+// readAnswerStream joins the answer of every event of an SSE reply.  A stream
+// that ends without message_end, or that reports an error, proves nothing.
+func readAnswerStream(body []byte) (text, conversationID, reason string, ok bool) {
+	var answer strings.Builder
+	ended := false
+	for _, line := range strings.Split(string(body), "\n") {
+		line = strings.TrimRight(line, "\r")
+		data, isData := strings.CutPrefix(line, "data:")
+		if !isData {
+			switch strings.TrimSpace(strings.TrimPrefix(line, "event:")) {
+			case "error":
+				return "", conversationID, "STREAM_ERROR", false
+			case "message_end":
+				ended = true
 			}
 			continue
 		}
-		if call.Status != "completed" {
-			return "", "UNKNOWN", "CREATE_TASK_PENDING"
+		var item struct {
+			Event          string `json:"event"`
+			Answer         string `json:"answer"`
+			ConversationID string `json:"conversation_id"`
 		}
-		if evidence.taskID == "" && receiptID.MatchString(call.ID) {
-			resp, err := c.request(ctx, trace, http.MethodGet, path+"/tool-results/"+url.PathEscape(call.ID), "", nil)
-			var detail struct {
-				Output json.RawMessage `json:"output"`
-			}
-			if err != nil || readEnvelope(resp, &detail) != nil {
-				return "", "UNKNOWN", "TOOL_RESULT"
-			}
-			evidence.inspect(detail.Output, 0)
-		}
-		if evidence.bad {
-			if evidence.taskID != "" {
-				return "", "UNKNOWN", "AMBIGUOUS_TASK_RECEIPT"
-			}
+		if json.Unmarshal([]byte(strings.TrimSpace(data)), &item) != nil {
 			continue
 		}
-		if evidence.taskID == "" {
-			return "", "UNKNOWN", "NO_TASK_RECEIPT"
+		if conversationID == "" {
+			conversationID = item.ConversationID
 		}
-		raw := call.Input
-		if len(raw) > 0 && raw[0] == '"' {
-			var inner string
-			if json.Unmarshal(raw, &inner) != nil {
-				return "", "UNKNOWN", "TASK_INPUT"
-			}
-			raw = json.RawMessage(inner)
+		switch item.Event {
+		case "error":
+			return "", conversationID, "STREAM_ERROR", false
+		case "message_end":
+			ended = true
 		}
-		var input taskInput
-		if json.Unmarshal(raw, &input) != nil || input.ChannelType != "hotel" || input.ChannelCode != platformID ||
-			input.Tag != c.cfg.SourceTag || input.Original.SessionID != path[strings.LastIndexByte(path, '/')+1:] {
-			return "", "UNKNOWN", "TASK_SCOPE_MISMATCH"
-		}
-		if !c.matchesFixedExecutors(input) {
-			return "", "UNKNOWN", "TASK_EXECUTOR_MISMATCH"
-		}
-		if taskID != "" && taskID != evidence.taskID {
-			return "", "UNKNOWN", "MULTIPLE_CREATED_TASKS"
-		}
-		taskID = evidence.taskID
+		answer.WriteString(item.Answer)
 	}
-	if taskID == "" {
-		return "", "FAILED", "CREATE_TASK"
+	if !ended {
+		return "", conversationID, "STREAM_INCOMPLETE", false
 	}
-	return taskID, "SUCCEEDED", ""
+	return answer.String(), conversationID, "", true
 }
 
-type taskEvidence struct {
-	taskID string
-	bad    bool
+type taskObject struct {
+	id             string
+	status         string
+	conversationID string
 }
 
-func (e *taskEvidence) inspect(raw json.RawMessage, depth int) {
-	if len(raw) == 0 || depth > 8 {
-		return
-	}
-	var inner string
-	if json.Unmarshal(raw, &inner) == nil && inner != "" {
-		e.inspect(json.RawMessage(inner), depth+1)
-		return
-	}
-	var out struct {
-		ID           string          `json:"taskId"`
-		Code         *int            `json:"code"`
-		Status       string          `json:"status"`
-		Success      *bool           `json:"success"`
-		Error        json.RawMessage `json:"error"`
-		IsError      bool            `json:"isError"`
-		IsErrorSnake bool            `json:"is_error"`
-		Data         json.RawMessage `json:"data"`
-		Result       json.RawMessage `json:"result"`
-		Output       json.RawMessage `json:"output"`
-		Content      []struct {
-			Type string          `json:"type"`
-			Text json.RawMessage `json:"text"`
-		} `json:"content"`
-	}
-	if json.Unmarshal(raw, &out) != nil {
-		return
-	}
-	switch string(out.Error) {
-	case "", "null", "false", "\"\"":
-	default:
-		e.bad = true
-	}
-	if out.IsError || out.IsErrorSnake || (out.Code != nil && *out.Code != 0 && *out.Code != 200) ||
-		(out.Success != nil && !*out.Success) || out.Status == "failed" || out.Status == "error" {
-		e.bad = true
-	}
-	if receiptID.MatchString(out.ID) {
-		e.bad = e.bad || (e.taskID != "" && e.taskID != out.ID)
-		e.taskID = out.ID
-	}
-	for _, part := range out.Content {
-		if part.Type == "text" {
-			e.inspect(part.Text, depth+1)
+// taskReceipts finds every object of the reply that carries an id and a
+// status: one object, an array of them, or several printed one after another,
+// with or without prose around them.  An id is read as written, so a long
+// number keeps every digit.
+func taskReceipts(text string) []taskObject {
+	var objects []taskObject
+	for start := 0; start < len(text); {
+		if text[start] != '{' && text[start] != '[' {
+			start++
+			continue
 		}
+		dec := json.NewDecoder(strings.NewReader(text[start:]))
+		dec.UseNumber()
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			start++
+			continue
+		}
+		objects = append(objects, receiptObjects(raw)...)
+		start += int(dec.InputOffset())
 	}
-	for _, child := range []json.RawMessage{out.Data, out.Result, out.Output} {
-		e.inspect(child, depth+1)
+	return objects
+}
+
+// receiptObjects returns the task receipts of one decoded JSON value.
+func receiptObjects(raw json.RawMessage) []taskObject {
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) == nil {
+		var objects []taskObject
+		for _, item := range items {
+			objects = append(objects, receiptObjects(item)...)
+		}
+		return objects
 	}
+	var object struct {
+		ID             json.RawMessage `json:"id"`
+		Status         string          `json:"status"`
+		ConversationID string          `json:"conversation_id"`
+	}
+	if json.Unmarshal(raw, &object) != nil || len(object.ID) == 0 || object.Status == "" {
+		return nil
+	}
+	var id string
+	if json.Unmarshal(object.ID, &id) != nil {
+		id = string(object.ID)
+	}
+	return []taskObject{{id: id, status: object.Status, conversationID: object.ConversationID}}
 }
