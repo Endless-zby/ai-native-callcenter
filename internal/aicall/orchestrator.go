@@ -1471,13 +1471,6 @@ func (o *Orchestrator) dispatch(ctx context.Context, event Event, batch *toolBat
 	session *Session, runtime *flow.Runtime, actions *callActions,
 	log *slog.Logger) (output, moved string) {
 
-	if runtime.HasServicePolicy() {
-		if event.answered != nil {
-			session.awaitCallerFinal(event.answered)
-		}
-		runtime.SetServiceCallerTurns(session.serviceCallerTurns(event.answered))
-	}
-
 	if batch.isWaitLineSaid || o.cfg.Profile.DropsToolResultAfterLine ||
 		!runtime.IsHTTPTool(event.ToolName) {
 		return runtime.Dispatch(ctx, event.ToolName, event.ToolArgs)

@@ -231,9 +231,6 @@ func (s *Spec) validate() error {
 		if tool.AMap != nil && tool.Kind != ToolKindAMap {
 			report("tool %q declares amap but its kind is not amap", name)
 		}
-		if tool.Service != nil && tool.Kind != ToolKindService {
-			report("tool %q declares service but its kind is not service", name)
-		}
 		switch tool.Kind {
 		case "", ToolKindHTTP:
 			if tool.Slot != "" || len(tool.Enum) > 0 {
@@ -254,13 +251,6 @@ func (s *Spec) validate() error {
 				report("tool %q is a slot tool and must not declare collect, which only an http tool has", name)
 			}
 			s.validateSlotTool(name, tool, slotOwners, report)
-		case ToolKindService:
-			if tool.HTTP != nil || tool.AMap != nil || tool.Slot != "" || len(tool.Enum) > 0 || tool.Collect != nil || len(tool.Parameters) > 0 {
-				report("tool %q service schemas are generated; http, amap, slot, enum, collect and parameters are not allowed", name)
-			}
-			if err := tool.Service.validate(); err != nil {
-				report("tool %q: %s", name, err)
-			}
 		case ToolKindAMap:
 			if tool.HTTP != nil || tool.Slot != "" || len(tool.Enum) > 0 || tool.Collect != nil {
 				report("tool %q is an amap tool and must not declare http, slot, enum or collect", name)
@@ -274,7 +264,7 @@ func (s *Spec) validate() error {
 				report("tool %q needs valid parameters", name)
 			}
 		default:
-			report("tool %q has unknown kind %q; it is %q, %q, %q or %q", name, tool.Kind, ToolKindHTTP, ToolKindSlot, ToolKindAMap, ToolKindService)
+			report("tool %q has unknown kind %q; it is %q, %q or %q", name, tool.Kind, ToolKindHTTP, ToolKindSlot, ToolKindAMap)
 		}
 	}
 

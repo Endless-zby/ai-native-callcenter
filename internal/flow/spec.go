@@ -431,8 +431,6 @@ const (
 	// ToolKindAMap resolves places and plans routes through AMap, using the
 	// same outbound policy and wait-line lifecycle as HTTP tools.
 	ToolKindAMap ToolKind = "amap"
-	// ToolKindService evaluates opt-in service policies and saves eligible requests.
-	ToolKindService ToolKind = "service"
 )
 
 // MaxSlotValueLen bounds one recorded value, in characters. A slot tool
@@ -452,7 +450,6 @@ type Tool struct {
 	Parameters json.RawMessage `json:"parameters,omitempty"`
 	HTTP       *HTTPCall       `json:"http,omitempty"`
 	AMap       *amap.Config    `json:"amap,omitempty"`
-	Service    *ServiceConfig  `json:"service,omitempty"`
 	// Slot is the slot a ToolKindSlot tool writes (slots.<Slot>).
 	Slot string `json:"slot,omitempty"`
 	// Enum, when set on a slot tool, is the only values it accepts, and is
