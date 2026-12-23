@@ -351,14 +351,35 @@ Publishing without the secret is refused.
 
 The parameter schema should expose `action` (`NEARBY`, `PLACE`, `ROUTE`),
 `keyword`, `category` (`ALL`, `ATTRACTION`, `ENTERTAINMENT`, `FOOD`, `SHOPPING`,
-`PHARMACY`, `HOSPITAL`, `SUBWAY`), `origin`, `destination` and `mode`
+`PHARMACY`, `HOSPITAL`, `SUBWAY`, `BUS_STOP`, `RAILWAY_STATION`, `AIRPORT`,
+`PARKING`), `origin`, `destination` and `mode`
 (`TRANSIT`, `DRIVING`, `WALKING`). Optional `city` (place searches),
 `originCity` and `destinationCity` override the hotel city. `searchScope`
 defaults to `HOTEL_CITY`; use `NATIONWIDE` only for a clearly named outside
 destination whose city is unknown, not an ambiguous local abbreviation.
 An explicit city takes precedence over the scope. Nearby searches default to
 the hotel's 2000-metre circle; an explicit origin resolves a different centre.
-Routes default to transit and a hotel origin. Endpoints accept names, `HOTEL`
+Routes default to transit and a hotel origin. Route-only `transitPreference`
+accepts `ANY`, `BUS_ONLY` or `SUBWAY_ONLY`; the last two are hard constraints.
+`routePreference` accepts `FASTEST`, `LESS_WALKING` or `FEWER_TRANSFERS` and
+ranks only the returned matching candidates, not all possible journeys.
+The no-subway strategy is forwarded for `BUS_ONLY`; every returned transit
+leg must also match the constraint. Filtering and ranking precede the output
+limit. `BUS_STOP` and `SUBWAY` are distinct nearby categories; conflicting
+category/keyword or travel-mode arguments return `INVALID_ARGUMENT` with
+`nextAction: CORRECT_QUERY` without a network request. Unused legacy keyword
+and destination fields remain tolerated.
+
+For an explicit follow-up to the same journey, set `reusePreviousRoute: true`
+and supply only changed fields. The runtime inherits resolved endpoints and
+preferences from that call's last resolved route on this tool; a new call or
+a normal query never inherits them. Changing to driving/walking does not
+inherit transit constraints. Set `transitPreference: ANY` to remove a hard
+restriction and `routePreference: FASTEST` to reset a soft preference. A new
+explicit endpoint does not inherit the old endpoint's city. No resolved route
+in this call returns a validation refusal instead of guessing endpoints.
+
+Endpoints accept names, `HOTEL`
 or a returned place `ref` (`POI:<id>`); bare provider POI IDs are accepted as
 detail lookups too, never keyword searches. A unique canonical facility name
 can match its main POI rather than an entrance or terminal. Distinct branches
@@ -376,12 +397,16 @@ this exposes at most two routes and bounded driving steps. Default driving
 results contain distance and duration without turn-by-turn instructions.
 `stage` distinguishes `VALIDATION`, `PLACE_RESOLUTION`, `PLACE_SEARCH` and
 `ROUTE_PLANNING`; `nextAction` and a per-result hint steer the response. A
-missing or ambiguous place does not mean a route was unavailable. A transit
+missing or ambiguous place does not mean a route was unavailable. An empty
+nearby search is not evidence that no such places exist. A transit
 lookup without a supported route offers a driving query only with the caller's
 agreement, never an inferred driving time. `MAP_QUERY_COMPLETED` logs the stage,
-status, matched endpoints and route totals; tool arguments and answers remain
+status, matched endpoints, transit/route preferences, strategy, candidate/match
+counts, transport modes and route totals; tool arguments and answers remain
 in the call transcript. No map credential is included in either.
-Map content is model-only; only `status` is recorded as a result slot. Route
+Transit guidance distinguishes cumulative walking from total route distance and
+preserves full stop names and necessary transfers. Map content is model-only;
+only `status` is recorded as a result slot. Route
 durations and fares are estimates at query time, not guarantees of current
 operations or availability. Surface `hasMoreSteps` as an overview rather than
 complete turn-by-turn navigation. Transit itineraries with unsupported rail

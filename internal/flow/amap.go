@@ -36,6 +36,8 @@ func (b *Backend) callAMap(ctx context.Context, log *slog.Logger, tool Tool, arg
 		"stage", answer.Stage, "status", answer.Status, "nextAction", answer.NextAction, "errorCode", answer.ErrorCode,
 		"placeCount", len(answer.Places), "routeCount", len(answer.Routes), "isCrossCity", answer.IsCrossCity,
 		"elapsedMs", time.Since(started).Milliseconds(),
+		"transitPreference", answer.TransitPreference, "routePreference", answer.RoutePreference,
+		"strategy", answer.Strategy, "candidateCount", answer.CandidateCount, "matchedRouteCount", answer.MatchedRouteCount,
 	}
 	if answer.Origin != nil {
 		attrs = append(attrs, "originName", answer.Origin.Name, "originRef", answer.Origin.Ref)
@@ -45,7 +47,7 @@ func (b *Backend) callAMap(ctx context.Context, log *slog.Logger, tool Tool, arg
 	}
 	if len(answer.Routes) > 0 {
 		r := answer.Routes[0]
-		attrs = append(attrs, "distanceMeters", r.DistanceMeters, "durationSec", r.DurationSec, "walkingMeters", r.WalkingMeters, "fareYuan", r.FareYuan)
+		attrs = append(attrs, "distanceMeters", r.DistanceMeters, "durationSec", r.DurationSec, "walkingMeters", r.WalkingMeters, "fareYuan", r.FareYuan, "transportModes", mapTransportModes(r))
 	}
 	log.Info("map tool completed", attrs...)
 	hint := "Follow map.status, stage and nextAction, not the tool's ok flag. Never supply unreturned routes, times or fares. An unresolved request needs its next step, not a generic closing question. " + answer.Message
