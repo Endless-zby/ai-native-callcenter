@@ -41,6 +41,9 @@ var reservedSlotNames = append(slices.Clone(engineSlots), "result", "userData", 
 // ModelParameters is the JSON Schema the model is given for the tool. A slot
 // tool's is generated, so a flow cannot misdescribe it.
 func (t Tool) ModelParameters() json.RawMessage {
+	if t.Kind == ToolKindService && t.Service != nil {
+		return t.serviceParameters()
+	}
 	if t.Kind != ToolKindSlot {
 		return t.Parameters
 	}

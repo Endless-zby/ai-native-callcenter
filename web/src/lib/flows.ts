@@ -113,7 +113,9 @@ export interface FlowTool {
    * `slot` and call nothing; absent or "http" is a backend call. Keep every
    * field when a spec is read and written back.
    */
-  kind?: 'http' | 'slot' | 'amap'
+  kind?: 'http' | 'slot' | 'amap' | 'service'
+  /** Policy configuration is validated by the server and retained as authored. */
+  service?: Record<string, unknown>
   /** AMap resolves places and plans routes using this hotel's own location. */
   amap?: {
     hotelName: string

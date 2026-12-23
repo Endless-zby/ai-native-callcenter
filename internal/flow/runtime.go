@@ -58,7 +58,9 @@ type Runtime struct {
 	// which changes with the clock and would always look stale.
 	pinnedInstruction string
 	// now is the clock; a test replaces it.
-	now func() time.Time
+	now            func() time.Time
+	services       map[string]*serviceRequest
+	serviceCallers []ServiceCallerTurn
 }
 
 // NewRuntime prepares the tools for one call.
@@ -223,6 +225,10 @@ func (r *Runtime) Instructions() string {
 	b.WriteString(r.actionClaimRule())
 	b.WriteString("\n\n")
 	if rule := r.lookupSilenceRule(); rule != "" {
+		b.WriteString(rule)
+		b.WriteString("\n\n")
+	}
+	if rule := r.serviceInstruction(); rule != "" {
 		b.WriteString(rule)
 		b.WriteString("\n\n")
 	}
@@ -762,6 +768,9 @@ func (r *Runtime) run(ctx context.Context, name string, args map[string]any) (Re
 			FromPhase: r.engine.NodeID(),
 		})
 	case ToolTakeMessage:
+		if refusal, ok := r.refuseServiceBypass(args); ok {
+			return refusal, nil
+		}
 		return r.actions.TakeMessage(ctx, MessageRequest{
 			Message:        stringArg(args, "message"),
 			CallbackNumber: stringArg(args, "callbackNumber"),
@@ -778,6 +787,9 @@ func (r *Runtime) run(ctx context.Context, name string, args map[string]any) (Re
 	}
 	if tool.Kind == ToolKindSlot {
 		return r.recordSlot(tool, args), nil
+	}
+	if tool.Kind == ToolKindService {
+		return r.runService(ctx, tool, args)
 	}
 	if r.backend == nil {
 		return Result{}, fmt.Errorf("no backend is configured for %s", name)

@@ -390,6 +390,49 @@ application's existing wait-line mechanism is responsible for any waiting
 cue; do not add a competing model-generated filler.
 
 
+### 2.10 Configured service intake
+
+A tool with `kind: "service"` opts a flow into stateful service intake. Its
+`service` object supplies an IANA `timezone` and a `services` map. Each service
+has its own fields (`TEXT`, `LOCAL_TIME`, `QUANTITY`), default option, option
+intent patterns, time windows, quotes and reply text. These are published flow
+data: no hotel's hours, fees or service names belong in server code. Unconfigured
+flows retain their existing tools and prompts.
+
+The platform generates the tool schema: `service`, `action` and `fields`.
+`POLICY` reads policy without creating application state. `EVALUATE` collects
+exact caller phrases and returns `status`, `reply`, `option`, `fields` and
+`canSubmit`. `SUBMIT` rechecks eligibility and calls the existing message action;
+only `REGISTERED` means it succeeded. `NEW` starts an independent request only
+after a saved request and a new caller utterance matching `newRequestPattern`.
+
+- A definition needs `name`, `matchPattern` (direct message registrations to
+  block), `requestPattern` (caller application evidence), `defaultOption`,
+  `fields`, `options`, `unavailableReply` and `successReply`.
+- Options may declare `intentPattern`, `afterQuotePattern`, `windows` and a
+  `quote`, or ordered clock comparisons in `quotes`. Windows are inclusive and
+  may cross midnight. Conditional quotes use `LT`, `LTE`, `GT`, `GTE`, `EQ`.
+  Uncovered clock boundaries return `ASK_TRANSFER` using `unresolvedReply`.
+- `isConsentRequired` and `feeNote` require a subsequent explicit caller
+  acceptance after the tool returned that option's quote. Changing options
+  requires new consent. The model cannot set an option or consent argument.
+- `LOCAL_TIME` accepts the original unambiguous clock phrase. Only an explicit
+  now phrase uses that caller turn's local time. A bare ambiguous 12-hour clock
+  asks again. Fields omitted by the model retain their saved value.
+- `isFollowupAllowed`, `followupLabel` and `followupReply` permit one application
+  for that option after registration, without rewriting the original order.
+  `isReservation` marks the message as an application requiring a hotel callback.
+- Uncertain writes return `OUTCOME_UNKNOWN` and cannot be retried within the
+  request. A saved request cannot be withdrawn by this tool; an explicit
+  withdrawal returns `CANCELLATION_REQUIRED` for the existing cancellation path.
+
+Service state is per runtime/call. Intent patterns and field extraction still
+need testing against the deployment's actual ASR wording. Tool checks protect
+registration; the model must also follow the returned reply. Evaluation does
+not prove the quote was played in full and does not gate earlier model speech.
+`SERVICE_POLICY_DECIDED` logs the service, option and status without raw caller
+fields. Use deterministic scenarios and real calls before publishing broadly.
+
 ## 3. What the platform already does for you
 
 Do not spend flow text on these.

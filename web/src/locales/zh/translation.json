@@ -859,6 +859,8 @@
     "tool": "工具",
     "description": "说明",
     "httpPath": "HTTP 调用",
+    "serviceTool": "配置化服务受理",
+    "serviceToolParameters": "service · action · fields（由服务端生成）",
     "slotTool": "记录到 slots.{{slot}}",
     "parameters": "参数",
     "resultSlots": "结果 → 槽位",

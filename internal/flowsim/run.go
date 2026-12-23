@@ -99,13 +99,14 @@ func RunScenario(ctx context.Context, spec *flow.Spec, source BackendSource, sc 
 }
 
 type runner struct {
-	ctx     context.Context
-	spec    *flow.Spec
-	sc      Scenario
-	engine  *flow.Engine
-	runtime *flow.Runtime
-	actions *scriptedActions
-	report  Report
+	serviceWords []flow.ServiceCallerTurn
+	ctx          context.Context
+	spec         *flow.Spec
+	sc           Scenario
+	engine       *flow.Engine
+	runtime      *flow.Runtime
+	actions      *scriptedActions
+	report       Report
 	// lastOutput is the output of the last tool the current step ran.
 	lastOutput map[string]any
 	// lastRefused records the last tool of the step being refused by the phase.
@@ -147,10 +148,14 @@ func (r *runner) step(s Step) error {
 	switch {
 	case s.Say != nil:
 		r.runtime.OnCallerSpoke(*s.Say)
+		r.serviceWords = append(r.serviceWords, flow.ServiceCallerTurn{Seq: len(r.serviceWords) + 1, Text: *s.Say})
+		r.runtime.SetServiceCallerTurns(r.serviceWords)
 	case s.Keypress != nil:
 		r.runtime.OnCallerKeyed()
 	case s.Exchange != nil:
 		r.runtime.OnCallerSpoke(*s.Exchange)
+		r.serviceWords = append(r.serviceWords, flow.ServiceCallerTurn{Seq: len(r.serviceWords) + 1, Text: *s.Exchange})
+		r.runtime.SetServiceCallerTurns(r.serviceWords)
 		r.botTurn(false)
 	case s.NoInput:
 		r.runtime.OnNoInput()

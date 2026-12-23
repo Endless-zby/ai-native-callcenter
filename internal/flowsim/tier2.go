@@ -136,12 +136,13 @@ func RunModel(ctx context.Context, spec *flow.Spec, backend BackendSource, cfg M
 }
 
 type modelRun struct {
-	cfg     ModelConfig
-	sc      Scenario
-	engine  *flow.Engine
-	runtime *flow.Runtime
-	actions *scriptedActions
-	report  Report
+	serviceWords []flow.ServiceCallerTurn
+	cfg          ModelConfig
+	sc           Scenario
+	engine       *flow.Engine
+	runtime      *flow.Runtime
+	actions      *scriptedActions
+	report       Report
 
 	// system is the bot's standing instructions as last pinned.
 	system   string
@@ -224,6 +225,8 @@ func (m *modelRun) play(ctx context.Context) error {
 		default:
 			m.log("CALLER: " + said)
 			m.runtime.OnCallerSpoke(said)
+			m.serviceWords = append(m.serviceWords, flow.ServiceCallerTurn{Seq: len(m.serviceWords) + 1, Text: said})
+			m.runtime.SetServiceCallerTurns(m.serviceWords)
 			m.botMsgs = append(m.botMsgs, ChatMessage{Role: "user", Content: said})
 		}
 		if m.isOver() {

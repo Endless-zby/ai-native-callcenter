@@ -1064,6 +1064,8 @@ function ToolTable({ spec, lang }: { spec: FlowSpec; lang: SpecLang }) {
                   ? t('bots.slotTool', { slot: tool.slot ?? '—' })
                   : tool.kind === 'amap'
                     ? `AMap · ${tool.amap?.city ?? '—'}`
+                    : tool.kind === 'service'
+                      ? t('bots.serviceTool')
                     : `${tool.http?.method ?? 'POST'} ${tool.http?.path ?? '—'}`}
               </CellText>
             </Td>
@@ -1093,6 +1095,7 @@ function ToolTable({ spec, lang }: { spec: FlowSpec; lang: SpecLang }) {
  */
 function Parameters({ tool }: { tool: FlowTool }) {
   const { t } = useTranslation()
+  if (tool.kind === 'service') return <>{t('bots.serviceToolParameters')}</>
   if (tool.kind === 'slot') {
     return (
       <span className="flex flex-wrap gap-x-1">
