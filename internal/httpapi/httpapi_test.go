@@ -73,6 +73,11 @@ func TestTheContractDecidesWhoReachesAnOperation(t *testing.T) {
 			auth: nil, want: http.StatusOK,
 		},
 		{
+			name:    "the work-order status callback is anonymous",
+			pattern: "/api/v1/work-orders/task-status", method: http.MethodPost,
+			auth: nil, want: http.StatusOK,
+		},
+		{
 			name:    "a subject without the scope is told which one",
 			pattern: "/api/v1/cdrs", method: http.MethodGet,
 			auth: &AuthContext{Kind: SubjectUser, scopes: grantedScopes(auth.RoleAgent)},
