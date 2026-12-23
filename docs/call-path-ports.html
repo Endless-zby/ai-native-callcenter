@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 通话链路与端口容量</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --ink: #162033;
+      --muted: #5b6880;
+      --line: #d8e0ee;
+      --sip: #2563eb;
+      --rtp: #12805c;
+      --wss: #7c3aed;
+      --om20: #d97706;
+      --fs: #1d4ed8;
+      --aicc: #0f766e;
+      --qwen: #7e22ce;
+      --warn: #b45309;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 24px 48px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.55;
+    }
+    main { max-width: 1240px; margin: 0 auto; }
+    header { margin-bottom: 20px; }
+    h1 { font-size: 26px; margin: 0 0 8px; letter-spacing: -0.02em; }
+    h2 { font-size: 18px; margin: 30px 0 12px; }
+    p { margin: 6px 0; color: var(--muted); }
+    .badge {
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      background: #e8f1ff; color: #1d4ed8; font-size: 12px; margin-right: 6px;
+      vertical-align: 2px;
+    }
+    .diagram-wrap {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 18px 14px 8px; overflow-x: auto;
+      box-shadow: 0 8px 24px rgba(22, 32, 51, 0.05);
+    }
+    svg { display: block; width: 100%; min-width: 1040px; height: auto; }
+    .node-label { font-weight: 700; font-size: 16px; }
+    .line-title { font-size: 12px; font-weight: 600; }
+    .line-desc { font-size: 11px; }
+    .node-text { font-size: 11.5px; }
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 14px 22px;
+      margin: 14px 0 0; color: var(--muted); font-size: 13px;
+    }
+    .legend i {
+      display: inline-block; width: 22px; height: 0; vertical-align: middle;
+      border-top: 3px solid currentColor; margin-right: 6px;
+    }
+    .sip { color: var(--sip); }
+    .rtp { color: var(--rtp); }
+    .wss { color: var(--wss); }
+    .cards {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px; margin-top: 14px;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 14px 16px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 15px; }
+    .card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+    .card li { margin: 4px 0; }
+    .card.om20 { border-top: 3px solid var(--om20); }
+    .card.fs { border-top: 3px solid var(--fs); }
+    .card.aicc { border-top: 3px solid var(--aicc); }
+    .card.qwen { border-top: 3px solid var(--qwen); }
+    .callout {
+      margin-top: 14px; padding: 14px 16px; border-radius: 10px;
+      background: #fff7e8; border: 1px solid #f1d59a; color: #6b3d00;
+      font-size: 14px;
+    }
+    .callout strong { color: #4a2a00; }
+    .formula {
+      margin-top: 12px; padding: 14px 16px; border-radius: 10px;
+      background: #0f172a; color: #e2e8f0; overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px; white-space: pre;
+    }
+    table { width: 100%; border-collapse: collapse; background: var(--card);
+      border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line);
+      text-align: left; vertical-align: top; font-size: 13px; }
+    th { background: #eef3fb; color: #334155; font-weight: 650; }
+    tr:last-child td { border-bottom: 0; }
+    td code, p code, li code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px; background: #eef2f8; padding: 1px 4px; border-radius: 4px;
+    }
+    .note { margin-top: 18px; padding: 14px 16px; border-left: 4px solid #8b95a7;
+      background: var(--card); border-radius: 0 8px 8px 0; color: var(--muted);
+      font-size: 13px; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .diagram-wrap, .card, table { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>AI 通话链路与端口容量</h1>
+    <p><span class="badge">静态图</span>程控交换机（OM20）↔ FreeSWITCH ↔ AICC Bot ↔ Qwen</p>
+    <p>按当前生产配置：FS RTP <code>20000–23999</code>，AICC Bot RTP <code>26000–29999</code>，Qwen TPM <code>150000/分钟</code>。</p>
+  </header>
+
+  <section class="diagram-wrap" aria-label="通话链路图">
+    <svg viewBox="0 0 1240 520" role="img" aria-label="OM20、FreeSWITCH、AICC Bot 和 Qwen 之间的 SIP、RTP 与 WSS 连接">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/>
+        </marker>
+        <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-opacity=".08"/>
+        </filter>
+      </defs>
+
+      <!-- connectors -->
+      <g fill="none" stroke-width="2.5">
+        <line x1="230" y1="205" x2="350" y2="205" stroke="#2563eb" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+        <line x1="230" y1="285" x2="350" y2="285" stroke="#12805c" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+        <line x1="580" y1="205" x2="700" y2="205" stroke="#2563eb" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+        <line x1="580" y1="285" x2="700" y2="285" stroke="#12805c" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+        <line x1="930" y1="250" x2="1050" y2="250" stroke="#7c3aed" marker-end="url(#arrow)"/>
+      </g>
+      <g text-anchor="middle">
+        <text x="290" y="190" class="line-title" fill="#2563eb">SIP</text>
+        <text x="290" y="203" class="line-desc" fill="#5b6880">FS 5080 / UDP·TCP</text>
+        <text x="290" y="315" class="line-title" fill="#12805c">RTP / RTCP</text>
+        <text x="290" y="330" class="line-desc" fill="#5b6880">媒体端口</text>
+
+        <text x="640" y="190" class="line-title" fill="#2563eb">SIP</text>
+        <text x="640" y="203" class="line-desc" fill="#5b6880">AICC 6060 / TCP</text>
+        <text x="640" y="315" class="line-title" fill="#12805c">RTP / RTCP</text>
+        <text x="640" y="330" class="line-desc" fill="#5b6880">媒体端口</text>
+
+        <text x="990" y="230" class="line-title" fill="#7c3aed">WSS 443</text>
+        <text x="990" y="243" class="line-desc" fill="#5b6880">主动出站</text>
+      </g>
+
+      <!-- OM20 -->
+      <g filter="url(#shadow)">
+        <rect x="30" y="120" width="200" height="230" rx="14" fill="#fff" stroke="#d97706" stroke-width="2"/>
+        <rect x="30" y="120" width="200" height="42" rx="14" fill="#fff3df"/>
+        <text x="50" y="147" class="node-label" fill="#9a4d00">程控交换机</text>
+        <text x="50" y="184" class="node-text" fill="#5b6880">OM20 / PBX</text>
+        <text x="50" y="211" class="node-text" fill="#2563eb">SIP → FS 5080</text>
+        <text x="50" y="238" class="node-text" fill="#12805c">RTP/RTCP</text>
+        <text x="50" y="258" class="node-text" fill="#12805c">10100–10200</text>
+        <text x="50" y="285" class="node-text" fill="#5b6880">101 端口 ≈ 50 对</text>
+        <text x="50" y="323" class="node-text" fill="#9a4d00">单链路约 50 条腿</text>
+      </g>
+
+      <!-- FS -->
+      <g filter="url(#shadow)">
+        <rect x="350" y="85" width="230" height="300" rx="14" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+        <rect x="350" y="85" width="230" height="42" rx="14" fill="#eaf2ff"/>
+        <text x="370" y="112" class="node-label" fill="#173c9c">FreeSWITCH</text>
+        <text x="370" y="151" class="node-text" fill="#2563eb">SIP 5072 / 5080</text>
+        <text x="370" y="176" class="node-text" fill="#2563eb">Web SIP 5066 / 7443</text>
+        <text x="370" y="206" class="node-text" fill="#12805c">RTP/RTCP 20000–23999</text>
+        <text x="370" y="230" class="node-text" fill="#12805c">4000 端口 = 2000 对</text>
+        <text x="370" y="258" class="node-text" fill="#5b6880">ESL 18021（仅本机）</text>
+        <text x="370" y="290" class="node-text" fill="#9a4d00">AI 每通占 2 对：</text>
+        <text x="370" y="310" class="node-text" fill="#9a4d00">主叫腿 + Bot 腿</text>
+        <text x="370" y="345" class="node-text" fill="#173c9c">端口上限 1000 通；应用 200 通</text>
+      </g>
+
+      <!-- AICC -->
+      <g filter="url(#shadow)">
+        <rect x="700" y="95" width="230" height="290" rx="14" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+        <rect x="700" y="95" width="230" height="42" rx="14" fill="#e7f7f4"/>
+        <text x="720" y="122" class="node-label" fill="#0b5c55">AICC Bot</text>
+        <text x="720" y="160" class="node-text" fill="#2563eb">SIP 6060 / TCP</text>
+        <text x="720" y="183" class="node-text" fill="#5b6880">FS → Bot 的 SIP UAS</text>
+        <text x="720" y="213" class="node-text" fill="#12805c">Bot RTP/RTCP</text>
+        <text x="720" y="233" class="node-text" fill="#12805c">26000–29999</text>
+        <text x="720" y="256" class="node-text" fill="#12805c">4000 端口 = 2000 对</text>
+        <text x="720" y="288" class="node-text" fill="#5b6880">Web/API 8080</text>
+        <text x="720" y="308" class="node-text" fill="#5b6880">健康 9090 / 音频 8090</text>
+        <text x="720" y="342" class="node-text" fill="#0b5c55">每通 AI 占 1 对 Bot 端口</text>
+      </g>
+
+      <!-- Qwen -->
+      <g filter="url(#shadow)">
+        <rect x="1050" y="120" width="170" height="230" rx="14" fill="#fff" stroke="#7e22ce" stroke-width="2"/>
+        <rect x="1050" y="120" width="170" height="42" rx="14" fill="#f3e8ff"/>
+        <text x="1070" y="147" class="node-label" fill="#5b168f">语音模型</text>
+        <text x="1070" y="185" class="node-text" fill="#5b6880">Qwen Realtime</text>
+        <text x="1070" y="214" class="node-text" fill="#7c3aed">WSS / TLS</text>
+        <text x="1070" y="236" class="node-text" fill="#5b6880">目标端口 443</text>
+        <text x="1070" y="264" class="node-text" fill="#5b6880">无 RTP</text>
+        <text x="1070" y="286" class="node-text" fill="#5b6880">无固定本地端口段</text>
+        <text x="1070" y="315" class="node-text" fill="#5b6880">每会话 1 个 WebSocket</text>
+        <text x="1070" y="340" class="node-text" fill="#5b168f">操作为临时源端口</text>
+      </g>
+    </svg>
+  </section>
+
+  <div class="legend">
+    <span class="sip"><i></i>SIP 信令</span>
+    <span class="rtp"><i></i>RTP/RTCP 媒体</span>
+    <span class="wss"><i></i>WSS/TLS 加密 WebSocket</span>
+  </div>
+
+  <section class="cards" aria-label="各节点端口">
+    <article class="card om20">
+      <h3>程控交换机 / OM20</h3>
+      <ul>
+        <li>信令：SIP 发起至 FS <code>5080</code>（UDP/TCP）</li>
+        <li>媒体：<code>10100–10200/udp</code></li>
+        <li>101 个端口 ≈ 50 个 RTP/RTCP 对</li>
+        <li>每通 AI 占 1 对 OM20 媒体端口</li>
+      </ul>
+    </article>
+    <article class="card fs">
+      <h3>FreeSWITCH</h3>
+      <ul>
+        <li>SIP：<code>5072</code>（内部）、<code>5080</code>（外部）</li>
+        <li>浏览器信令：<code>5066/tcp</code>、<code>7443/tcp</code></li>
+        <li>媒体：<code>20000–23999/udp</code> = 4000 端口 = 2000 对</li>
+        <li>AICC 当前并发上限：<code>200</code></li>
+        <li>ESL：<code>18021/tcp</code>，仅 loopback</li>
+        <li>共享媒体池：AI 每通占 2 对（主叫腿 + Bot 腿）</li>
+      </ul>
+    </article>
+    <article class="card aicc">
+      <h3>AICC Bot</h3>
+      <ul>
+        <li>Bot SIP：<code>6060/tcp</code>（FS 连接 AICC）</li>
+        <li>Bot 媒体：<code>26000–29999/udp</code></li>
+        <li>4000 个端口 = 2000 对 RTP/RTCP</li>
+        <li>HTTP/API：<code>8080/tcp</code></li>
+        <li>健康/指标：<code>9090</code>；音频 ingest：<code>8090</code></li>
+      </ul>
+    </article>
+    <article class="card qwen">
+      <h3>Qwen 语音模型</h3>
+      <ul>
+        <li>AICC 主动发起 WSS/TLS 出站连接</li>
+        <li>目标端口：<code>443</code></li>
+        <li>使用操作系统临时源端口，无固定端口段</li>
+        <li>不使用 RTP/RTCP</li>
+        <li>每个 AI 会话一条 WebSocket</li>
+      </ul>
+    </article>
+  </section>
+
+  <h2>每两个节点之间的最大连接数量怎么来</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>链路</th>
+        <th>端口/连接资源</th>
+        <th>计算</th>
+        <th>该链路单独上限</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>OM20 ↔ FS</td>
+        <td>OM20 RTP 10100–10200 ≈ 50 对；FS RTP 20000–23999 = 2000 对</td>
+        <td><code>min(50, 2000)</code></td>
+        <td><strong>约 50 条媒体腿</strong>（如果只承载这一条链路，OM20 先限制）</td>
+      </tr>
+      <tr>
+        <td>FS ↔ AICC Bot</td>
+        <td>FS RTP 2000 对；AICC Bot RTP 4000/2 = 2000 对</td>
+        <td><code>min(2000, 2000)</code></td>
+        <td><strong>约 2000 条 Bot 腿</strong>（单独算这条链路；SIP 6060 不按端口数限制）</td>
+      </tr>
+      <tr>
+        <td>AICC ↔ Qwen</td>
+        <td>WSS/TLS 出站，一个会话一条 WebSocket；使用临时源端口</td>
+        <td>不看 RTP 端口；看 AICC 应用并发、Qwen 会话建立速率和 TPM</td>
+        <td><strong>无固定端口上限</strong>；实际受 Qwen 速率/配额和 AICC 限制</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>为什么端到端 AI 的端口上限是 1000 通</h2>
+  <div class="formula">FS RTP 20000–23999
+  = 4000 个 UDP 端口
+  = 2000 对 RTP/RTCP
+  = 2000 条 media leg
+
+一通 AI 通话在 FS 上需要两对：
+  主叫腿：OM20 ↔ FS       1 对
+  Bot 腿：  FS ↔ AICC Bot  1 对
+
+每通 AI 占用 FS：2 对
+端口理论上限：2000 对 ÷ 2 = 1000 通 AI
+
+当前生产 AICC 应用上限：200 通
+测试 AICC 应用上限：     20 通
+
+在 200 通 AI 同时运行时：
+  OM20 使用：   200 对（约 400 个端口）
+  FS 使用：     400 对（主叫 + Bot，共 800 个端口）
+  AICC Bot 使用：200 对（约 400 个端口）
+  Qwen 连接：   200 条出站 WebSocket</div>
+
+  <div class="callout">
+    <strong>关键点：</strong>RTP 端口按“对”计算，每条 media leg 占一对；一通 AI 通话需要“主叫腿 + Bot 腿”两对。当前 FS 的 2000 对端口理论上可支撑 1000 通 AI；当前生产应用上限是 200 通，因此后续增加容量时，先看 AICC_BOT_MAX_CALLS 和 Qwen 配额，而不是 FS 端口。
+  </div>
+
+  <h2>当前应用层和模型层的附加限制</h2>
+  <table>
+    <thead>
+      <tr><th>限制</th><th>当前值</th><th>影响</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>AICC_BOT_MAX_CALLS</code></td>
+        <td>生产 <code>200</code>；测试 <code>20</code></td>
+        <td>生产端口可支撑 1000 通，应用限制到 200；测试应用限制到 20</td>
+      </tr>
+      <tr>
+        <td>主 FS RTP</td>
+        <td><code>20000–23999</code>：2000 对，端口上限约 1000 通 AI</td>
+        <td>当前生产端口能力高于应用上限；改大 AICC_BOT_MAX_CALLS 时需同时检查 Qwen</td>
+      </tr>
+      <tr>
+        <td>AICC Bot RTP</td>
+        <td><code>26000–29999</code>：4000 端口 = 2000 对</td>
+        <td>约 2000 通 AI；当前不构成瓶颈</td>
+      </tr>
+      <tr>
+        <td>Qwen TPM</td>
+        <td><code>150000 tokens / 分钟</code>（当前账号）</td>
+        <td>每 20 秒约消耗 7.3k tokens；实际可持续轮数/通数受 TPM 影响</td>
+      </tr>
+      <tr>
+        <td>Qwen 会话建立速率</td>
+        <td><code>60 次 / 分钟</code></td>
+        <td>RPM 按建连次数计算；不是“同时最多 60 条连接”</td>
+      </tr>
+      <tr>
+        <td>Qwen 同时保持连接</td>
+        <td>供应商文档无单独固定上限；由 RPM/TPM/账号策略共同限制</td>
+        <td>不能把 60 RPM 理解为 60 并发</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <strong>说明：</strong>本图按四节点主链路绘制。浏览器 WebRTC 坐席还会经过 TURN（信令 3478，relay 49160–49560/udp），但坐席的 FS 媒体腿仍会消耗 FS 的 <code>20000–23999</code> 端口池。若同时存在人工通话、监听话务或队列等待，会额外占用 FS media leg，减少 AI 可用的端口预算。<br>
+    OM20 的 10100–10200 为截图中的配置，按 RTP/RTCP 成对估算约 50 对；实际分配方式以 OM20 设备实现为准。AICC Bot 的 26000–29999 为默认配置（未在 .env 覆盖），当前生产/测试均使用该范围。<br>
+    生产公网映射当前为：<code>3478/tcp+udp</code>、<code>20000–23999/udp</code>、<code>49160–49560/udp</code>；FreeSWITCH RTP 当前配置为 <code>20000–23999</code>。
+  </div>
+</main>
+</body>
+</html>
