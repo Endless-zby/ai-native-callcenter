@@ -4,9 +4,6 @@ package rclaw
 
 import (
 	"context"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -28,47 +25,21 @@ type Ledger interface {
 
 // Syncer owns the in-memory queue of completed calls.
 type Syncer struct {
-	ledger     Ledger
-	client     *Client
-	workOrders *WorkOrders
-	queue      chan uuid.UUID
-	log        *slog.Logger
+	ledger Ledger
+	client *Client
+	queue  chan uuid.UUID
+	log    *slog.Logger
 }
 
-func NewSyncer(ledger Ledger, client *Client, workOrders *WorkOrders, log *slog.Logger) *Syncer {
-	return &Syncer{ledger: ledger, client: client, workOrders: workOrders, queue: make(chan uuid.UUID, 64), log: log}
-}
-
-// WorkOrders resolves the trusted room and builds the exact text sent to RClaw.
-type WorkOrders struct {
-	rooms map[string]map[string]string
-}
-
-func NewWorkOrders(outboundRooms string) (*WorkOrders, error) {
-	rooms := make(map[string]map[string]string)
-	if outboundRooms != "" {
-		if err := json.Unmarshal([]byte(outboundRooms), &rooms); err != nil || rooms == nil {
-			return nil, errors.New("AICC_RCLAW_OUTBOUND_ROOMS must be a JSON object keyed by platform ID and dialed number")
-		}
-		for platform, numbers := range rooms {
-			if strings.TrimSpace(platform) == "" || numbers == nil {
-				return nil, errors.New("invalid platform entry in AICC_RCLAW_OUTBOUND_ROOMS")
-			}
-			for number, room := range numbers {
-				if strings.TrimSpace(number) == "" || !extension.MatchString(room) {
-					return nil, errors.New("invalid number or room in AICC_RCLAW_OUTBOUND_ROOMS")
-				}
-			}
-		}
-	}
-	return &WorkOrders{rooms: rooms}, nil
+func NewSyncer(ledger Ledger, client *Client, log *slog.Logger) *Syncer {
+	return &Syncer{ledger: ledger, client: client, queue: make(chan uuid.UUID, 64), log: log}
 }
 
 func (s *Syncer) Enqueue(callID uuid.UUID) {
 	select {
 	case s.queue <- callID:
 	default:
-		s.record(callID, 0, "SKIPPED", "QUEUE_FULL", "")
+		s.record(callID, 0, "SKIPPED", "QUEUE_FULL", nil, "")
 	}
 }
 
@@ -86,35 +57,34 @@ func (s *Syncer) Run(ctx context.Context) {
 func (s *Syncer) sync(parent context.Context, callID uuid.UUID) {
 	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
-	count, result, reason, taskID := s.deliver(ctx, callID)
-	s.record(callID, count, result, reason, taskID)
+	count, result, reason, taskIDs, conversationID := s.deliver(ctx, callID)
+	s.record(callID, count, result, reason, taskIDs, conversationID)
 }
 
-func (s *Syncer) record(callID uuid.UUID, count int, result, reason, taskID string) {
+func (s *Syncer) record(callID uuid.UUID, count int, result, reason string, taskIDs []string, conversationID string) {
 	level := slog.LevelInfo
-	if result == "FAILED" || result == "UNKNOWN" || reason == "QUEUE_FULL" || reason == "ROOM_MISMATCH" {
+	// A reply that created a different number of tasks than the message
+	// listed needs is the dispatch rule being broken; nothing repairs it.
+	if result == "FAILED" || result == "UNKNOWN" || reason == "QUEUE_FULL" || reason == "ROOM_MISMATCH" ||
+		(result == "SUCCEEDED" && len(taskIDs) != count) {
 		level = slog.LevelWarn
 	}
 	attrs := []slog.Attr{
 		slog.Any("callId", callID),
-		slog.String("sessionId", SessionID(callID)),
 		slog.Int("callbackCount", count),
+		slog.Int("taskIdCount", len(taskIDs)),
 		slog.String("result", result),
 	}
 	if reason != "" {
 		attrs = append(attrs, slog.String("reason", reason))
 	}
-	if taskID != "" {
-		attrs = append(attrs, slog.String("taskId", taskID))
+	if len(taskIDs) > 0 {
+		attrs = append(attrs, slog.String("taskId", strings.Join(taskIDs, ", ")))
+	}
+	if conversationID != "" {
+		attrs = append(attrs, slog.String("conversationId", conversationID))
 	}
 	s.log.LogAttrs(context.Background(), level, "RClaw callback sync", attrs...)
-}
-
-// SessionID is the RClaw conversation id for a call: the call UUID as 32
-// lowercase hex digits. It is derived from the call id, so every attempt for
-// the same call addresses the same conversation.
-func SessionID(callID uuid.UUID) string {
-	return hex.EncodeToString(callID[:])
 }
 
 var (
@@ -122,51 +92,52 @@ var (
 	roomPrefix = regexp.MustCompile("(?i)^(?:([a-z0-9]*[0-9])[\\t ]*(?:号?房间|号?房|号?客房|room\\b)|(?:room[\\t ]+|房间[\\t ]*|客房[\\t ]*)([a-z0-9]*[0-9]))")
 )
 
-func (s *Syncer) deliver(ctx context.Context, callID uuid.UUID) (count int, result, reason, taskID string) {
+func (s *Syncer) deliver(ctx context.Context, callID uuid.UUID) (count int, result, reason string, taskIDs []string, conversationID string) {
 	messages, err := s.ledger.ListCallbackMessagesForCall(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_CALLBACKS", ""
+		return 0, "FAILED", "READ_CALLBACKS", nil, ""
 	}
 	if len(messages) == 0 {
-		return 0, "SKIPPED", "NO_CALLBACKS", ""
+		return 0, "SKIPPED", "NO_CALLBACKS", nil, ""
 	}
 	platformID, err := s.ledger.CallPlatformID(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_PLATFORM", ""
+		return 0, "FAILED", "READ_PLATFORM", nil, ""
 	}
 	if platformID == nil || strings.TrimSpace(*platformID) == "" {
-		return 0, "SKIPPED", "NO_PLATFORM", ""
+		return 0, "SKIPPED", "NO_PLATFORM", nil, ""
 	}
 	cdr, err := s.ledger.GetCDR(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_CDR", ""
+		return 0, "FAILED", "READ_CDR", nil, ""
 	}
-	room, body, count, reason := s.workOrders.Prepare(*platformID, cdr, messages)
+	room, body, count, reason := Prepare(cdr, messages)
 	if reason != "" {
-		return 0, "SKIPPED", reason, ""
+		return 0, "SKIPPED", reason, nil, ""
 	}
-	taskID, result, reason = s.client.submit(ctx, callID, *platformID, room, body)
-	return count, result, reason, taskID
+	taskIDs, conversationID, result, reason = s.client.submit(ctx, callID, *platformID, room, body)
+	return count, result, reason, taskIDs, conversationID
 }
 
-func (w *WorkOrders) Prepare(platformID string, cdr store.CDR, messages []string) (room, body string, count int, reason string) {
-	switch events.CallType(cdr.CallType) {
-	case events.CallTypeInbound:
-		room = strings.TrimSpace(cdr.FromNumber)
-	case events.CallTypeOutbound:
-		if w != nil {
-			room = w.rooms[platformID][strings.TrimSpace(cdr.ToNumber)]
-		}
+// Prepare resolves the room of a finished call and builds the message sent
+// to the chat API.  The room is the caller's number, which the hotel switch
+// publishes for an inbound call from a room phone.  A call this platform
+// placed records only the number it dialled, which is not the room number,
+// so such a call is skipped.
+func Prepare(cdr store.CDR, messages []string) (room, body string, count int, reason string) {
+	if events.CallType(cdr.CallType) != events.CallTypeInbound {
+		return "", "", 0, "NO_ROOM"
 	}
+	room = strings.TrimSpace(cdr.FromNumber)
 	if !extension.MatchString(room) {
 		return "", "", 0, "NO_ROOM"
 	}
 	body, count, matches := mergeMessages(room, messages)
 	if !matches {
-		return room, "", 0, "ROOM_MISMATCH"
+		return "", "", 0, "ROOM_MISMATCH"
 	}
 	if count == 0 {
-		return room, "", 0, "NO_MESSAGE"
+		return "", "", 0, "NO_MESSAGE"
 	}
 	return room, body, count, ""
 }
