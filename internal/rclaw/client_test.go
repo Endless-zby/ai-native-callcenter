@@ -5,15 +5,11 @@ package rclaw
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -24,226 +20,249 @@ type transportFunc func(*http.Request) (*http.Response, error)
 
 func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestSignedMergedCallbackAndReceipt(t *testing.T) {
-	callID := uuid.New()
-	session := hex.EncodeToString(callID[:])
-	for _, tc := range []struct {
-		name, stream, channel, receipt, result, executor string
-	}{
-		{"success", "event: done\r\ndata: {}\r\n\r\n", "hotel-1", `{"success":true,"taskId":"T-9"}`, "SUCCEEDED", "2103084_hotel_10004"},
-		{"lost stream still checks receipt", "", "hotel-1", `{"success":true,"taskId":"T-9"}`, "SUCCEEDED", "2103084_hotel_10004"},
-		{"different hotel", "event: done\n\n", "hotel-2", `{"taskId":"T-9"}`, "UNKNOWN", "2103084_hotel_10004"},
-		{"different executor", "event: done\n\n", "hotel-1", `{"taskId":"T-9"}`, "UNKNOWN", "someone-else"},
-		{"explicit error", "event: done\n\n", "hotel-1", `{"success":false}`, "FAILED", "2103084_hotel_10004"},
-		{"error and task number", "event: done\n\n", "hotel-1", `{"success":false,"taskId":"T-9"}`, "UNKNOWN", "2103084_hotel_10004"},
-		{"no task number", "event: done\n\n", "hotel-1", `{"success":true}`, "UNKNOWN", "2103084_hotel_10004"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			client, err := NewClient(Config{BaseURL: "https://rclaw.example/agents", AgentID: 8, KeyID: "key",
-				Secret: "test-secret", ExternalUserID: "tester", LoginType: "test", SourceTag: "AI电话",
-				FixedPlatformID: "hotel-1", FixedExecutorID: "2103084_hotel_10004"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			nonces := make(map[string]bool)
-			var paths []string
-			client.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
-				path := strings.TrimPrefix(r.URL.EscapedPath(), "/agents")
-				paths = append(paths, r.Method+" "+path)
-				var body []byte
-				if r.Body != nil {
-					defer r.Body.Close()
-					body, err = io.ReadAll(r.Body)
-					if err != nil {
-						t.Fatal(err)
-					}
-				}
-				ts, nonce := r.Header.Get("X-Timestamp"), r.Header.Get("X-Nonce")
-				if _, err := strconv.ParseInt(ts, 10, 64); err != nil || len(nonce) != 32 || nonces[nonce] {
-					t.Fatal("invalid or repeated signing timestamp/nonce")
-				}
-				nonces[nonce] = true
-				mac := hmac.New(sha256.New, []byte("test-secret"))
-				io.WriteString(mac, strings.Join([]string{r.Method, path, string(body), ts, nonce}, "\n"))
-				if r.Header.Get("X-Api-Signature") != hex.EncodeToString(mac.Sum(nil)) || r.Header.Get("X-Trace-ID") != callID.String() ||
-					r.Header.Get("X-Api-Key-Id") != "key" || r.Header.Get("X-External-User-Id") != "tester" || r.Header.Get("X-External-Login-Type") != "test" {
-					t.Fatal("request signature or headers do not match the captured request")
-				}
-				var reply string
-				switch path {
-				case conversations:
-					var in struct {
-						SessionID string `json:"session_id"`
-						AgentID   int    `json:"agent_id"`
-					}
-					if err := json.Unmarshal(body, &in); err != nil || in.SessionID != session || in.AgentID != 8 {
-						t.Fatalf("create request = %s", body)
-					}
-					reply = `{"code":0,"data":{"id":"` + session + `"}}`
-				case conversations + "/" + session + "/messages/stream":
-					var in struct {
-						Message  string            `json:"message"`
-						TurnID   string            `json:"client_turn_id"`
-						Metadata map[string]string `json:"message_metadata"`
-						Prompt   string            `json:"prompt"`
-					}
-					if err := json.Unmarshal(body, &in); err != nil || in.Message != "1. 送两瓶水\n2. 空调不制冷" ||
-						in.TurnID != callID.String() || in.Metadata["roomNum"] != "A102" || in.Metadata["platformId"] != "hotel-1" ||
-						in.Metadata["source"] != "AI电话" || in.Prompt != workOrderPrompt {
-						t.Fatalf("message request = %s", body)
-					}
-					reply = tc.stream
-				case conversations + "/" + session + "/tool-calls":
-					if r.URL.Query().Get("after_sequence") != "0" || r.URL.Query().Get("page_size") != "10" {
-						t.Fatalf("unexpected query: %s", r.URL.RawQuery)
-					}
-					input, _ := json.Marshal(`{"channelType":"hotel","channelCode":"` + tc.channel + `","tag":"AI电话","originalRequest":{"sourceConversationId":"` + session + `"},"users":[{"userRole":"EXECUTOR","userId":"` + tc.executor + `"}]}`)
-					reply = `{"code":0,"data":{"items":[{"tool_name":"create_task","sequence":1,"status":"completed","output":{"error":"missing field"}},{"tool_call_id":"tool-1","model_tool_name":"connector__task-collaboration-mcp__create_task","sequence":2,"status":"completed","input":` + string(input) + `}],"has_more":false}}`
-				case conversations + "/" + session + "/tool-results/tool-1":
-					part, _ := json.Marshal(tc.receipt)
-					reply = `{"code":0,"data":{"output":{"content":[{"type":"text","text":` + string(part) + `}]}}}`
-				default:
-					t.Fatalf("unexpected path %q", path)
-				}
-				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(reply))}, nil
-			})
-			id, result, reason := client.submit(t.Context(), callID, "hotel-1", "A102", "1. 送两瓶水\n2. 空调不制冷")
-			if result != tc.result || (result == "SUCCEEDED" && id != "T-9") {
-				t.Fatalf("receipt = %q %q %q", id, result, reason)
-			}
-			want := 4
-			if len(paths) != want || paths[1] != "POST "+conversations+"/"+session+"/messages/stream" {
-				t.Fatalf("requests = %v", paths)
-			}
-		})
-	}
-}
+const (
+	testPlatform = "22199"
+	testRoom     = "0043"
+	testMessage  = "1. 送一个彩色小皮筋\n2. 马桶报修"
+)
 
-func TestMessageTimeoutNeverResends(t *testing.T) {
-	client, err := NewClient(Config{BaseURL: "https://rclaw.example/agents", AgentID: 8, KeyID: "key",
-		Secret: "test-secret", ExternalUserID: "tester", LoginType: "test", SourceTag: "aicc_phone"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	callID := uuid.New()
-	calls := 0
-	client.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
-		calls++
-		switch calls {
-		case 1:
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(
-				`{"code":0,"data":{"id":"` + hex.EncodeToString(callID[:]) + `"}}`))}, nil
-		case 2:
-			if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/messages/stream") {
-				t.Fatalf("second request = %s %s", r.Method, r.URL.Path)
-			}
-			return nil, context.DeadlineExceeded
-		case 3:
-			if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/tool-calls") {
-				t.Fatalf("timeout recovery request = %s %s", r.Method, r.URL.Path)
-			}
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(
-				`{"code":0,"data":{"items":[],"has_more":false}}`))}, nil
-		default:
-			t.Fatal("the timed out message was retried")
-			return nil, context.DeadlineExceeded
+// wantContent is the whole content of the one message the client sends.
+const wantContent = requestPrefix + "\n\n" + workOrderPrompt + "\n\n" + currentMessage + "\n" +
+	`{"source":"AI电话","roomNum":"0043","message":"1. 送一个彩色小皮筋\n2. 马桶报修"}`
+
+func TestNewClientRequiresTheEndpointURL(t *testing.T) {
+	for _, tc := range []struct {
+		url  string
+		want bool
+	}{
+		{"", false},
+		{"http://jjstest.gzlex.com:20002/api/chat-messages", false},
+		{"https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages", true},
+		{"https://jjstest.gzlex.com:20002/api/chat-messages", true},
+		{"https://airouter.ymtcloud.com/chat?x=1", false},
+		{"https://user:pass@airouter.ymtcloud.com/chat", false},
+		{"airouter.ymtcloud.com/chat", false},
+	} {
+		_, err := NewClient(Config{BaseURL: tc.url})
+		if (err == nil) != tc.want {
+			t.Errorf("NewClient(%q) error = %v, want ok = %t", tc.url, err, tc.want)
 		}
-	})
-	_, result, reason := client.submit(t.Context(), callID, "hotel-1", "0801", "1. Send water")
-	if result != "UNKNOWN" || reason != "MESSAGE_STREAM" || calls != 3 {
-		t.Fatalf("timeout = %s, %s, %d requests", result, reason, calls)
 	}
 }
 
-func TestFixedExecutorList(t *testing.T) {
-	cfg := Config{BaseURL: "https://rclaw.example/agents", AgentID: 8, KeyID: "key",
-		Secret: "test-secret", ExternalUserID: "tester", LoginType: "test", SourceTag: "AI电话",
-		FixedPlatformID: "10004", FixedExecutorID: "2103084_hotel_10004, 2079026_hotel_10004,2084774_hotel_10004"}
-	client, err := NewClient(cfg)
+type sentRequest struct {
+	AgentID            string        `json:"agentId"`
+	UserID             string        `json:"userId"`
+	ChannelType        string        `json:"channelType"`
+	ChannelCode        string        `json:"channelCode"`
+	RoleCode           string        `json:"roleCode"`
+	AdditionalMessages []chatMessage `json:"additionalMessages"`
+}
+
+// chatClient returns a client whose every request is answered by reply and
+// records the one request it received.
+func chatClient(t *testing.T, reply func(*http.Request) (*http.Response, error)) (*Client, *sentRequest, *http.Header) {
+	t.Helper()
+	client, err := NewClient(Config{BaseURL: "https://jjstest.gzlex.com:20002/api/chat-messages"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	var sent sentRequest
+	var header http.Header
+	client.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPost || r.URL.RequestURI() != "/api/chat-messages" || r.URL.Host != "jjstest.gzlex.com:20002" {
+			t.Fatalf("request = %s %s", r.Method, r.URL.String())
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(body, &sent); err != nil {
+			t.Fatalf("request body = %s: %v", body, err)
+		}
+		header = r.Header.Clone()
+		return reply(r)
+	})
+	return client, &sent, &header
+}
+
+func jsonResponse(status int, body string) *http.Response {
+	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": []string{"application/json"}},
+		Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func sseResponse(events ...string) *http.Response {
+	var body strings.Builder
+	for _, event := range events {
+		body.WriteString("data: " + event + "\r\n\r\n")
+	}
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body: io.NopCloser(strings.NewReader(body.String()))}
+}
+
+func event(t *testing.T, fields map[string]any) string {
+	t.Helper()
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestChatRequestAndTaskReceipts(t *testing.T) {
+	one := `{"id":"2135560622554796032","conversation_id":"c-1","status":"created"}`
+	two := `{"id":"2135560622554796033","conversation_id":"c-1","status":"created"}`
 	for _, tc := range []struct {
-		name  string
-		users string
-		want  bool
+		name   string
+		reply  *http.Response
+		wantID []string
 	}{
-		{"all in different order", `[{"userRole":"EXECUTOR","userId":"2084774_hotel_10004"},{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"},{"userRole":"EXECUTOR","userId":"2079026_hotel_10004"}]`, true},
-		{"missing two", `[{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"}]`, false},
-		{"duplicate", `[{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"},{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"},{"userRole":"EXECUTOR","userId":"2079026_hotel_10004"}]`, false},
-		{"wrong role", `[{"userRole":"CREATOR","userId":"2084774_hotel_10004"},{"userRole":"EXECUTOR","userId":"2103084_hotel_10004"},{"userRole":"EXECUTOR","userId":"2079026_hotel_10004"}]`, false},
+		{"one object", jsonResponse(200, one), []string{"2135560622554796032"}},
+		{"object array", jsonResponse(200, "["+one+","+two+"]"), []string{"2135560622554796032", "2135560622554796033"}},
+		{"objects one after another", jsonResponse(200, one+"\n"+two), []string{"2135560622554796032", "2135560622554796033"}},
+		{"same task named twice", jsonResponse(200, one+"\n"+one), []string{"2135560622554796032"}},
+		{"long numeric id", jsonResponse(200, `{"id":2135560622554796032,"conversation_id":"c-1","status":"created"}`), []string{"2135560622554796032"}},
+		{"objects inside prose", jsonResponse(200, "已创建：\n"+one+"\n以及\n"+two), []string{"2135560622554796032", "2135560622554796033"}},
+		{"answer text", jsonResponse(200, `{"answer":`+jsonQuote(one)+`,"conversation_id":"c-2"}`), []string{"2135560622554796032"}},
+		{"data answer text", jsonResponse(200, `{"data":{"answer":`+jsonQuote("["+one+"]")+`}}`), []string{"2135560622554796032"}},
+		{"split stream answer", sseResponse(
+			event(t, map[string]any{"event": "message", "answer": `{"id":"2135560622554796032"`, "conversation_id": "c-3"}),
+			event(t, map[string]any{"event": "message", "answer": `,"status":"created"}`}),
+			`{"event":"message_end","conversation_id":"c-3"}`,
+		), []string{"2135560622554796032"}},
+		{"stream with two tasks", sseResponse(
+			`{"event":"message","answer":`+jsonQuote("["+one+","+two+"]")+`}`,
+			`{"event":"message_end"}`,
+		), []string{"2135560622554796032", "2135560622554796033"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var input taskInput
-			if err := json.Unmarshal([]byte(`{"users":`+tc.users+`}`), &input); err != nil {
-				t.Fatal(err)
+			client, sent, header := chatClient(t, func(*http.Request) (*http.Response, error) { return tc.reply, nil })
+			ids, conversationID, result, reason := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+			if result != "SUCCEEDED" || reason != "" || !reflect.DeepEqual(ids, tc.wantID) || conversationID == "" {
+				t.Fatalf("submit = %q %q %q %q", ids, conversationID, result, reason)
 			}
-			if got := client.matchesFixedExecutors(input); got != tc.want {
-				t.Errorf("matchesFixedExecutors = %t, want %t", got, tc.want)
+			want := sentRequest{
+				AgentID: "1000047", UserID: "system_hotel_22199", ChannelType: "hotel", ChannelCode: "22199", RoleCode: "2",
+				AdditionalMessages: []chatMessage{{Role: "user", Content: wantContent, ContentType: "text"}},
+			}
+			if !reflect.DeepEqual(*sent, want) {
+				t.Fatalf("request = %+v\nwant %+v\ncontent:\n%s", *sent, want, sent.AdditionalMessages[0].Content)
+			}
+			for name, value := range map[string]string{
+				"Content-Type": "application/json", "X-Trace-ID": "",
+				"X-Api-Key-Id": "", "X-Api-Signature": "", "X-Timestamp": "", "X-Nonce": "",
+				"X-External-User-Id": "", "X-External-Login-Type": "",
+			} {
+				if value == "" && name != "X-Trace-ID" {
+					if header.Get(name) != "" {
+						t.Fatalf("request still carries header %s", name)
+					}
+				} else if value != "" && header.Get(name) != value {
+					t.Fatalf("header %s = %q, want %q", name, header.Get(name), value)
+				}
+			}
+			if header.Get("X-Trace-ID") == "" {
+				t.Fatal("request carries no X-Trace-ID")
 			}
 		})
 	}
-	cfg.FixedExecutorID = "2103084_hotel_10004, 2103084_hotel_10004"
-	if _, err := NewClient(cfg); err == nil {
-		t.Fatal("duplicate configured IDs were accepted")
+}
+
+func jsonQuote(s string) string {
+	raw, _ := json.Marshal(s)
+	return string(raw)
+}
+
+func TestChatOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		name, result, reason string
+		reply                func(*http.Request) (*http.Response, error)
+	}{
+		{"http error", "UNKNOWN", "HTTP 500", func(*http.Request) (*http.Response, error) {
+			return jsonResponse(500, `{"error":"boom"}`), nil
+		}},
+		{"transport error", "UNKNOWN", "REQUEST", func(*http.Request) (*http.Response, error) {
+			return nil, context.DeadlineExceeded
+		}},
+		{"answer without a task", "UNKNOWN", "NO_TASK_RECEIPT", func(*http.Request) (*http.Response, error) {
+			return jsonResponse(200, `{"answer":"已为您登记"}`), nil
+		}},
+		{"task not created", "FAILED", "TASK_NOT_CREATED", func(*http.Request) (*http.Response, error) {
+			return jsonResponse(200, `{"id":"1","status":"failed"}`), nil
+		}},
+		{"one of two created", "SUCCEEDED", "", func(*http.Request) (*http.Response, error) {
+			return jsonResponse(200, `[{"id":"1","status":"created"},{"id":"2","status":"failed"}]`), nil
+		}},
+		{"stream without message_end", "UNKNOWN", "STREAM_INCOMPLETE", func(*http.Request) (*http.Response, error) {
+			return sseResponse(`{"event":"message","answer":"{\"id\":\"1\",\"status\":\"created\"}"}`), nil
+		}},
+		{"stream error", "UNKNOWN", "STREAM_ERROR", func(*http.Request) (*http.Response, error) {
+			return sseResponse("event: error", `{"event":"error","message":"boom"}`), nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, _, _ := chatClient(t, tc.reply)
+			ids, _, result, reason := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+			if result != tc.result || reason != tc.reason {
+				t.Fatalf("submit = %q %q %q, want %q %q", ids, result, reason, tc.result, tc.reason)
+			}
+			if (len(ids) > 0) != (result == "SUCCEEDED") {
+				t.Fatalf("task ids = %q with result %s", ids, result)
+			}
+		})
+	}
+}
+
+func TestChatTimeoutNeverResends(t *testing.T) {
+	calls := 0
+	client, _, _ := chatClient(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.GetBody != nil {
+			t.Fatal("the request can be replayed by net/http")
+		}
+		return nil, context.DeadlineExceeded
+	})
+	_, _, result, reason := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+	if result != "UNKNOWN" || reason != "REQUEST" || calls != 1 {
+		t.Fatalf("timeout = %s, %s, %d requests", result, reason, calls)
 	}
 }
 
 func TestRequestLogsTheCompleteJSONBody(t *testing.T) {
 	var output bytes.Buffer
 	client, err := NewClient(Config{
-		BaseURL: "https://rclaw.example/agents", AgentID: 8, KeyID: "key",
-		Secret: "test-secret", ExternalUserID: "tester", LoginType: "test", SourceTag: "AI电话",
-		Log: slog.New(slog.NewJSONHandler(&output, nil)),
+		BaseURL: "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+		Log:     slog.New(slog.NewJSONHandler(&output, nil)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	client.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"code":0,"data":{}}`))}, nil
+	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		return jsonResponse(200, `{"id":"1","status":"created"}`), nil
 	})
-
-	payload := map[string]any{
-		"message": "1. 矿泉水一瓶，尽快送达",
-		"message_metadata": map[string]string{
-			"roomNum": "9898", "platformId": "10004",
-		},
+	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+	if _, _, result, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "SUCCEEDED" {
+		t.Fatal("submit did not succeed")
 	}
-	path := conversations + "/01a2974a3d047100afa3e233c0c7135d/messages/stream"
-	resp, err := client.request(t.Context(), "01a2974a-3d04-7100-afa3-e233c0c7135d", http.MethodPost, path, "", payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-
 	var record struct {
 		Msg    string          `json:"msg"`
 		CallID string          `json:"callId"`
-		Method string          `json:"method"`
-		Path   string          `json:"path"`
+		URL    string          `json:"url"`
 		Body   json.RawMessage `json:"body"`
 	}
 	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
 		t.Fatalf("decode log: %v (%s)", err, output.String())
 	}
-	if record.Msg != "RClaw request" || record.CallID != "01a2974a-3d04-7100-afa3-e233c0c7135d" ||
-		record.Method != http.MethodPost || record.Path != path {
-		t.Fatalf("log record = %+v", record)
-	}
-	var got map[string]any
-	if err := json.Unmarshal(record.Body, &got); err != nil {
+	var logged map[string]any
+	if err := json.Unmarshal(record.Body, &logged); err != nil {
 		t.Fatalf("decode logged body: %v (%s)", err, record.Body)
 	}
-	want := map[string]any{
-		"message": "1. 矿泉水一瓶，尽快送达",
-		"message_metadata": map[string]any{
-			"roomNum": "9898", "platformId": "10004",
-		},
+	if record.Msg != "RClaw request" || record.CallID != callID.String() ||
+		record.URL != "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages" {
+		t.Fatalf("log record = %+v", record)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("logged body = %#v, want %#v", got, want)
-	}
-	if strings.Contains(output.String(), "test-secret") || strings.Contains(output.String(), "X-Api-Signature") {
-		t.Fatal("request log contains signing material")
+	messages, _ := logged["additionalMessages"].([]any)
+	if logged["agentId"] != "1000047" || logged["userId"] != "system_hotel_22199" || len(messages) != 1 {
+		t.Fatalf("logged body = %s", record.Body)
 	}
 }

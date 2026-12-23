@@ -61,39 +61,81 @@ func TestSyncSkipsWithoutCompleteContext(t *testing.T) {
 		{callLedger{}, "NO_CALLBACKS"},
 		{callLedger{messages: []string{"send water"}}, "NO_PLATFORM"},
 		{callLedger{messages: []string{"send water"}, platform: &platform, cdr: store.CDR{CallType: "INBOUND", FromNumber: "13800138000"}}, "NO_ROOM"},
-		{callLedger{messages: []string{"send water"}, platform: &platform, cdr: store.CDR{CallType: "OUTBOUND", ToNumber: "0801"}}, "NO_ROOM"},
+		{callLedger{messages: []string{"send water"}, platform: &platform, cdr: store.CDR{CallType: "OUTBOUND", ToNumber: "0801", FromNumber: "0801"}}, "NO_ROOM"},
 		{callLedger{messages: []string{"0810房，送水"}, platform: &platform, cdr: store.CDR{CallType: "INBOUND", FromNumber: "0801"}}, "ROOM_MISMATCH"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.reason+tc.ledger.cdr.CallType, func(t *testing.T) {
 			s := &Syncer{ledger: tc.ledger}
-			if _, result, reason, _ := s.deliver(t.Context(), uuid.New()); result != "SKIPPED" || reason != tc.reason {
+			if _, result, reason, _, _ := s.deliver(t.Context(), uuid.New()); result != "SKIPPED" || reason != tc.reason {
 				t.Fatalf("result = %s, %s", result, reason)
 			}
 		})
 	}
 }
 
-func TestSyncRecordIncludesTheRclawSessionID(t *testing.T) {
+func TestPrepareSkipsCallsWithoutAnInboundRoom(t *testing.T) {
+	cases := []struct {
+		name   string
+		cdr    store.CDR
+		reason string
+	}{
+		{"outbound call", store.CDR{CallType: "OUTBOUND", FromNumber: "13800138000", ToNumber: "0043"}, "NO_ROOM"},
+		{"internal call", store.CDR{CallType: "INTERNAL", FromNumber: "0043"}, "NO_ROOM"},
+		{"outside line", store.CDR{CallType: "INBOUND", FromNumber: "13800138000"}, "NO_ROOM"},
+		{"room phone", store.CDR{CallType: "INBOUND", FromNumber: "0043"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, _, reason := Prepare(tc.cdr, []string{"送两瓶水"})
+			if reason != tc.reason {
+				t.Fatalf("reason = %q, want %q", reason, tc.reason)
+			}
+		})
+	}
+}
+
+func TestSyncRecord(t *testing.T) {
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
-	var output bytes.Buffer
-	s := &Syncer{log: slog.New(slog.NewJSONHandler(&output, nil))}
+	for _, tc := range []struct {
+		name      string
+		count     int
+		result    string
+		reason    string
+		taskIDs   []string
+		wantLevel string
+		wantTask  string
+	}{
+		{"skipped", 0, "SKIPPED", "NO_CALLBACKS", nil, "INFO", ""},
+		{"created as many tasks as needs", 2, "SUCCEEDED", "", []string{"1", "2"}, "INFO", "1, 2"},
+		{"fewer tasks than needs", 2, "SUCCEEDED", "", []string{"1"}, "WARN", "1"},
+		{"unknown", 2, "UNKNOWN", "REQUEST", nil, "WARN", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			s := &Syncer{log: slog.New(slog.NewJSONHandler(&output, nil))}
 
-	s.record(callID, 0, "SKIPPED", "NO_CALLBACKS", "")
+			s.record(callID, tc.count, tc.result, tc.reason, tc.taskIDs, "c-1")
 
-	var got struct {
-		Msg       string `json:"msg"`
-		CallID    string `json:"callId"`
-		SessionID string `json:"sessionId"`
-		Result    string `json:"result"`
-		Reason    string `json:"reason"`
-	}
-	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
-		t.Fatalf("decode log: %v (%s)", err, output.String())
-	}
-	if got.Msg != "RClaw callback sync" || got.CallID != callID.String() ||
-		got.SessionID != "01a2974a3d047100afa3e233c0c7135d" ||
-		got.Result != "SKIPPED" || got.Reason != "NO_CALLBACKS" {
-		t.Fatalf("log = %+v", got)
+			var got struct {
+				Msg            string `json:"msg"`
+				Level          string `json:"level"`
+				CallID         string `json:"callId"`
+				CallbackCount  int    `json:"callbackCount"`
+				TaskIDCount    int    `json:"taskIdCount"`
+				TaskID         string `json:"taskId"`
+				ConversationID string `json:"conversationId"`
+				Result         string `json:"result"`
+				Reason         string `json:"reason"`
+			}
+			if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+				t.Fatalf("decode log: %v (%s)", err, output.String())
+			}
+			if got.Msg != "RClaw callback sync" || got.CallID != callID.String() || got.Level != tc.wantLevel ||
+				got.CallbackCount != tc.count || got.TaskIDCount != len(tc.taskIDs) || got.TaskID != tc.wantTask ||
+				got.ConversationID != "c-1" || got.Result != tc.result || got.Reason != tc.reason {
+				t.Fatalf("log = %+v", got)
+			}
+		})
 	}
 }
