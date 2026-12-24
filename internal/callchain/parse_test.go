@@ -53,7 +53,7 @@ func TestParseLogLineKeepsTheBeforeMediaWarning(t *testing.T) {
 func TestParseLogLineReadsTheFSCauseFromAPartyRelease(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 9, logLine(t,
 		`"level":"INFO","msg":"party state changed","callId":"`+parserTestCallID+
-			`","partyId":"caller","channelId":"chan-1","fromState":"TALKING","state":"RELEASED","trigger":"HANGUP","cause":"NORMAL_TEMPORARY_FAILURE"`))
+			`","partyId":"caller","channelId":"chan-1","fromState":"TALKING","state":"RELEASED","trigger":"HANGUP","cause":"NORMAL_TEMPORARY_FAILURE","sipStatus":503,"endedBy":"PEER"`))
 	if !ok {
 		t.Fatal("party state changed was dropped")
 	}
@@ -65,6 +65,12 @@ func TestParseLogLineReadsTheFSCauseFromAPartyRelease(t *testing.T) {
 	}
 	if got := attrString(event, "cause"); got != "NORMAL_TEMPORARY_FAILURE" {
 		t.Fatalf("cause = %q, want NORMAL_TEMPORARY_FAILURE", got)
+	}
+	if got := attrInt(event, "sipStatus"); got != 503 {
+		t.Fatalf("sipStatus = %d, want 503", got)
+	}
+	if got := attrString(event, "endedBy"); got != "PEER" {
+		t.Fatalf("endedBy = %q, want PEER", got)
 	}
 }
 

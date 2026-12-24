@@ -35,6 +35,14 @@ func BuildSummary(callID uuid.UUID, events []Event, cdr *CDR, queueEvents []Queu
 	applyHangup(&summary, events, queueEvents)
 	anomalies := detectAnomalies(&summary, events, queueEvents)
 	summary.AbnormalCount = len(anomalies)
+	for _, anomaly := range anomalies {
+		switch anomaly.Severity {
+		case SeverityWarn:
+			summary.WarnCount++
+		case SeverityError, SeverityCritical:
+			summary.ErrorCount++
+		}
+	}
 	summary.AbnormalCodes = uniqueCodes(anomalies)
 	summary.AbnormalCategories = uniqueCategories(anomalies)
 	summary.HasUserImpact = hasUserImpact(anomalies)
@@ -217,7 +225,11 @@ func queueJourney(summary *Summary, events []QueueEvent) {
 
 func applyHangup(summary *Summary, events []Event, queueEvents []QueueEvent) {
 	joined, _, bridged, abandoned := queueFlags(queueEvents)
-	cause, _ := upstreamCause(events)
+	release := findUpstreamRelease(events)
+	if release.found {
+		summary.HangupSIPStatus = release.sipStatus
+	}
+	cause := release.cause
 	var aiBye, callerEnded bool
 	for _, event := range events {
 		switch event.Code {
@@ -232,7 +244,7 @@ func applyHangup(summary *Summary, events []Event, queueEvents []QueueEvent) {
 		return
 	}
 	if callerEnded {
-		if cause != "" {
+		if release.found {
 			summary.HangupParty = HangupUpstream
 			summary.HangupCause = cause
 		} else {
@@ -248,7 +260,7 @@ func applyHangup(summary *Summary, events []Event, queueEvents []QueueEvent) {
 		summary.HangupParty = HangupUnknown
 		return
 	}
-	if cause != "" {
+	if release.found {
 		summary.HangupParty = HangupUpstream
 		summary.HangupCause = cause
 		return
@@ -408,14 +420,23 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 	}
 
 	// The caller-side cause is emitted by the switch as a PARTY_STATE_CHANGED
-	// release. A queue abandonment has its own user-visible explanation and
-	// must not be re-labelled as an upstream failure merely because the leg
-	// ended with one.
-	if cause, at := upstreamCause(events); cause != "" &&
-		!(joined && abandoned && !bridged) && !summary.HumanAnswered {
-		add(CodeSIPUpstreamFailure, at,
-			"上游 SIP/FS 以 "+cause+" 结束",
-			map[string]any{"cause": cause})
+	// release, with the final SIP status when the switch knows it. A queue
+	// abandonment or a human-answered call must not be re-labelled as an
+	// upstream failure merely because a leg ended with one; keep that fact as a
+	// warning-level observation so the switch's view is not hidden.
+	if release := findUpstreamRelease(events); release.found {
+		evidence := map[string]any{
+			"cause": release.cause, "sipStatus": release.sipStatus,
+		}
+		if release.endedBy != "" {
+			evidence["endedBy"] = release.endedBy
+		}
+		text := upstreamReleaseText(release)
+		if (joined && abandoned && !bridged) || summary.HumanAnswered {
+			add(CodeSIPUpstreamRelease, release.at, text, evidence)
+		} else {
+			add(CodeSIPUpstreamFailure, release.at, text, evidence)
+		}
 	}
 	if summary.HangupCause == "SESSION_LIMIT" || summary.HangupCause == "MAX_CALL_DURATION" {
 		at := time.Time{}
@@ -585,18 +606,47 @@ var upstreamFailures = map[string]bool{
 	"BOT_BRIDGE_UNCONFIRMED":    true,
 }
 
-func upstreamCause(events []Event) (string, time.Time) {
+type upstreamRelease struct {
+	cause     string
+	sipStatus int
+	endedBy   string
+	at        time.Time
+	found     bool
+}
+
+func findUpstreamRelease(events []Event) upstreamRelease {
 	for i := len(events) - 1; i >= 0; i-- {
 		event := events[i]
 		if event.Code != EventPartyStateChanged {
 			continue
 		}
 		cause := attrString(event, "cause")
-		if upstreamFailures[cause] {
-			return cause, event.OccurredAt
+		sipStatus := attrInt(event, "sipStatus")
+		if upstreamFailures[cause] || isUpstreamSIPStatus(sipStatus) {
+			return upstreamRelease{
+				cause: cause, sipStatus: sipStatus, endedBy: attrString(event, "endedBy"),
+				at: event.OccurredAt, found: true,
+			}
 		}
 	}
-	return "", time.Time{}
+	return upstreamRelease{}
+}
+
+func isUpstreamSIPStatus(status int) bool {
+	return status >= 500 || status == 408
+}
+
+func upstreamReleaseText(release upstreamRelease) string {
+	switch {
+	case release.cause != "" && release.sipStatus > 0:
+		return fmt.Sprintf("上游 SIP/FS 以 %s（SIP %d）结束", release.cause, release.sipStatus)
+	case release.cause != "":
+		return "上游 SIP/FS 以 " + release.cause + " 结束"
+	case release.sipStatus > 0:
+		return fmt.Sprintf("上游 SIP/FS 返回 SIP %d", release.sipStatus)
+	default:
+		return "上游 SIP/FS 异常结束"
+	}
 }
 
 func uniqueCodes(anomalies []Anomaly) []string {

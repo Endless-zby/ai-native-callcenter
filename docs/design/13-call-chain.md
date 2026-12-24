@@ -25,11 +25,11 @@ caller was affected before opening the raw log.
   DEBUG and full provider payloads are not copied.
 
 The v1 importer reads the switch facts the application already logs
-(`party state changed` with `ReleaseCause`, queue journey and CDR causes) and
-does not read the FreeSWITCH text log file or its raw SIP messages. The existing
-log viewer remains the place for raw SIP/FS inspection. A call's technical SIP
-status can therefore be represented through the application's cause rather than
-the raw status line in this slice.
+(`party state changed` with `ReleaseCause`, the final SIP status and ended-by,
+queue journey and CDR causes) and does not read the FreeSWITCH text log file or
+its raw SIP messages. The existing log viewer remains the place for raw SIP/FS
+inspection. A call's SIP status is therefore represented through the
+application's switch event rather than the raw status line in this slice.
 
 ## 2. Tables
 
@@ -45,7 +45,9 @@ call's events or CDR change.
 row names its code, category, stage, source, severity, user impact, evidence and
 rule version.
 
-`call_chain_ingest_state` holds log-file byte/line cursors and the CDR ended-at
+`call_chain_ingest_state` holds log-file byte/line cursors, the CDR ended-at
+cursor and the importer rule version. A rule-version change resets the CDR
+cursor to the lookback so existing summaries are rebuilt under the new rules.
 cursor. The importer uses stable event keys to keep log ingestion idempotent
 after a restart.
 
@@ -109,7 +111,8 @@ The first catalog covers:
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim;
 - switch/queue: upstream SIP/FS failure, transfer failed or refused, transfer
-  never offered, long queue wait;
+  never offered, long queue wait; an upstream release cause that did not decide
+  the call is a warning-level `SIP_UPSTREAM_RELEASE` observation;
 - post-call: RClaw sync, callback reconciliation, work-order generation,
   recording ingestion;
 - call control and system: maximum duration, unclassified call-scoped
@@ -128,15 +131,21 @@ The additive read API is:
 - `GET /call-chain/{callId}`: summary, ordered events and anomalies.
 
 The generated types are the wire contract. The admin screen is one row per call
-with the verdict, primary issue, metrics, transfer state and hangup party, plus
-a details page with the facts, anomalies/evidence, interpreted chain events and
-a link to the original CDR/recording/transcript. The list exports the rows under
-its current filters as CSV (paging through the same API). The screen never
+with the call id under its time, the verdict, primary issue, metrics, transfer
+state and hangup party, plus separate warning and error counts, and a details
+page with the facts, anomalies/evidence, interpreted chain events and a link to
+the original CDR/recording/transcript.
+The primary-issue share rows are drill-down controls: selecting one sets the
+primary-issue filter and scrolls to the list. The list exports the rows under
+its current filters as CSV (paging through the same API). Share rows show the
+within-card percentage first and its count with a unit second; the
+primary-issue card's denominator is the calls with a primary issue, while the
+anomaly-category card's denominator is the anomaly rows. The screen never
 reads raw provider payloads.
 
 ## 6. Deferred work
 
-- Raw FreeSWITCH/SIP message ingestion and SIP status codes.
+- Raw FreeSWITCH/SIP message ingestion.
 - Semantic/business quality such as wrong plate, incorrect recommendation or a
   false registration claim that needs a human judgement.
 - System-wide events that have no call id (for example an ESL disconnect) and a

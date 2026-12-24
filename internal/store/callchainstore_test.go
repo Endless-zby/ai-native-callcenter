@@ -117,6 +117,7 @@ func TestCallChainStoreRoundTripAndIdempotency(t *testing.T) {
 		t.Fatalf("GetSummary: %v", err)
 	}
 	if got.PrimaryIssueCode != callchain.CodeRClawSyncFailed || got.AbnormalCount != 1 ||
+		got.WarnCount != 0 || got.ErrorCount != 1 ||
 		got.FirstMediaMs == nil || *got.FirstMediaMs != 100 || got.SIPCallID != "sip-test" {
 		t.Fatalf("summary = %+v", got)
 	}

@@ -61,7 +61,7 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "1"
+	RuleVersion = "2"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
@@ -78,6 +78,7 @@ const (
 	CodeAIToolGuardRefusal          = "AI_TOOL_GUARD_REFUSAL"
 	CodeAIUnbackedClaim             = "AI_UNBACKED_CLAIM"
 	CodeSIPUpstreamFailure          = "SIP_UPSTREAM_FAILURE"
+	CodeSIPUpstreamRelease          = "SIP_UPSTREAM_RELEASE"
 	CodeQueueNoOffer                = "QUEUE_NO_OFFER"
 	CodeQueueWaitLong               = "QUEUE_WAIT_LONG"
 	CodeTransferFailed              = "TRANSFER_FAILED"
@@ -161,6 +162,11 @@ var catalog = map[string]Definition{
 		Code: CodeSIPUpstreamFailure, Title: "上游 SIP/FS 以异常原因结束",
 		Category: "SIP", Stage: StageHangup, Source: "FS", Severity: SeverityError,
 		UserImpact: ImpactOutage, ProblemDomain: DomainCallerOrTrunk, Confidence: "HIGH", RuleVersion: RuleVersion,
+	},
+	CodeSIPUpstreamRelease: {
+		Code: CodeSIPUpstreamRelease, Title: "上游 SIP/FS 结束原因",
+		Category: "SIP", Stage: StageHangup, Source: "FS", Severity: SeverityWarn,
+		UserImpact: ImpactNone, ProblemDomain: DomainCallerOrTrunk, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeQueueNoOffer: {
 		Code: CodeQueueNoOffer, Title: "转人工后无人接听，主叫放弃",
@@ -279,6 +285,9 @@ func SelectPrimary(anomalies []Anomaly) (Anomaly, bool) {
 		}
 		return a.Code < b.Code
 	})
+	if ordered[0].UserImpact == ImpactNone {
+		return Anomaly{}, false
+	}
 	return ordered[0], true
 }
 

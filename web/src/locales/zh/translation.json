@@ -603,10 +603,23 @@
     "firstModelNote": "均值 {{value}}",
     "primaryIssues": "主要问题",
     "anomalyCategories": "异常分类",
+    "clickToFilter": "点击主要问题可筛选下方列表。",
+    "filterByIssue": "按问题筛选：{{issue}}",
     "noBreakdown": "暂无数据",
-    "share": "{{count}} · {{percent}}%",
+    "share": "{{percent}}% · {{count}} {{unit}}",
+    "sipStatus": "SIP {{status}}",
+    "units": {
+      "calls_one": "通",
+      "calls_other": "通",
+      "anomalies_one": "条",
+      "anomalies_other": "条"
+    },
     "noCalls": "该时间范围内没有通话。",
     "anomalyCount": "{{count}} 个异常",
+    "severityCounts": {
+      "error": "错误：{{n}}",
+      "warn": "告警：{{n}}"
+    },
     "exporting": "正在导出…",
     "exportCsv": "导出 CSV",
     "csv": {
@@ -636,6 +649,7 @@
     },
     "table": {
       "time": "时间",
+      "timeCallId": "时间 / 通话 ID",
       "parties": "主叫 → 被叫",
       "diagnosis": "诊断",
       "flow": "AI / 人工",
@@ -725,6 +739,7 @@
       "AI_TOOL_GUARD_REFUSAL": "工具调用被保护拒绝",
       "AI_UNBACKED_CLAIM": "声称办理但未调用工具",
       "SIP_UPSTREAM_FAILURE": "上游 SIP/交换机异常结束",
+      "SIP_UPSTREAM_RELEASE": "上游 SIP/交换机结束原因",
       "QUEUE_NO_OFFER": "转人工无人接听",
       "QUEUE_WAIT_LONG": "排队等待较长",
       "TRANSFER_FAILED": "转人工失败",
@@ -853,6 +868,7 @@
         "total": "总时长",
         "hangupParty": "挂断方",
         "hangupCause": "挂断原因",
+        "sipStatus": "SIP 状态",
         "transfer": "是否转人工",
         "humanAnswered": "人工是否接听",
         "firstMedia": "首次收到主叫声音",

@@ -2224,6 +2224,7 @@ type CallChainSummary struct {
 	DataQuality          string                  `json:"dataQuality"`
 	DID                  *string                 `json:"did,omitempty"`
 	EndedAt              *time.Time              `json:"endedAt,omitempty"`
+	ErrorCount           *int                    `json:"errorCount,omitempty"`
 	EventCount           int                     `json:"eventCount"`
 	FirstCallerSpeechAt  *time.Time              `json:"firstCallerSpeechAt,omitempty"`
 	FirstMediaAt         *time.Time              `json:"firstMediaAt,omitempty"`
@@ -2235,6 +2236,7 @@ type CallChainSummary struct {
 	FromNumber           *string                 `json:"fromNumber,omitempty"`
 	HangupCause          *string                 `json:"hangupCause,omitempty"`
 	HangupParty          *string                 `json:"hangupParty,omitempty"`
+	HangupSIPStatus      *int                    `json:"hangupSipStatus,omitempty"`
 	HasBackofficeImpact  bool                    `json:"hasBackofficeImpact"`
 	HasCDR               *bool                   `json:"hasCdr,omitempty"`
 	HasRecording         *bool                   `json:"hasRecording,omitempty"`
@@ -2271,6 +2273,7 @@ type CallChainSummary struct {
 	TotalSec             *int                    `json:"totalSec,omitempty"`
 	TransferAttempted    *bool                   `json:"transferAttempted,omitempty"`
 	Verdict              string                  `json:"verdict"`
+	WarnCount            *int                    `json:"warnCount,omitempty"`
 }
 
 // CallList defines model for CallList.
