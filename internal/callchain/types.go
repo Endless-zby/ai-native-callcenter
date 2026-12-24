@@ -32,6 +32,7 @@ const (
 	EventCallInvited          = "CALL_INVITED"
 	EventRTPStarted           = "RTP_STARTED"
 	EventFirstMedia           = "FIRST_MEDIA"
+	EventMediaNeverStarted    = "MEDIA_NEVER_STARTED"
 	EventFirstBotAudio        = "FIRST_BOT_AUDIO"
 	EventOpeningBeforeMedia   = "OPENING_BEFORE_MEDIA"
 	EventAIConversation       = "AI_CONVERSATION_STARTED"

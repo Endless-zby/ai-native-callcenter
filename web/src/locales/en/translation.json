@@ -732,6 +732,7 @@
     },
     "codes": {
       "MEDIA_NO_INBOUND_BEFORE_OPENING": "Opening played before inbound media",
+      "MEDIA_NEVER_STARTED": "No phone audio for 30 seconds",
       "MEDIA_FIRST_MEDIA_DELAY": "First media delayed",
       "MEDIA_RTP_LOSS": "RTP media loss",
       "AI_PROVIDER_NO_RESPONSE": "Provider did not answer in time",
@@ -758,6 +759,7 @@
       "CALL_INVITED": "Call invited",
       "RTP_STARTED": "RTP started",
       "FIRST_MEDIA": "First caller media",
+      "MEDIA_NEVER_STARTED": "No phone audio for 30 seconds",
       "FIRST_BOT_AUDIO": "First bot audio",
       "OPENING_BEFORE_MEDIA": "Opening before media",
       "AI_CONVERSATION_STARTED": "AI conversation started",

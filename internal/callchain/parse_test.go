@@ -35,6 +35,28 @@ func TestParseLogLineMapsFirstMedia(t *testing.T) {
 	}
 }
 
+func TestParseLogLineMapsMediaNeverStarted(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 8, logLine(t,
+		`"level":"WARN","msg":"media never started","callId":"`+parserTestCallID+
+			`","waited":30000000000`))
+	if !ok {
+		t.Fatal("media never started was dropped")
+	}
+	if event.Code != EventMediaNeverStarted || event.Stage != StageMedia {
+		t.Fatalf("event = %s/%s, want %s/%s", event.Code, event.Stage, EventMediaNeverStarted, StageMedia)
+	}
+	if event.SourceRole != "CALLER" || event.TargetRole != "AI_UAS" || event.Transport != "RTP" {
+		t.Fatalf("direction = %s -> %s over %s, want CALLER -> AI_UAS over RTP",
+			event.SourceRole, event.TargetRole, event.Transport)
+	}
+	if event.Status != "NO_AUDIO" {
+		t.Fatalf("status = %q, want NO_AUDIO", event.Status)
+	}
+	if got := attrInt(event, "waitedMs"); got != 30000 {
+		t.Fatalf("waitedMs = %d, want 30000", got)
+	}
+}
+
 func TestParseLogLineKeepsTheBeforeMediaWarning(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 4, logLine(t,
 		`"level":"WARN","msg":"first bot audio queued before any inbound media: the caller cannot have heard it","callId":"`+
