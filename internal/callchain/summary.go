@@ -302,6 +302,10 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 			add(CodeMediaNoInboundBeforeOpening, event.OccurredAt,
 				fmt.Sprintf("首媒体延迟 %s，开场白在媒体到达前已播放", formatMillis(summary.FirstMediaMs)),
 				map[string]any{"firstMediaMs": summary.FirstMediaMs, "openingAudioMs": summary.OpeningAudioMs})
+		case EventMediaNeverStarted:
+			add(CodeMediaNeverStarted, event.OccurredAt,
+				"30秒听不到话机声音",
+				map[string]any{"waitedMs": attrInt(event, "waitedMs")})
 		case EventFirstMedia:
 			if summary.FirstMediaMs != nil && *summary.FirstMediaMs > FirstMediaSlowMs {
 				add(CodeMediaFirstMediaDelay, event.OccurredAt,
@@ -373,8 +377,14 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 					"error":   attrString(event, "error"),
 				})
 		case EventAICWarning:
-			add(CodeUnclassifiedWarning, event.OccurredAt,
-				attrString(event, "message"), map[string]any{"message": attrString(event, "message")})
+			if attrString(event, "message") == "media never started" {
+				add(CodeMediaNeverStarted, event.OccurredAt,
+					"30秒听不到话机声音",
+					map[string]any{"message": attrString(event, "message")})
+			} else {
+				add(CodeUnclassifiedWarning, event.OccurredAt,
+					attrString(event, "message"), map[string]any{"message": attrString(event, "message")})
+			}
 		case EventAICError:
 			add(CodeUnclassifiedError, event.OccurredAt,
 				attrString(event, "message"), map[string]any{"message": attrString(event, "message")})

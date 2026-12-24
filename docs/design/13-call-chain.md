@@ -107,7 +107,9 @@ prose for API consumers and failure diagnosis.
 
 The first catalog covers:
 
-- media: opening before inbound media, first-media delay, RTP loss;
+- media: opening before inbound media, first-media delay, RTP loss, and
+  `MEDIA_NEVER_STARTED` when no inbound call media arrives within the UAS's
+  first-media timeout (`30秒听不到话机声音`);
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim;
 - switch/queue: upstream SIP/FS failure, transfer failed or refused, transfer

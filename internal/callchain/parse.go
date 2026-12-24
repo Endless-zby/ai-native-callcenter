@@ -151,6 +151,14 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.SourceRole, event.TargetRole = "CALLER", "AI_UAS"
 		event.Transport = "RTP"
 		event.Attributes["answerToFirstMediaMs"] = valueInt(record["answerToFirstMediaMs"])
+	case "media never started":
+		event.Code = EventMediaNeverStarted
+		event.Stage = StageMedia
+		event.SourceRole, event.TargetRole = "CALLER", "AI_UAS"
+		event.Transport = "RTP"
+		event.Status = "NO_AUDIO"
+		event.Attributes["waitedMs"] = valueInt(record["waited"]) / int(time.Millisecond)
+		event.Attributes["message"] = msg
 	case "first bot audio":
 		event.Code = EventFirstBotAudio
 		event.Stage = StageMedia
