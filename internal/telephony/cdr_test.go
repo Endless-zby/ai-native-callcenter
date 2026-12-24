@@ -371,6 +371,16 @@ func TestMissedReasons(t *testing.T) {
 			},
 			want: "NO_AVAILABLE_AGENT",
 		},
+		{
+			// mod_callcenter uses CC-Cause=Cancel for a timeout as well; the
+			// timeout lives on CC-Cancel-Reason and must not blame the caller.
+			name: "the queue timed out with a cancel reason",
+			snap: Snapshot{
+				Queue:   QueueFacts{JoinedAt: at(0), LeftAt: at(300), Cause: "Cancel", CancelReason: "TIMEOUT"},
+				Parties: []PartySnapshot{{Role: RoleOriginator, ReleasedAt: atPtr(300)}},
+			},
+			want: "NO_AVAILABLE_AGENT",
+		},
 	}
 
 	for _, tt := range tests {
@@ -486,6 +496,38 @@ func TestAnAbandonedMemberIsRecordedAsAbandoned(t *testing.T) {
 	defer ledger.mu.Unlock()
 	if len(ledger.queueEvents) != 1 || ledger.queueEvents[0] != store.QueueEventAbandoned {
 		t.Errorf("events = %v, want one ABANDONED", ledger.queueEvents)
+	}
+}
+
+// A queue timeout is not a caller abandonment. mod_callcenter puts both under
+// CC-Cause=Cancel and names the timeout on CC-Cancel-Reason; the queue event
+// keeps that distinction.
+func TestATimedOutMemberIsRecordedAsLeft(t *testing.T) {
+	t.Parallel()
+	ledger := &memoryLedger{}
+	assembler := newAssembler(ledger, staticQueues{"support-en": uuid.Must(uuid.NewV7())})
+
+	assembler.QueueEvent(t.Context(), SwitchEvent{
+		Kind: KindQueueMemberLeft, Queue: "support-en",
+		OccurredAt: at(20), JoinedAt: at(0), LeftAt: at(20),
+		Cause: "Cancel", CancelReason: "TIMEOUT",
+	}, nil, nil)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		ledger.mu.Lock()
+		n := len(ledger.queueEvents)
+		ledger.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	if len(ledger.queueEvents) != 1 || ledger.queueEvents[0] != store.QueueEventLeft {
+		t.Errorf("events = %v, want one LEFT", ledger.queueEvents)
 	}
 }
 

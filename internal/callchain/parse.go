@@ -53,6 +53,9 @@ func ParseLogLine(file string, lineNo int, raw []byte) (Event, bool) {
 		event.Status = level
 		event.Attributes["level"] = level
 		event.Attributes["message"] = msg
+		if errText := valueString(record["error"]); errText != "" {
+			event.Attributes["error"] = truncate(errText, 500)
+		}
 		if eventCode := valueString(record["event"]); eventCode != "" {
 			event.Attributes["event"] = eventCode
 		}
@@ -128,6 +131,34 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.Transport = "RTP"
 		event.Attributes["law"] = valueString(record["law"])
 		event.Attributes["isPassthrough"] = valueBool(record["isPassthrough"])
+	case "dropped model audio: the send queue is full":
+		event.Code = EventModelAudioDropped
+		event.Stage = StageMedia
+		event.SourceRole, event.TargetRole = "AI_UAS", "CALLER"
+		event.Transport = "RTP"
+		event.Status = "DROPPED"
+		event.Attributes["message"] = msg
+	case "could not stamp the caller's channel":
+		event.Code = EventServiceRestartCall
+		event.Stage = StageCall
+		event.SourceRole, event.TargetRole = "AICC", "FS"
+		event.Transport = "ESL"
+		event.Status = "FAILED"
+		event.Attributes["message"] = msg
+		event.Attributes["variable"] = valueString(record["variable"])
+		event.Attributes["error"] = truncate(valueString(record["error"]), 500)
+	case "ai call could not run":
+		errorText := valueString(record["error"])
+		event.Attributes["error"] = truncate(errorText, 500)
+		event.Attributes["message"] = msg
+		if !isModelQuotaError(errorText) {
+			return false
+		}
+		event.Code = EventAIModelTPMLimit
+		event.Stage = StageAI
+		event.SourceRole, event.TargetRole = "AI_UAS", "QWEN"
+		event.Transport = "WS"
+		event.Status = "FAILED"
 	case "ai conversation started":
 		event.Code = EventAIConversation
 		event.Stage = StageAI
@@ -485,6 +516,14 @@ func truncate(value string, limit int) string {
 	}
 	runes := []rune(value)
 	return string(runes[:limit])
+}
+
+func isModelQuotaError(message string) bool {
+	lower := strings.ToLower(message)
+	return strings.Contains(lower, "quota exceeded") ||
+		strings.Contains(lower, "quota limit") ||
+		strings.Contains(lower, "rate limit") ||
+		strings.Contains(lower, "tpm")
 }
 
 func intPtr(value int) *int {

@@ -61,35 +61,38 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "4"
+	RuleVersion = "5"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
 // appeared in a stored anomaly or a dashboard link.
 const (
-	CodeMediaNoInboundBeforeOpening = "MEDIA_NO_INBOUND_BEFORE_OPENING"
-	CodeMediaNeverStarted           = "MEDIA_NEVER_STARTED"
-	CodeMediaFirstMediaDelay        = "MEDIA_FIRST_MEDIA_DELAY"
-	CodeMediaRTPLoss                = "MEDIA_RTP_LOSS"
-	CodeAIProviderNoResponse        = "AI_PROVIDER_NO_RESPONSE"
-	CodeAIProviderRecoverableError  = "AI_PROVIDER_RECOVERABLE_ERROR"
-	CodeAIResponseInterrupted       = "AI_RESPONSE_INTERRUPTED"
-	CodeAITurnLatencyHigh           = "AI_TURN_LATENCY_HIGH"
-	CodeAIToolFailed                = "AI_TOOL_FAILED"
-	CodeAIToolGuardRefusal          = "AI_TOOL_GUARD_REFUSAL"
-	CodeAIUnbackedClaim             = "AI_UNBACKED_CLAIM"
-	CodeSIPUpstreamFailure          = "SIP_UPSTREAM_FAILURE"
-	CodeSIPUpstreamRelease          = "SIP_UPSTREAM_RELEASE"
-	CodeQueueNoOffer                = "QUEUE_NO_OFFER"
-	CodeQueueWaitLong               = "QUEUE_WAIT_LONG"
-	CodeTransferFailed              = "TRANSFER_FAILED"
-	CodeRClawSyncFailed             = "RCLAW_SYNC_FAILED"
-	CodeCallbackReconcileFailed     = "CALLBACK_RECONCILE_FAILED"
-	CodeWorkOrderGenerationFailed   = "WORK_ORDER_GENERATION_FAILED"
-	CodeRecordingNotIngested        = "RECORDING_NOT_INGESTED"
-	CodeCallMaxDuration             = "CALL_MAX_DURATION"
-	CodeUnclassifiedWarning         = "UNCLASSIFIED_WARNING"
-	CodeUnclassifiedError           = "UNCLASSIFIED_ERROR"
+	CodeMediaNoInboundBeforeOpening   = "MEDIA_NO_INBOUND_BEFORE_OPENING"
+	CodeMediaNeverStarted             = "MEDIA_NEVER_STARTED"
+	CodeMediaFirstMediaDelay          = "MEDIA_FIRST_MEDIA_DELAY"
+	CodeMediaRTPLoss                  = "MEDIA_RTP_LOSS"
+	CodeModelAudioDropped             = "MODEL_AUDIO_DROPPED"
+	CodeAIProviderNoResponse          = "AI_PROVIDER_NO_RESPONSE"
+	CodeAIProviderRecoverableError    = "AI_PROVIDER_RECOVERABLE_ERROR"
+	CodeAIResponseInterrupted         = "AI_RESPONSE_INTERRUPTED"
+	CodeAITurnLatencyHigh             = "AI_TURN_LATENCY_HIGH"
+	CodeAIModelTPMLimit               = "AI_MODEL_TPM_LIMIT"
+	CodeAIToolFailed                  = "AI_TOOL_FAILED"
+	CodeAIToolGuardRefusal            = "AI_TOOL_GUARD_REFUSAL"
+	CodeAIUnbackedClaim               = "AI_UNBACKED_CLAIM"
+	CodeSIPUpstreamFailure            = "SIP_UPSTREAM_FAILURE"
+	CodeSIPUpstreamRelease            = "SIP_UPSTREAM_RELEASE"
+	CodeQueueNoOffer                  = "QUEUE_NO_OFFER"
+	CodeQueueWaitLong                 = "QUEUE_WAIT_LONG"
+	CodeTransferFailed                = "TRANSFER_FAILED"
+	CodeRClawSyncFailed               = "RCLAW_SYNC_FAILED"
+	CodeCallbackReconcileFailed       = "CALLBACK_RECONCILE_FAILED"
+	CodeWorkOrderGenerationFailed     = "WORK_ORDER_GENERATION_FAILED"
+	CodeRecordingNotIngested          = "RECORDING_NOT_INGESTED"
+	CodeCallMaxDuration               = "CALL_MAX_DURATION"
+	CodeServiceRestartCallInterrupted = "SERVICE_RESTART_CALL_INTERRUPTED"
+	CodeUnclassifiedWarning           = "UNCLASSIFIED_WARNING"
+	CodeUnclassifiedError             = "UNCLASSIFIED_ERROR"
 )
 
 // Definition is one row of the anomaly catalog. The importer and the UI both
@@ -129,6 +132,11 @@ var catalog = map[string]Definition{
 		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityWarn,
 		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
+	CodeModelAudioDropped: {
+		Code: CodeModelAudioDropped, Title: "客户听到缺字、断句",
+		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityError,
+		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "HIGH", RuleVersion: RuleVersion,
+	},
 	CodeAIProviderNoResponse: {
 		Code: CodeAIProviderNoResponse, Title: "provider 未在 3 秒内响应",
 		Category: "AI", Stage: StageAI, Source: "PROVIDER", Severity: SeverityWarn,
@@ -148,6 +156,11 @@ var catalog = map[string]Definition{
 		Code: CodeAITurnLatencyHigh, Title: "模型首音延迟偏高",
 		Category: "AI", Stage: StageAI, Source: "PROVIDER", Severity: SeverityWarn,
 		UserImpact: ImpactDegraded, ProblemDomain: DomainAIModel, Confidence: "HIGH", RuleVersion: RuleVersion,
+	},
+	CodeAIModelTPMLimit: {
+		Code: CodeAIModelTPMLimit, Title: "模型tpm超限制",
+		Category: "AI", Stage: StageAI, Source: "PROVIDER", Severity: SeverityError,
+		UserImpact: ImpactOutage, ProblemDomain: DomainAIModel, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeAIToolFailed: {
 		Code: CodeAIToolFailed, Title: "工具执行失败",
@@ -171,7 +184,7 @@ var catalog = map[string]Definition{
 	},
 	CodeSIPUpstreamRelease: {
 		Code: CodeSIPUpstreamRelease, Title: "上游 SIP/FS 结束原因",
-		Category: "SIP", Stage: StageHangup, Source: "FS", Severity: SeverityWarn,
+		Category: "SIP", Stage: StageHangup, Source: "FS", Severity: SeverityError,
 		UserImpact: ImpactNone, ProblemDomain: DomainCallerOrTrunk, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeQueueNoOffer: {
@@ -213,6 +226,11 @@ var catalog = map[string]Definition{
 		Code: CodeCallMaxDuration, Title: "通话达到最长时长",
 		Category: "CALL", Stage: StageHangup, Source: "AICC", Severity: SeverityWarn,
 		UserImpact: ImpactExperience, ProblemDomain: DomainSystem, Confidence: "HIGH", RuleVersion: RuleVersion,
+	},
+	CodeServiceRestartCallInterrupted: {
+		Code: CodeServiceRestartCallInterrupted, Title: "重启服务导致通话中断",
+		Category: "SYSTEM", Stage: StageCall, Source: "AICC", Severity: SeverityError,
+		UserImpact: ImpactOutage, ProblemDomain: DomainSystem, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeUnclassifiedWarning: {
 		Code: CodeUnclassifiedWarning, Title: "未分类 AICC 警告",
