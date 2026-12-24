@@ -443,7 +443,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 					attrString(event, "message"), map[string]any{"message": attrString(event, "message")})
 			}
 		case EventAIModelTPMLimit:
-			text := "模型tpm超限制"
+			text := "模型TPM超过阈值"
 			if detail := attrString(event, "error"); detail != "" {
 				text += "：" + detail
 			}
@@ -454,7 +454,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 			errorText := attrString(event, "error")
 			if message == "ai call could not run" &&
 				(errorText == "" || isModelQuotaError(errorText)) {
-				text := "模型tpm超限制"
+				text := "模型TPM超过阈值"
 				if errorText != "" {
 					text += "：" + errorText
 				}
