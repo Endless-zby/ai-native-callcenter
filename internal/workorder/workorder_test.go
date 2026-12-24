@@ -119,7 +119,7 @@ func (f fakeAccounts) FirstEnabledAccount(context.Context, string) (modelconfig.
 }
 
 func testService(ledger Ledger, accounts Accounts, model textllm.Client) *Service {
-	s := New(ledger, accounts, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := New(ledger, accounts, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	if model != nil {
 		s.newModel = func(string) (textllm.Client, error) { return model, nil }
 	}
@@ -248,6 +248,39 @@ func TestNoCallbacksCompletesWithoutAModelCall(t *testing.T) {
 	if ledger.completed != 1 || len(ledger.drafts) != 0 || len(model.requestsSnapshot()) != 0 {
 		t.Fatalf("no-callback path: completed=%d drafts=%d modelCalls=%d",
 			ledger.completed, len(ledger.drafts), len(model.requestsSnapshot()))
+	}
+}
+
+func TestGeneratedCallbackOnlyFiresAfterWorkOrdersAreCommitted(t *testing.T) {
+	cases := []struct {
+		name      string
+		ledger    *fakeLedger
+		answer    string
+		wantCalls int
+	}{
+		{"no callbacks", &fakeLedger{}, `{"workOrders":[]}`, 0},
+		{"model rejected", &fakeLedger{callbacks: []store.Callback{{ID: uuid.Must(uuid.NewV7()),
+			PhoneNumber: "13800138000", Message: "送水"}}}, `{"workOrders":[{"message":"送水","category":"UNKNOWN"}]}`, 0},
+		{"work orders committed", &fakeLedger{callbacks: []store.Callback{{ID: uuid.Must(uuid.NewV7()),
+			PhoneNumber: "13800138000", Message: "送水"}}}, `{"workOrders":[{"message":"送水","category":"DELIVERY"}]}`, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testService(tc.ledger, fakeAccounts{}, &fakeModel{answer: tc.answer})
+			callID := uuid.Must(uuid.NewV7())
+			called := 0
+			s.onGenerated = func(got uuid.UUID) {
+				called++
+				if got != callID {
+					t.Errorf("generated callback = %s, want %s", got, callID)
+				}
+			}
+			claim := store.WorkOrderGenerationClaim{CallID: callID, ClaimToken: uuid.Must(uuid.NewV7()), Attempts: 1}
+			_ = s.reconstruct(context.Background(), claim)
+			if called != tc.wantCalls {
+				t.Fatalf("generated callback calls = %d, want %d", called, tc.wantCalls)
+			}
+		})
 	}
 }
 

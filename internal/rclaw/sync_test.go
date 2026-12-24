@@ -7,13 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 )
 
-func TestMergeMessages(t *testing.T) {
+func TestNumberWorkOrdersKeepsEveryWorkOrderRow(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		messages []string
@@ -21,25 +23,26 @@ func TestMergeMessages(t *testing.T) {
 		count    int
 		ok       bool
 	}{
-		{"live and repaired", []string{"0801房，送两瓶水", "0801房间：空调不制冷"}, "1. 送两瓶水\n2. 空调不制冷", 2, true},
-		{"keep unprefixed", []string{"  送两瓶水  ", "0801 room: add a towel"}, "1.   送两瓶水  \n2. add a towel", 2, true},
-		{"empty subjects", []string{"", "0801房。", " "}, "", 0, true},
-		{"different room", []string{"送水", "1801房，送毛巾"}, "", 0, false},
-		{"leading zero is identity", []string{"801房，送水"}, "", 0, false},
+		{"separate work orders", []string{"deliver water", "fix the AC"}, "1. deliver water\n2. fix the AC", 2, true},
+		{"trim but keep wording", []string{"  deliver water  ", "fix the AC"}, "1. deliver water\n2. fix the AC", 2, true},
+		{"room prefix stays", []string{"0801 room: deliver water"}, "1. 0801 room: deliver water", 1, true},
+		{"no rows", nil, "", 0, true},
+		{"different room", []string{"deliver water", "1801 room: fix the AC"}, "", 0, false},
+		{"leading zero is identity", []string{"801 room: deliver water"}, "", 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, count, ok := mergeMessages("0801", tc.messages)
+			got, count, ok := numberWorkOrders("0801", tc.messages)
 			if got != tc.want || count != tc.count || ok != tc.ok {
-				t.Fatalf("merge = %q, %d, %t", got, count, ok)
+				t.Fatalf("number = %q, %d, %t", got, count, ok)
 			}
 		})
 	}
 }
 
 type callLedger struct {
-	messages []string
-	platform *string
-	cdr      store.CDR
+	workOrders []string
+	platform   *string
+	cdr        store.CDR
 }
 
 func (l callLedger) GetCDR(context.Context, uuid.UUID) (store.CDR, error) {
@@ -48,8 +51,8 @@ func (l callLedger) GetCDR(context.Context, uuid.UUID) (store.CDR, error) {
 func (l callLedger) CallPlatformID(context.Context, uuid.UUID) (*string, error) {
 	return l.platform, nil
 }
-func (l callLedger) ListCallbackMessagesForCall(context.Context, uuid.UUID) ([]string, error) {
-	return l.messages, nil
+func (l callLedger) ListWorkOrderMessagesForCall(context.Context, uuid.UUID) ([]string, error) {
+	return l.workOrders, nil
 }
 
 func TestSyncSkipsWithoutCompleteContext(t *testing.T) {
@@ -58,11 +61,11 @@ func TestSyncSkipsWithoutCompleteContext(t *testing.T) {
 		ledger callLedger
 		reason string
 	}{
-		{callLedger{}, "NO_CALLBACKS"},
-		{callLedger{messages: []string{"send water"}}, "NO_PLATFORM"},
-		{callLedger{messages: []string{"send water"}, platform: &platform, cdr: store.CDR{CallType: "INBOUND", FromNumber: "13800138000"}}, "NO_ROOM"},
-		{callLedger{messages: []string{"send water"}, platform: &platform, cdr: store.CDR{CallType: "OUTBOUND", ToNumber: "0801", FromNumber: "0801"}}, "NO_ROOM"},
-		{callLedger{messages: []string{"0810房，送水"}, platform: &platform, cdr: store.CDR{CallType: "INBOUND", FromNumber: "0801"}}, "ROOM_MISMATCH"},
+		{callLedger{}, "NO_WORK_ORDERS"},
+		{callLedger{workOrders: []string{"send water"}}, "NO_PLATFORM"},
+		{callLedger{workOrders: []string{"send water"}, platform: &platform, cdr: store.CDR{CallType: "INBOUND", FromNumber: "13800138000"}}, "NO_ROOM"},
+		{callLedger{workOrders: []string{"send water"}, platform: &platform, cdr: store.CDR{CallType: "OUTBOUND", ToNumber: "0801", FromNumber: "0801"}}, "NO_ROOM"},
+		{callLedger{workOrders: []string{"0810 room, send water"}, platform: &platform, cdr: store.CDR{CallType: "INBOUND", FromNumber: "0801"}}, "ROOM_MISMATCH"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.reason+tc.ledger.cdr.CallType, func(t *testing.T) {
@@ -87,11 +90,34 @@ func TestPrepareSkipsCallsWithoutAnInboundRoom(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, _, reason := Prepare(tc.cdr, []string{"送两瓶水"})
+			_, _, _, reason := Prepare(tc.cdr, []string{"send water"})
 			if reason != tc.reason {
 				t.Fatalf("reason = %q, want %q", reason, tc.reason)
 			}
 		})
+	}
+}
+
+func TestDeliverSendsTheWorkOrderRowsAndCountsThem(t *testing.T) {
+	platform := "hotel-1"
+	client, sent, _ := chatClient(t, func(*http.Request) (*http.Response, error) {
+		return jsonResponse(200, `[{"id":"1","status":"created"},{"id":"2","status":"created"}]`), nil
+	})
+	s := &Syncer{
+		ledger: callLedger{
+			workOrders: []string{"send water", "fix the AC"},
+			platform:   &platform,
+			cdr:        store.CDR{CallType: "INBOUND", FromNumber: "0801"},
+		},
+		client: client,
+	}
+	count, result, reason, taskIDs, _ := s.deliver(t.Context(), uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d"))
+	if count != 2 || result != "SUCCEEDED" || reason != "" || len(taskIDs) != 2 {
+		t.Fatalf("deliver = count %d, result %q, reason %q, tasks %v", count, result, reason, taskIDs)
+	}
+	content := sent.AdditionalMessages[0].Content
+	if !strings.Contains(content, `"message":"1. send water\n2. fix the AC"`) {
+		t.Fatalf("request message does not contain the two work orders:\n%s", content)
 	}
 }
 
@@ -106,7 +132,7 @@ func TestSyncRecord(t *testing.T) {
 		wantLevel string
 		wantTask  string
 	}{
-		{"skipped", 0, "SKIPPED", "NO_CALLBACKS", nil, "INFO", ""},
+		{"skipped", 0, "SKIPPED", "NO_WORK_ORDERS", nil, "INFO", ""},
 		{"created as many tasks as needs", 2, "SUCCEEDED", "", []string{"1", "2"}, "INFO", "1, 2"},
 		{"fewer tasks than needs", 2, "SUCCEEDED", "", []string{"1"}, "WARN", "1"},
 		{"unknown", 2, "UNKNOWN", "REQUEST", nil, "WARN", ""},
@@ -121,7 +147,7 @@ func TestSyncRecord(t *testing.T) {
 				Msg            string `json:"msg"`
 				Level          string `json:"level"`
 				CallID         string `json:"callId"`
-				CallbackCount  int    `json:"callbackCount"`
+				WorkOrderCount int    `json:"workOrderCount"`
 				TaskIDCount    int    `json:"taskIdCount"`
 				TaskID         string `json:"taskId"`
 				ConversationID string `json:"conversationId"`
@@ -132,7 +158,7 @@ func TestSyncRecord(t *testing.T) {
 				t.Fatalf("decode log: %v (%s)", err, output.String())
 			}
 			if got.Msg != "RClaw callback sync" || got.CallID != callID.String() || got.Level != tc.wantLevel ||
-				got.CallbackCount != tc.count || got.TaskIDCount != len(tc.taskIDs) || got.TaskID != tc.wantTask ||
+				got.WorkOrderCount != tc.count || got.TaskIDCount != len(tc.taskIDs) || got.TaskID != tc.wantTask ||
 				got.ConversationID != "c-1" || got.Result != tc.result || got.Reason != tc.reason {
 				t.Fatalf("log = %+v", got)
 			}

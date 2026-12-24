@@ -116,6 +116,12 @@ WHERE (sqlc.arg('category')::text = '' OR category = sqlc.arg('category'))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
 
+-- name: ListWorkOrderMessagesForCall :many
+SELECT message
+FROM work_orders
+WHERE call_id = $1
+ORDER BY created_at, id;
+
 -- name: CountWorkOrders :one
 SELECT count(*)
 FROM work_orders
