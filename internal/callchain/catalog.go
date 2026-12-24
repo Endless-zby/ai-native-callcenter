@@ -61,7 +61,7 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "2"
+	RuleVersion = "3"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
@@ -189,7 +189,7 @@ var catalog = map[string]Definition{
 		UserImpact: ImpactBackoffice, ProblemDomain: DomainPostCall, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeCallbackReconcileFailed: {
-		Code: CodeCallbackReconcileFailed, Title: "通话后回访对账失败",
+		Code: CodeCallbackReconcileFailed, Title: "大模型调用失败",
 		Category: "POST_CALL", Stage: StagePostCall, Source: "AICC", Severity: SeverityError,
 		UserImpact: ImpactBackoffice, ProblemDomain: DomainPostCall, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},

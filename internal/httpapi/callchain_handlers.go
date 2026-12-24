@@ -100,15 +100,30 @@ func callChainFilter(params api.ListCallChainParams) callchain.Filter {
 		DID: stringOr(params.DID), QueueID: params.QueueID, AgentID: params.AgentID,
 		CallType: stringOr(params.CallType), Status: stringOr(params.Status),
 		Outcome: stringOr(params.Outcome), Verdict: stringOr(params.Verdict),
-		HangupParty:      stringOr(params.HangupParty),
-		PrimaryIssueCode: stringOr(params.PrimaryIssueCode),
-		AnomalyCode:      stringOr(params.AnomalyCode), Severity: stringOr(params.Severity),
+		HangupParty:       stringOr(params.HangupParty),
+		PrimaryIssueCodes: callChainIssueCodes(params),
+		AnomalyCode:       stringOr(params.AnomalyCode), Severity: stringOr(params.Severity),
 		IsTransferred: params.IsTransferred, IsHumanAnswered: params.IsHumanAnswered,
 		HasUserImpact: params.HasUserImpact, HasBackofficeImpact: params.HasBackofficeImpact,
 		MinFirstMediaMs: params.MinFirstMediaMs, MinFirstModelMs: params.MinFirstModelMs,
 		MinQueueWaitSec: params.MinQueueWaitSec,
 		Limit:           intOr(params.Limit, 50), Offset: intOr(params.Offset, 0),
 	}
+}
+
+func callChainIssueCodes(params api.ListCallChainParams) []string {
+	codes := make([]string, 0)
+	if params.PrimaryIssueCodes != nil {
+		for _, code := range *params.PrimaryIssueCodes {
+			if code != "" {
+				codes = append(codes, code)
+			}
+		}
+	}
+	if code := stringOr(params.PrimaryIssueCode); code != "" {
+		codes = append(codes, code)
+	}
+	return codes
 }
 
 func apiCallChainSummary(summary callchain.Summary) api.CallChainSummary {

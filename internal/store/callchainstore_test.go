@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +31,17 @@ func TestCallChainFilterPlaceholdersDoNotCollide(t *testing.T) {
 		!strings.Contains(where, "s.primary_agent_id = $3") ||
 		!strings.Contains(where, "$4 = ANY(s.agent_ids)") {
 		t.Fatalf("where = %q, placeholders did not stay aligned with args", where)
+	}
+}
+
+func TestCallChainPrimaryIssueFilterUsesAny(t *testing.T) {
+	codes := []string{"MEDIA_NO_INBOUND_BEFORE_OPENING", "SIP_UPSTREAM_FAILURE"}
+	where, args := summaryWhere(callchain.Filter{PrimaryIssueCodes: codes})
+	if where != " WHERE s.primary_issue_code = ANY($1)" {
+		t.Fatalf("where = %q, want a primary-issue ANY condition", where)
+	}
+	if len(args) != 1 || !slices.Equal(args[0].([]string), codes) {
+		t.Fatalf("args = %v, want the issue list", args)
 	}
 }
 

@@ -550,8 +550,8 @@ func summaryWhere(filter callchain.Filter) (string, []any) {
 	if filter.HangupParty != "" {
 		add("s.hangup_party = " + next(filter.HangupParty))
 	}
-	if filter.PrimaryIssueCode != "" {
-		add("s.primary_issue_code = " + next(filter.PrimaryIssueCode))
+	if len(filter.PrimaryIssueCodes) > 0 {
+		add("s.primary_issue_code = ANY(" + next(filter.PrimaryIssueCodes) + ")")
 	}
 	if filter.AnomalyCode != "" {
 		add("EXISTS (SELECT 1 FROM call_chain_anomalies a WHERE a.call_id = s.call_id AND a.code = " + next(filter.AnomalyCode) + ")")
