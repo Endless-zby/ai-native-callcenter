@@ -57,7 +57,7 @@ const stats: CallChainStats = {
   verdicts: { DEGRADED: 1 },
   outcomes: { AI_HANDLED: 1 },
   hangupParties: { CALLER: 1 },
-  primaryIssues: { MEDIA_NO_INBOUND_BEFORE_OPENING: 1 },
+  primaryIssues: { MEDIA_NO_INBOUND_BEFORE_OPENING: 1, SIP_UPSTREAM_FAILURE: 1 },
   anomalyCategories: { MEDIA: 2, AI: 1 },
   anomalyCodes: { MEDIA_NO_INBOUND_BEFORE_OPENING: 1 },
   severities: { ERROR: 1 },
@@ -147,7 +147,7 @@ describe('call-chain overview', () => {
     expect(screen.getAllByText('User impact').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Errors: 2').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Warnings: 1').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('100% · 1 call').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('50% · 1 call').length).toBeGreaterThan(0)
     expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
   })
 
@@ -155,7 +155,6 @@ describe('call-chain overview', () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findByText('Caller → callee')
     await screen.findAllByText('Opening played before inbound media')
-    await screen.findByRole('option', { name: 'Opening played before inbound media' })
 
     fireEvent.change(screen.getByLabelText('Verdict'), { target: { value: 'NO_SERVICE' } })
     await waitFor(() => {
@@ -171,12 +170,15 @@ describe('call-chain overview', () => {
       expect(url.searchParams.get('verdict')).toBeNull()
     })
 
-    fireEvent.change(screen.getByLabelText('Primary issue'), {
-      target: { value: 'MEDIA_NO_INBOUND_BEFORE_OPENING' },
-    })
+    fireEvent.click(screen.getByLabelText('Primary issue'))
+    fireEvent.click(await screen.findByRole('checkbox', {
+      name: 'Opening played before inbound media',
+    }))
     await waitFor(() => {
       const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
-      expect(url.searchParams.get('primaryIssueCode')).toBe('MEDIA_NO_INBOUND_BEFORE_OPENING')
+      expect(url.searchParams.getAll('primaryIssueCodes'))
+        .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING'])
+      expect(url.searchParams.get('primaryIssueCode')).toBeNull()
     })
 
     fireEvent.change(screen.getByPlaceholderText('Caller, callee or call ID'), {
@@ -187,6 +189,26 @@ describe('call-chain overview', () => {
       expect(url.searchParams.get('callId')).toBe(callId)
       expect(url.searchParams.get('number')).toBeNull()
     })
+  })
+
+  it('sends every selected primary issue and shows the selection count', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+    await screen.findAllByText('Opening played before inbound media')
+
+    fireEvent.click(screen.getByLabelText('Primary issue'))
+    fireEvent.click(await screen.findByRole('checkbox', {
+      name: 'Opening played before inbound media',
+    }))
+    fireEvent.click(await screen.findByRole('checkbox', {
+      name: 'Upstream SIP / switch failure',
+    }))
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.searchParams.getAll('primaryIssueCodes'))
+        .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING', 'SIP_UPSTREAM_FAILURE'])
+    })
+    expect(screen.getByLabelText('Primary issue')).toHaveTextContent('2 selected')
   })
 
   it('opens the detail page from the time cell', async () => {
@@ -210,11 +232,11 @@ describe('call-chain overview', () => {
       expect(app.backend.requests.some((request) => {
         const url = new URL(request.path, 'http://x')
         return url.pathname === '/call-chain'
-          && url.searchParams.get('primaryIssueCode') === 'MEDIA_NO_INBOUND_BEFORE_OPENING'
+          && url.searchParams.getAll('primaryIssueCodes').includes('MEDIA_NO_INBOUND_BEFORE_OPENING')
       })).toBe(true)
     })
     expect(screen.getByLabelText('Primary issue'))
-      .toHaveValue('MEDIA_NO_INBOUND_BEFORE_OPENING')
+      .toHaveTextContent('Opening played before inbound media')
   })
 })
 

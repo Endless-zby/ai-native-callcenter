@@ -126,6 +126,8 @@ Unrecognised call-scoped WARN/ERROR lines become `UNCLASSIFIED_WARNING` or
 The additive read API is:
 
 - `GET /call-chain`: filtered summary page, with `history:read:all`.
+  `primaryIssueCodes` may repeat to select several primary issues; the
+  singular `primaryIssueCode` remains a compatibility alias.
 - `GET /call-chain/stats`: verdict, outcome, hangup, issue, category, code and
   severity distributions plus average/p95 latency metrics for a start window.
 - `GET /call-chain/{callId}`: summary, ordered events and anomalies.
@@ -135,9 +137,9 @@ with the call id under its time, the verdict, primary issue, metrics, transfer
 state and hangup party, plus separate warning and error counts, and a details
 page with the facts, anomalies/evidence, interpreted chain events and a link to
 the original CDR/recording/transcript.
-The primary-issue share rows are drill-down controls: selecting one sets the
-primary-issue filter and scrolls to the list. The list exports the rows under
-its current filters as CSV (paging through the same API). Share rows show the
+The primary-issue share rows are drill-down controls: selecting one toggles that
+issue in the multi-select filter and scrolls to the list. The list exports the
+rows under its current filters as CSV (paging through the same API). Share rows show the
 within-card percentage first and its count with a unit second; the
 primary-issue card's denominator is the calls with a primary issue, while the
 anomaly-category card's denominator is the anomaly rows. The screen never

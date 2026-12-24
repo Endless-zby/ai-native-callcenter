@@ -241,7 +241,7 @@ type Filter struct {
 	Outcome             string
 	Verdict             string
 	HangupParty         string
-	PrimaryIssueCode    string
+	PrimaryIssueCodes   []string
 	AnomalyCode         string
 	Severity            string
 	IsTransferred       *bool

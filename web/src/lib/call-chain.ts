@@ -21,10 +21,16 @@ export type CallChainFilter = NonNullable<operations['listCallChain']['parameter
 
 export type CallChainWindow = 'today' | '24h' | '7d' | '30d'
 
-function query(params: Record<string, string | number | boolean | undefined>): string {
+function query(params: Record<string, string | number | boolean | string[] | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') search.set(key, String(value))
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item !== '') search.append(key, item)
+      }
+    } else if (value !== undefined && value !== '') {
+      search.set(key, String(value))
+    }
   }
   const encoded = search.toString()
   return encoded ? `?${encoded}` : ''

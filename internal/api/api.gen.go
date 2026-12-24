@@ -4980,18 +4980,23 @@ type ListCallChainParams struct {
 	SIPCallID *string             `form:"sipCallId,omitempty" json:"sipCallId,omitempty"`
 
 	// Number Substring of either end's number.
-	Number           *string             `form:"number,omitempty" json:"number,omitempty"`
-	Caller           *string             `form:"caller,omitempty" json:"caller,omitempty"`
-	Callee           *string             `form:"callee,omitempty" json:"callee,omitempty"`
-	DID              *string             `form:"did,omitempty" json:"did,omitempty"`
-	QueueID          *openapi_types.UUID `form:"queueId,omitempty" json:"queueId,omitempty"`
-	AgentID          *openapi_types.UUID `form:"agentId,omitempty" json:"agentId,omitempty"`
-	CallType         *string             `form:"callType,omitempty" json:"callType,omitempty"`
-	Status           *string             `form:"status,omitempty" json:"status,omitempty"`
-	Outcome          *string             `form:"outcome,omitempty" json:"outcome,omitempty"`
-	Verdict          *string             `form:"verdict,omitempty" json:"verdict,omitempty"`
-	HangupParty      *string             `form:"hangupParty,omitempty" json:"hangupParty,omitempty"`
-	PrimaryIssueCode *string             `form:"primaryIssueCode,omitempty" json:"primaryIssueCode,omitempty"`
+	Number      *string             `form:"number,omitempty" json:"number,omitempty"`
+	Caller      *string             `form:"caller,omitempty" json:"caller,omitempty"`
+	Callee      *string             `form:"callee,omitempty" json:"callee,omitempty"`
+	DID         *string             `form:"did,omitempty" json:"did,omitempty"`
+	QueueID     *openapi_types.UUID `form:"queueId,omitempty" json:"queueId,omitempty"`
+	AgentID     *openapi_types.UUID `form:"agentId,omitempty" json:"agentId,omitempty"`
+	CallType    *string             `form:"callType,omitempty" json:"callType,omitempty"`
+	Status      *string             `form:"status,omitempty" json:"status,omitempty"`
+	Outcome     *string             `form:"outcome,omitempty" json:"outcome,omitempty"`
+	Verdict     *string             `form:"verdict,omitempty" json:"verdict,omitempty"`
+	HangupParty *string             `form:"hangupParty,omitempty" json:"hangupParty,omitempty"`
+
+	// PrimaryIssueCode Single-value alias for primaryIssueCodes; retained for older clients.
+	PrimaryIssueCode *string `form:"primaryIssueCode,omitempty" json:"primaryIssueCode,omitempty"`
+
+	// PrimaryIssueCodes Return calls whose primary issue is any of these stable codes. Repeat the parameter for multiple values.
+	PrimaryIssueCodes *[]string `form:"primaryIssueCodes,omitempty" json:"primaryIssueCodes,omitempty"`
 
 	// AnomalyCode Calls that have at least one anomaly of this code.
 	AnomalyCode         *string `form:"anomalyCode,omitempty" json:"anomalyCode,omitempty"`
@@ -7678,6 +7683,19 @@ func (siw *ServerInterfaceWrapper) ListCallChain(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "primaryIssueCode"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "primaryIssueCode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "primaryIssueCodes" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "primaryIssueCodes", r.URL.Query(), &params.PrimaryIssueCodes, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "primaryIssueCodes"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "primaryIssueCodes", Err: err})
 		}
 		return
 	}
