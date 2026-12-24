@@ -80,6 +80,10 @@
       "description": "The finished-call ledger: CDRs, transcripts and journeys."
     },
     {
+      "name": "call-chain",
+      "description": "The call-chain read model: one diagnosis per call, driven by the ledger, telephony events and model events."
+    },
+    {
       "name": "recordings",
       "description": "Stored call audio and quality reviews."
     },
@@ -9836,6 +9840,387 @@
         },
         "description": "Not authenticated. Keenon's interface document defines no signature, nonce or timestamp for the callbacks it pushes, so the hotel id in the path is the only selector and the request body is the only identity: every body is written to the log in full before it is judged, and a push whose bytes were already recorded changes nothing, while each new order status carries different bytes and advances the order. The endpoint answers 404 for an unknown hotel, 400 for a body that is not a usable order status, and 200 once the status is durably recorded."
       }
+    },
+    "/call-chain": {
+      "get": {
+        "operationId": "listCallChain",
+        "tags": [
+          "call-chain"
+        ],
+        "summary": "Search call chains",
+        "description": "One row per call, newest first, with a searchable verdict, the primary problem and its evidence. The row is a persisted projection: use GET /call-chain/{callId} for the ordered events and anomaly detail. Filters are additive; an unparseable UUID or time is refused by the generated parameter binder.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "RFC 3339 window start, applied to the call start.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "RFC 3339 window end, applied to the call start.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sipCallId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "description": "Substring of either end's number.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "caller",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callee",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "did",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "queueId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "callType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "verdict",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hangupParty",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "primaryIssueCode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "anomalyCode",
+            "in": "query",
+            "description": "Calls that have at least one anomaly of this code.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isTransferred",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "isHumanAnswered",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasUserImpact",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasBackofficeImpact",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "minFirstMediaMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "minFirstModelMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "minQueueWaitSec",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 0,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page plus the total for the filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallChainList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "history:read:all"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "history:read:all"
+            ]
+          }
+        ]
+      }
+    },
+    "/call-chain/stats": {
+      "get": {
+        "operationId": "getCallChainStats",
+        "tags": [
+          "call-chain"
+        ],
+        "summary": "Call-chain distribution and latency aggregates",
+        "description": "Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "RFC 3339 window start, applied to the call start.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "RFC 3339 window end, applied to the call start.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts and latency aggregates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallChainStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "history:read:all"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "history:read:all"
+            ]
+          }
+        ]
+      }
+    },
+    "/call-chain/{callId}": {
+      "get": {
+        "operationId": "getCallChain",
+        "tags": [
+          "call-chain"
+        ],
+        "summary": "One call chain and its anomalies",
+        "description": "The summary row, every normalized event in time order and every stored anomaly. Use GET /cdrs/{callId} for the original ledger record, transcript and recordings.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The call chain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallChainDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "cookieSession": [
+              "history:read:all"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "history:read:all"
+            ]
+          }
+        ]
+      }
     }
   },
   "webhooks": {
@@ -12595,6 +12980,467 @@
         },
         "required": [
           "items",
+          "total"
+        ]
+      },
+      "CallChainEvent": {
+        "type": "object",
+        "description": "One high-signal fact in a call's ordered chain. sourceRole/targetRole name logical roles, while transport and protocol say how the fact travelled; raw free-form debug lines are deliberately absent.",
+        "properties": {
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "eventCode": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "sourceRole": {
+            "type": "string"
+          },
+          "targetRole": {
+            "type": "string"
+          },
+          "transport": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "leg": {
+            "type": "string"
+          },
+          "partyId": {
+            "type": "string"
+          },
+          "channelId": {
+            "type": "string"
+          },
+          "queueId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "durationMs": {
+            "type": "integer"
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "rawRef": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "occurredAt",
+          "stage",
+          "eventCode",
+          "source"
+        ]
+      },
+      "CallChainAnomaly": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "userImpact": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "category",
+          "stage",
+          "source",
+          "severity",
+          "userImpact",
+          "occurredAt",
+          "title",
+          "summary"
+        ]
+      },
+      "CallChainSummary": {
+        "type": "object",
+        "description": "One call's persisted diagnosis row. Optional fields are omitted when the evidence is unavailable; primaryIssueText is the human-readable conclusion.",
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "callType": {
+            "type": "string"
+          },
+          "fromNumber": {
+            "type": "string"
+          },
+          "toNumber": {
+            "type": "string"
+          },
+          "did": {
+            "type": "string"
+          },
+          "sipCallId": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "flowId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "queueId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "primaryAgentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "isFinished": {
+            "type": "boolean"
+          },
+          "isContained": {
+            "type": "boolean"
+          },
+          "missedReason": {
+            "type": "string"
+          },
+          "hangupParty": {
+            "type": "string"
+          },
+          "hangupCause": {
+            "type": "string"
+          },
+          "transferAttempted": {
+            "type": "boolean"
+          },
+          "humanAnswered": {
+            "type": "boolean"
+          },
+          "humanAnsweredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "queueJoinedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "queueWaitSec": {
+            "type": "integer"
+          },
+          "botSec": {
+            "type": "integer"
+          },
+          "talkSec": {
+            "type": "integer"
+          },
+          "totalSec": {
+            "type": "integer"
+          },
+          "ringSec": {
+            "type": "integer"
+          },
+          "firstMediaAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstMediaMs": {
+            "type": "integer"
+          },
+          "firstCallerSpeechAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openingAudioAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openingAudioMs": {
+            "type": "integer"
+          },
+          "firstModelResponseAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstModelReplyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstModelReplyMs": {
+            "type": "integer"
+          },
+          "verdict": {
+            "type": "string"
+          },
+          "primaryIssueCode": {
+            "type": "string"
+          },
+          "primaryIssueText": {
+            "type": "string"
+          },
+          "primaryProblemStage": {
+            "type": "string"
+          },
+          "primaryProblemDomain": {
+            "type": "string"
+          },
+          "primaryUserImpact": {
+            "type": "string"
+          },
+          "primaryConfidence": {
+            "type": "string"
+          },
+          "primaryEvidence": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "abnormalCount": {
+            "type": "integer"
+          },
+          "highestSeverity": {
+            "type": "string"
+          },
+          "abnormalCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "abnormalCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hasUserImpact": {
+            "type": "boolean"
+          },
+          "hasBackofficeImpact": {
+            "type": "boolean"
+          },
+          "slowestStage": {
+            "type": "string"
+          },
+          "slowestMs": {
+            "type": "integer"
+          },
+          "dataQuality": {
+            "type": "string"
+          },
+          "eventCount": {
+            "type": "integer"
+          },
+          "hasCdr": {
+            "type": "boolean"
+          },
+          "hasRecording": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "callId",
+          "verdict",
+          "outcome",
+          "isFinished",
+          "dataQuality",
+          "eventCount",
+          "abnormalCount",
+          "hasUserImpact",
+          "hasBackofficeImpact"
+        ]
+      },
+      "CallChainList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallChainSummary"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "CallChainDetail": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/CallChainSummary"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallChainEvent"
+            }
+          },
+          "anomalies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallChainAnomaly"
+            }
+          }
+        },
+        "required": [
+          "summary",
+          "events",
+          "anomalies"
+        ]
+      },
+      "CallChainStats": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "verdicts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "outcomes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "hangupParties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "primaryIssues": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "anomalyCategories": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "anomalyCodes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "severities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "avgFirstMediaMs": {
+            "type": "number"
+          },
+          "p95FirstMediaMs": {
+            "type": "number"
+          },
+          "avgFirstModelMs": {
+            "type": "number"
+          },
+          "p95FirstModelMs": {
+            "type": "number"
+          },
+          "avgBotSec": {
+            "type": "number"
+          },
+          "avgTalkSec": {
+            "type": "number"
+          },
+          "avgQueueWaitSec": {
+            "type": "number"
+          },
+          "p95QueueWaitSec": {
+            "type": "number"
+          },
+          "avgTotalSec": {
+            "type": "number"
+          }
+        },
+        "required": [
           "total"
         ]
       },

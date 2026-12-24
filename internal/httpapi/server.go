@@ -20,6 +20,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/alertprompts"
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
@@ -84,6 +85,13 @@ type TrunkReader interface {
 	Registrations(profile string) ([]telephony.Registration, error)
 }
 
+// CallChainService is the read side of the call-chain dashboard. Its
+// persistence is populated by the separate importer, never by a call itself.
+type CallChainService interface {
+	callchain.Reader
+	LoadEvents(context.Context, uuid.UUID) ([]callchain.Event, error)
+}
+
 // Server owns the HTTP surface: REST, SSE and the embedded SPA.
 type Server struct {
 	systemLogs     *systemLogViewer
@@ -112,6 +120,7 @@ type Server struct {
 	alertPrompts   *alertprompts.Store
 	scheduledTasks *scheduledtask.Service
 	hotelDelivery  *keenon.Dispatch
+	callChain      CallChainService
 	keys           KeyService
 	sipSessions    SIPSessionService
 	spa            http.Handler
@@ -165,6 +174,7 @@ type Deps struct {
 	Webhooks       WebhookService
 	ScheduledTasks *scheduledtask.Service
 	HotelDelivery  *keenon.Dispatch
+	CallChain      CallChainService
 	// Keys authenticates bearer API keys and owns the key management
 	// endpoints. Nil means the deployment issues none, every bearer is
 	// answered with the same 401, and the /api-keys operations are not
@@ -208,6 +218,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		alertPrompts:   alertprompts.New(cfg.AlertPromptsDir),
 		scheduledTasks: deps.ScheduledTasks,
 		hotelDelivery:  deps.HotelDelivery,
+		callChain:      deps.CallChain,
 		keys:           deps.Keys,
 		sipSessions:    deps.SIPSessions,
 		spa:            deps.SPA,
@@ -409,6 +420,9 @@ func (s *Server) router() chi.Router {
 
 					private.Get("/cdrs", op.ListCDRs)
 					private.Get("/cdrs/{callId}", op.GetCDR)
+					private.Get("/call-chain", op.ListCallChain)
+					private.Get("/call-chain/stats", op.GetCallChainStats)
+					private.Get("/call-chain/{callId}", op.GetCallChain)
 					private.Get("/calls/{callId}/reviews", op.ListCallReviews)
 					private.Get("/calls/{callId}/queue-events", op.ListCallQueueEvents)
 					private.Post("/recordings/{recordingId}/reviews", op.CreateRecordingReview)

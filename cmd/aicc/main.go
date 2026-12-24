@@ -22,6 +22,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
 	"github.com/rasonyang/ai-native-callcenter/internal/aicall"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
@@ -516,6 +517,12 @@ func run() error {
 	go callbackRepair.Run(ctx)
 	go workOrderGenerator.Run(ctx)
 	go hotelDelivery.Run(ctx)
+	callChain := st.CallChain()
+	if cfg.CallChainEnabled {
+		importer := callchain.NewService(callChain, callChain, cfg.LogDir,
+			cfg.CallChainLookback, cfg.CallChainInterval, slog.Default())
+		go importer.Run(ctx)
+	}
 
 	// Every connection between the parts, in one place that a test can drive
 	// with fakes. Nothing above this line joins two services together.
@@ -682,6 +689,7 @@ func run() error {
 				sipSessions,
 				postCallAPI,
 				hotelDelivery,
+				callChain,
 				spa,
 			)
 			return httpapi.New(cfg, deps).Handler()

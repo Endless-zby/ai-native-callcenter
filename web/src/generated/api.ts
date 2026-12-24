@@ -2524,6 +2524,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/call-chain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search call chains
+         * @description One row per call, newest first, with a searchable verdict, the primary problem and its evidence. The row is a persisted projection: use GET /call-chain/{callId} for the ordered events and anomaly detail. Filters are additive; an unparseable UUID or time is refused by the generated parameter binder.
+         */
+        get: operations["listCallChain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-chain/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Call-chain distribution and latency aggregates
+         * @description Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window.
+         */
+        get: operations["getCallChainStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-chain/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One call chain and its anomalies
+         * @description The summary row, every normalized event in time order and every stored anomaly. Use GET /cdrs/{callId} for the original ledger record, transcript and recordings.
+         */
+        get: operations["getCallChain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     cdrDelivery: {
@@ -3615,6 +3675,169 @@ export interface components {
             items: components["schemas"]["CDR"][];
             /** @description Total rows matching the filter, for paging. */
             total: number;
+        };
+        /** @description One high-signal fact in a call's ordered chain. sourceRole/targetRole name logical roles, while transport and protocol say how the fact travelled; raw free-form debug lines are deliberately absent. */
+        CallChainEvent: {
+            /** Format: date-time */
+            occurredAt: string;
+            stage: string;
+            eventCode: string;
+            source: string;
+            actor?: string;
+            sourceRole?: string;
+            targetRole?: string;
+            transport?: string;
+            protocol?: string;
+            status?: string;
+            leg?: string;
+            partyId?: string;
+            channelId?: string;
+            /** Format: uuid */
+            queueId?: string;
+            /** Format: uuid */
+            agentId?: string;
+            durationMs?: number;
+            attributes?: {
+                [key: string]: unknown;
+            };
+            rawRef?: {
+                [key: string]: unknown;
+            };
+        };
+        CallChainAnomaly: {
+            code: string;
+            category: string;
+            stage: string;
+            source: string;
+            severity: string;
+            userImpact: string;
+            /** Format: date-time */
+            occurredAt: string;
+            title: string;
+            summary: string;
+            evidence?: {
+                [key: string]: unknown;
+            };
+            ruleVersion?: string;
+        };
+        /** @description One call's persisted diagnosis row. Optional fields are omitted when the evidence is unavailable; primaryIssueText is the human-readable conclusion. */
+        CallChainSummary: {
+            /** Format: uuid */
+            callId: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            answeredAt?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            callType?: string;
+            fromNumber?: string;
+            toNumber?: string;
+            did?: string;
+            sipCallId?: string;
+            language?: string;
+            /** Format: uuid */
+            flowId?: string;
+            /** Format: uuid */
+            queueId?: string;
+            agentIds?: string[];
+            /** Format: uuid */
+            primaryAgentId?: string;
+            status?: string;
+            outcome: string;
+            isFinished: boolean;
+            isContained?: boolean;
+            missedReason?: string;
+            hangupParty?: string;
+            hangupCause?: string;
+            transferAttempted?: boolean;
+            humanAnswered?: boolean;
+            /** Format: date-time */
+            humanAnsweredAt?: string;
+            /** Format: date-time */
+            queueJoinedAt?: string;
+            queueWaitSec?: number;
+            botSec?: number;
+            talkSec?: number;
+            totalSec?: number;
+            ringSec?: number;
+            /** Format: date-time */
+            firstMediaAt?: string;
+            firstMediaMs?: number;
+            /** Format: date-time */
+            firstCallerSpeechAt?: string;
+            /** Format: date-time */
+            openingAudioAt?: string;
+            openingAudioMs?: number;
+            /** Format: date-time */
+            firstModelResponseAt?: string;
+            /** Format: date-time */
+            firstModelReplyAt?: string;
+            firstModelReplyMs?: number;
+            verdict: string;
+            primaryIssueCode?: string;
+            primaryIssueText?: string;
+            primaryProblemStage?: string;
+            primaryProblemDomain?: string;
+            primaryUserImpact?: string;
+            primaryConfidence?: string;
+            primaryEvidence?: {
+                [key: string]: unknown;
+            };
+            abnormalCount: number;
+            highestSeverity?: string;
+            abnormalCodes?: string[];
+            abnormalCategories?: string[];
+            hasUserImpact: boolean;
+            hasBackofficeImpact: boolean;
+            slowestStage?: string;
+            slowestMs?: number;
+            dataQuality: string;
+            eventCount: number;
+            hasCdr?: boolean;
+            hasRecording?: boolean;
+        };
+        CallChainList: {
+            items: components["schemas"]["CallChainSummary"][];
+            total: number;
+        };
+        CallChainDetail: {
+            summary: components["schemas"]["CallChainSummary"];
+            events: components["schemas"]["CallChainEvent"][];
+            anomalies: components["schemas"]["CallChainAnomaly"][];
+        };
+        CallChainStats: {
+            total: number;
+            verdicts?: {
+                [key: string]: number;
+            };
+            outcomes?: {
+                [key: string]: number;
+            };
+            hangupParties?: {
+                [key: string]: number;
+            };
+            primaryIssues?: {
+                [key: string]: number;
+            };
+            anomalyCategories?: {
+                [key: string]: number;
+            };
+            anomalyCodes?: {
+                [key: string]: number;
+            };
+            severities?: {
+                [key: string]: number;
+            };
+            avgFirstMediaMs?: number;
+            p95FirstMediaMs?: number;
+            avgFirstModelMs?: number;
+            p95FirstModelMs?: number;
+            avgBotSec?: number;
+            avgTalkSec?: number;
+            avgQueueWaitSec?: number;
+            p95QueueWaitSec?: number;
+            avgTotalSec?: number;
         };
         /** @enum {string} */
         TranscriptKind: "TEXT" | "TOOL_CALL" | "TOOL_RESULT";
@@ -9818,6 +10041,118 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listCallChain: {
+        parameters: {
+            query?: {
+                /** @description RFC 3339 window start, applied to the call start. */
+                from?: string;
+                /** @description RFC 3339 window end, applied to the call start. */
+                to?: string;
+                callId?: string;
+                sipCallId?: string;
+                /** @description Substring of either end's number. */
+                number?: string;
+                caller?: string;
+                callee?: string;
+                did?: string;
+                queueId?: string;
+                agentId?: string;
+                callType?: string;
+                status?: string;
+                outcome?: string;
+                verdict?: string;
+                hangupParty?: string;
+                primaryIssueCode?: string;
+                /** @description Calls that have at least one anomaly of this code. */
+                anomalyCode?: string;
+                severity?: string;
+                isTransferred?: boolean;
+                isHumanAnswered?: boolean;
+                hasUserImpact?: boolean;
+                hasBackofficeImpact?: boolean;
+                minFirstMediaMs?: number;
+                minFirstModelMs?: number;
+                minQueueWaitSec?: number;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page plus the total for the filter. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallChainList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCallChainStats: {
+        parameters: {
+            query?: {
+                /** @description RFC 3339 window start, applied to the call start. */
+                from?: string;
+                /** @description RFC 3339 window end, applied to the call start. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts and latency aggregates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallChainStats"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCallChain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The call chain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallChainDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
         };
     };
     cdrDelivery: {

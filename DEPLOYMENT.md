@@ -372,8 +372,11 @@ Hotel delivery starts disabled. The hotel editor displays the plaintext client s
 | AI | `AICC_PROVIDER`、`AICC_PROVIDER_ENDPOINT`、`AICC_PROVIDER_MODEL`、provider key |
 | 录音 | `AICC_RECORDING_BACKEND`、`AICC_S3_*`、`AICC_RECORDING_DIR` |
 | 外呼 | `AICC_OUTBOUND_ENDPOINT`、`AICC_OUTBOUND_DIAL_FORM` |
+| 日志/链路看板 | `AICC_LOG_DIR`、`AICC_CALL_CHAIN_ENABLED`、`AICC_CALL_CHAIN_LOOKBACK`、`AICC_CALL_CHAIN_INTERVAL` |
 | 升级提醒 | `/data/aicc/alert-prompts`（不是环境变量） |
 | 演示数据 | `AICC_SEED` |
+
+通话链路看板由独立的后台导入器维护：它读取 `AICC_LOG_DIR` 下的 AICC JSON 日志，以及数据库中的 CDR 和队列事件，写入 `call_chain_*` 表；不接入呼叫路径，也不需要新增端口或挂载。默认开启，首次回看 168 小时，之后每 30 秒增量导入；设为 `AICC_CALL_CHAIN_ENABLED=false` 可停止导入但保留已导入数据。`AICC_LOG_DIR` 为空时仍会导入 CDR 和队列事实。
 
 完整应用配置见 [.env.example](.env.example)；Compose 启动配置见
 [deploy/.env.example](deploy/.env.example)。
