@@ -287,7 +287,11 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.Transport = "HTTP"
 		event.Attributes["result"] = valueString(record["result"])
 		event.Attributes["reason"] = valueString(record["reason"])
-		event.Attributes["callbackCount"] = valueInt(record["callbackCount"])
+		count := record["workOrderCount"]
+		if _, ok := record["workOrderCount"]; !ok {
+			count = record["callbackCount"]
+		}
+		event.Attributes["workOrderCount"] = valueInt(count)
 		event.Attributes["taskIdCount"] = valueInt(record["taskIdCount"])
 		event.Attributes["taskId"] = valueString(record["taskId"])
 		if valueString(record["result"]) == "FAILED" || valueString(record["result"]) == "UNKNOWN" {
