@@ -1,11 +1,93 @@
 import { useTranslation } from 'react-i18next'
+import { ChevronDown } from 'lucide-react'
+import { Popover } from 'radix-ui'
 
+import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { StatusDot } from '@/components/status-pill'
 import { formatMs } from '@/lib/call-chain'
 import type { CallChainSummary } from '@/lib/call-chain'
 import { formatDuration } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
+
+export function IssueMultiSelect({
+  options,
+  selected,
+  onChange,
+}: {
+  options: Array<{ value: string; label: string }>
+  selected: string[]
+  onChange: (next: string[]) => void
+}) {
+  const { t } = useTranslation()
+  const triggerLabel = selected.length === 0
+    ? t('callChain.allIssues')
+    : selected.length === 1
+      ? options.find((option) => option.value === selected[0])?.label ?? selected[0]
+      : t('callChain.selectedIssues', { count: selected.length })
+  const toggle = (value: string) => {
+    onChange(selected.includes(value)
+      ? selected.filter((item) => item !== value)
+      : [...selected, value])
+  }
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-8 w-full justify-between bg-card px-2 font-normal"
+          aria-label={t('callChain.issueFilter')}
+        >
+          <span className="truncate">{triggerLabel}</span>
+          <ChevronDown className="text-muted-foreground" />
+        </Button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 w-72 rounded-md border bg-popover p-2 text-sm shadow-md"
+        >
+          {options.length === 0 ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+              {t('callChain.noBreakdown')}
+            </p>
+          ) : (
+            <div className="max-h-80 overflow-y-auto">
+              {options.map((option) => (
+                <label
+                  key={option.value}
+                  className="flex cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={selected.includes(option.value)}
+                    onChange={() => toggle(option.value)}
+                  />
+                  <span className="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {selected.length > 0 && (
+            <>
+              <div className="my-1 h-px bg-border" />
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="w-full rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
+              >
+                {t('callChain.allIssues')}
+              </button>
+            </>
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
 
 function verdictTone(verdict: string): string {
   if (verdict === 'NORMAL') return '--state-available'
@@ -127,7 +209,7 @@ export function DistributionCard({
   labelFor,
   unitKey,
   onSelect,
-  selectedKey,
+  selectedKeys,
 }: {
   title: string
   rows: Array<[string, number]>
@@ -135,7 +217,7 @@ export function DistributionCard({
   unitKey: 'calls' | 'anomalies'
   /** When present, each row becomes a drill-down control. */
   onSelect?: (key: string) => void
-  selectedKey?: string
+  selectedKeys?: string[]
 }) {
   const { t } = useTranslation()
   const total = rows.reduce((sum, [, count]) => sum + count, 0)
@@ -189,11 +271,11 @@ export function DistributionCard({
                 key={key}
                 type="button"
                 onClick={() => onSelect(key)}
-                aria-pressed={selectedKey === key}
+                aria-pressed={selectedKeys?.includes(key) ?? false}
                 aria-label={t('callChain.filterByIssue', { issue: label })}
                 className={cn(
                   'w-full rounded-sm border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-                  selectedKey === key ? 'bg-muted' : 'hover:bg-muted/60',
+                  selectedKeys?.includes(key) ? 'bg-muted' : 'hover:bg-muted/60',
                 )}
               >
                 {content}

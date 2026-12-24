@@ -355,7 +355,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 			}
 		case EventCallbackReconcile:
 			add(CodeCallbackReconcileFailed, event.OccurredAt,
-				"通话后回访对账失败："+attrString(event, "error"),
+				"大模型调用失败："+attrString(event, "error"),
 				map[string]any{"error": attrString(event, "error"), "attempt": attrInt(event, "attempt")})
 		case EventWorkOrderFailed:
 			add(CodeWorkOrderGenerationFailed, event.OccurredAt,

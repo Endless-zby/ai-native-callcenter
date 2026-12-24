@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw } from 'lucide-react'
 
-import { CallChainDiagnosis, DistributionCard } from '@/components/call-chain-parts'
+import { CallChainDiagnosis, DistributionCard, IssueMultiSelect } from '@/components/call-chain-parts'
 import { KpiCard } from '@/components/kpi-card'
 import { PageHeader } from '@/components/page-header'
 import { Pager } from '@/components/pager'
@@ -36,7 +36,7 @@ function CallChainList() {
   const queryClient = useQueryClient()
   const [window, setWindow] = useState<CallChainWindow>('7d')
   const [verdict, setVerdict] = useState('')
-  const [issue, setIssue] = useState('')
+  const [issues, setIssues] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [exporting, setExporting] = useState(false)
@@ -49,13 +49,13 @@ function CallChainList() {
     const next: CallChainFilter = { from, to, limit: PAGE_SIZE, offset: page * PAGE_SIZE }
     if (verdict === '__impact') next.hasUserImpact = true
     else if (verdict) next.verdict = verdict
-    if (issue) next.primaryIssueCode = issue
+    if (issues.length > 0) next.primaryIssueCodes = issues
     if (searchText) {
       if (UUID.test(searchText)) next.callId = searchText
       else next.number = searchText
     }
     return next
-  }, [from, to, verdict, issue, searchText, page])
+  }, [from, to, verdict, issues, searchText, page])
 
   const list = useCallChainList(filter)
   const stats = useCallChainStats(from, to)
@@ -75,16 +75,14 @@ function CallChainList() {
     () => distributionRows(statsData?.anomalyCategories),
     [statsData?.anomalyCategories],
   )
-  const issueOptions = [
-    { value: '', label: t('callChain.allIssues') },
-    ...issueRows.map(([code]) => ({
+  const issueOptions = useMemo(() => {
+    const codes = new Set(issueRows.map(([code]) => code))
+    for (const code of issues) codes.add(code)
+    return [...codes].map((code) => ({
       value: code,
       label: t(`callChain.codes.${code}`, { defaultValue: code }),
-    })),
-    ...(issue && !issueRows.some(([code]) => code === issue)
-      ? [{ value: issue, label: t(`callChain.codes.${issue}`, { defaultValue: issue }) }]
-      : []),
-  ]
+    }))
+  }, [issueRows, issues, t])
   const verdictOptions = [
     { value: '', label: t('callChain.allVerdicts') },
     { value: '__impact', label: t('callChain.userImpactFilter') },
@@ -180,12 +178,16 @@ function CallChainList() {
     setVerdict(next)
     setPage(0)
   }
-  const changeIssue = (next: string) => {
-    setIssue(next)
+  const changeIssues = (next: string[]) => {
+    setIssues(next)
     setPage(0)
   }
-  const selectIssue = (next: string) => {
-    setIssue(next)
+  const toggleIssue = (code: string) => {
+    setIssues((current) => (
+      current.includes(code)
+        ? current.filter((item) => item !== code)
+        : [...current, code]
+    ))
     setVerdict('')
     setSearch('')
     setPage(0)
@@ -237,12 +239,7 @@ function CallChainList() {
           />
         </div>
         <div className="w-60">
-          <Select
-            value={issue}
-            onChange={changeIssue}
-            ariaLabel={t('callChain.issueFilter')}
-            options={issueOptions}
-          />
+          <IssueMultiSelect options={issueOptions} selected={issues} onChange={changeIssues} />
         </div>
         <Input
           className="h-8 w-64"
@@ -310,8 +307,8 @@ function CallChainList() {
           rows={issueRows}
           labelFor={(code) => t(`callChain.codes.${code}`, { defaultValue: code })}
           unitKey="calls"
-          onSelect={selectIssue}
-          selectedKey={issue || undefined}
+          onSelect={toggleIssue}
+          selectedKeys={issues}
         />
         <DistributionCard
           title={t('callChain.anomalyCategories')}

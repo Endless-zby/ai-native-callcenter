@@ -10067,7 +10067,10 @@ export interface operations {
                 outcome?: string;
                 verdict?: string;
                 hangupParty?: string;
+                /** @description Single-value alias for primaryIssueCodes; retained for older clients. */
                 primaryIssueCode?: string;
+                /** @description Return calls whose primary issue is any of these stable codes. Repeat the parameter for multiple values. */
+                primaryIssueCodes?: string[];
                 /** @description Calls that have at least one anomaly of this code. */
                 anomalyCode?: string;
                 severity?: string;

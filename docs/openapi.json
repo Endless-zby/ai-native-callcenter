@@ -9966,8 +9966,22 @@
           {
             "name": "primaryIssueCode",
             "in": "query",
+            "description": "Single-value alias for primaryIssueCodes; retained for older clients.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "primaryIssueCodes",
+            "in": "query",
+            "description": "Return calls whose primary issue is any of these stable codes. Repeat the parameter for multiple values.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
