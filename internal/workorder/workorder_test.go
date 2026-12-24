@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -161,17 +162,76 @@ func TestParseWorkOrdersRejectsUnknownCategoryAndEmptyMessage(t *testing.T) {
 	}
 }
 
-func TestParseWorkOrdersCollapsesOnlyExactDuplicates(t *testing.T) {
+func TestParseWorkOrdersGroupsAllItemsByCategory(t *testing.T) {
 	got, err := parseWorkOrders(`{"workOrders":[
-		{"message":"送两瓶水","category":"DELIVERY"},
-		{"message":"送两瓶水","category":"DELIVERY"},
-		{"message":"送两瓶水，送到 713 房","category":"DELIVERY"}
+		{"message":"送一瓶矿泉水","category":"DELIVERY"},
+		{"message":"送一条毛巾","category":"DELIVERY"},
+		{"message":"送一瓶矿泉水","category":"DELIVERY"},
+		{"message":"打扫房间卫生","category":"ROOM_SERVICE"},
+		{"message":"清理地毯","category":"ROOM_SERVICE"},
+		{"message":"空调不制冷","category":"FACILITY_REPAIR"}
 	]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("got %d drafts, want the exact duplicate collapsed and the distinct one kept", len(got))
+	want := []store.WorkOrderDraft{
+		{Message: "送一瓶矿泉水；送一条毛巾", Category: "DELIVERY"},
+		{Message: "打扫房间卫生；清理地毯", Category: "ROOM_SERVICE"},
+		{Message: "空调不制冷", Category: "FACILITY_REPAIR"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("drafts = %#v, want %#v", got, want)
+	}
+}
+
+func TestParseWorkOrdersRejectsAnOverlongMergedCategory(t *testing.T) {
+	raw, err := json.Marshal(map[string]any{"workOrders": []map[string]string{
+		{"message": strings.Repeat("送水", 300), "category": "DELIVERY"},
+		{"message": strings.Repeat("送毛巾", 300), "category": "DELIVERY"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseWorkOrders(string(raw)); err == nil {
+		t.Fatal("accepted a merged work order over the message limit")
+	}
+}
+
+func TestPromptGroupsEveryCategoryIntoOneWorkOrder(t *testing.T) {
+	for _, want := range []string{
+		"每个 category 最多生成一张工单",
+		"不得因为物品不同或需求不同而拆成多张",
+		"不同类别可以各自生成一张",
+		"确保每个类别最多一条",
+	} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Errorf("system prompt lacks %q", want)
+		}
+	}
+}
+
+func TestReconstructMergesThe0913CallIntoTwoCategoryWorkOrders(t *testing.T) {
+	ledger := &fakeLedger{
+		callbacks: []store.Callback{{ID: uuid.Must(uuid.NewV7()), PhoneNumber: "0913",
+			Message: "0913房｜送一瓶矿泉水、打扫房间卫生、送一条毛巾"}},
+	}
+	model := &fakeModel{answer: `{"workOrders":[
+		{"message":"0913房送一瓶矿泉水","category":"DELIVERY"},
+		{"message":"0913房打扫房间卫生","category":"ROOM_SERVICE"},
+		{"message":"0913房送一条毛巾","category":"DELIVERY"}
+	]}`}
+	s := testService(ledger, fakeAccounts{}, model)
+	claim := store.WorkOrderGenerationClaim{CallID: uuid.Must(uuid.NewV7()),
+		ClaimToken: uuid.Must(uuid.NewV7()), Attempts: 1}
+	if err := s.reconstruct(context.Background(), claim); err != nil {
+		t.Fatal(err)
+	}
+	want := []store.WorkOrderDraft{
+		{Message: "0913房送一瓶矿泉水；0913房送一条毛巾", Category: "DELIVERY"},
+		{Message: "0913房打扫房间卫生", Category: "ROOM_SERVICE"},
+	}
+	if ledger.completed != 1 || !reflect.DeepEqual(ledger.drafts, want) {
+		t.Fatalf("completed=%d drafts=%#v, want %#v", ledger.completed, ledger.drafts, want)
 	}
 }
 

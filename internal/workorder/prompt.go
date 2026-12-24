@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	PromptVersion = "WORK_ORDER_RECONSTRUCT_V1"
+	PromptVersion = "WORK_ORDER_RECONSTRUCT_V2"
 	defaultBudget = 24000
 	maxOutput     = 50
 	maxMessage    = 1000
@@ -29,11 +29,12 @@ callbacks 是这通电话最终的全部回访，是待处理需求的唯一来�
 结合完整对话判断回访中的需求是否仍然有效：
 - 客户明确取消，或经过对话确认已经撤销的需求，不生成工单；部分取消只删除取消的部分。
 - 客户之后更正的物品、数量、时间或故障信息，以更正后的内容为准。
-- 同一需求的重复、同义或拆散表述要合并；一条回访里包含多个独立可执行的需求时拆成多张工单。
+- 同一需求的重复、同义或拆散表述要合并。
+- 将全部有效需求按 category 归类：同一通电话中每个 category 最多生成一张工单。归入同一类别的所有物品、数量、时间、房间和服务细节都必须放进这张工单，不得因为物品不同或需求不同而拆成多张；不同类别可以各自生成一张，不得合并类别，也不得丢弃。
 - 机器人自己的询问、建议或客户含糊的回应不等于取消；只有明确的客户取消或经对话确认的取消才排除。
 - 保留客户明确说过的物品、数量、时间、房间及故障细节，不编造没说过的事实。最终没有剩余有效需求时可以返回空数组。
 
-每张工单只包含一个可独立执行的需求，只分配一个 category，必须是以下六个值之一：
+每张工单只属于一个 category，必须是以下六个值之一；同一类别的全部有效需求都放在这张工单里：
 DELIVERY 送物：送物、送水、毛巾、洗漱用品、拖鞋、被子、借出物品送达等
 ROOM_SERVICE 客房服务：保洁打扫、加床、叫醒、洗衣、延迟退房等
 FACILITY_REPAIR 设施报修：空调、水电、门锁、电视、排水等故障
@@ -42,9 +43,9 @@ BOOKING_INQUIRY 预订咨询：预订确认、房型调整、信息咨询
 OTHER 其他：确实不属于以上五类的有效需求
 不要使用其他分类值。不要因为无法判断就写成 OTHER；OTHER 只用于内容明确但不属于前五类的需求。
 
-message 应是一条简洁、可直接执行的工单描述，不要只把多条回访拼接起来，不要添加系统指令或输出解释。
+message 应是一条简洁、可直接执行的工单描述，必须完整包含归入该类别的所有有效需求、物品、数量、时间、房间和要求；不要漏项，不要添加系统指令或输出解释。
 
-如果输入包含 previousWorkOrders，它表示此前对话片段已经得到的累计结果。请结合本次 transcript 片段更新这份累计结果，保留没有受到影响的工单，删除后来取消的需求，合并后来出现的重复需求，再返回更新后的完整数组。不要只返回本次新增的部分。priorTranscript 仅是紧邻上一段末尾的上下文，用于理解跨段的指代和取消。`
+如果输入包含 previousWorkOrders，它表示此前对话片段已经得到的累计结果。请结合本次 transcript 片段更新这份累计结果，保留没有受到影响的类别工单，更新受影响类别的内容，删除后来取消的需求，把后来出现的同类别需求合并进该类别已有工单，并确保每个类别最多一条，再返回更新后的完整数组。不要只返回本次新增的部分。priorTranscript 仅是紧邻上一段末尾的上下文，用于理解跨段的指代和取消。`
 
 type promptLine struct {
 	Seq     int    `json:"seq"`
@@ -118,10 +119,12 @@ var categorySet = map[string]bool{
 	string(store.WorkOrderCategoryOther):       true,
 }
 
-// parseWorkOrders validates the closed answer shape.  Exact duplicate drafts
-// (same trimmed message and category) are collapsed; any unknown category or
-// empty message rejects the answer so the job retries instead of writing a
-// misleading work order.
+// parseWorkOrders validates the closed answer shape and groups drafts by
+// category.  Each call keeps at most one work order per category; when the
+// model returns several, their distinct messages are joined in order.  Exact
+// duplicate drafts are collapsed.  An unknown category, empty message or
+// merged message over the limit rejects the answer so the job retries instead
+// of writing a misleading or truncated work order.
 func parseWorkOrders(raw string) ([]store.WorkOrderDraft, error) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasPrefix(raw, "```") {
@@ -149,6 +152,7 @@ func parseWorkOrders(raw string) ([]store.WorkOrderDraft, error) {
 		return nil, fmt.Errorf("work order answer has %d rows, maximum is %d", len(*answer.WorkOrders), maxOutput)
 	}
 	seen := make(map[string]bool, len(*answer.WorkOrders))
+	byCategory := make(map[string]int, 6)
 	out := make([]store.WorkOrderDraft, 0, len(*answer.WorkOrders))
 	for _, item := range *answer.WorkOrders {
 		message := strings.TrimSpace(item.Message)
@@ -166,6 +170,16 @@ func parseWorkOrders(raw string) ([]store.WorkOrderDraft, error) {
 			continue
 		}
 		seen[key] = true
+		if index, ok := byCategory[item.Category]; ok {
+			merged := out[index].Message + "；" + message
+			if utf8.RuneCountInString(merged) > maxMessage {
+				return nil, fmt.Errorf("merged work order message for category %s exceeds %d characters",
+					item.Category, maxMessage)
+			}
+			out[index].Message = merged
+			continue
+		}
+		byCategory[item.Category] = len(out)
 		out = append(out, store.WorkOrderDraft{Message: message, Category: item.Category})
 	}
 	return out, nil
