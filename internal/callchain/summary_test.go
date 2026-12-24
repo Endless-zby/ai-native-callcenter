@@ -107,6 +107,46 @@ func TestBuildSummaryTreatsAnUpstreamSIPFailureAsOutage(t *testing.T) {
 	}
 }
 
+func TestBuildSummarySeparatesMediaNeverStarted(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 0, 49, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		events []Event
+	}{
+		{
+			name: "new event",
+			events: []Event{
+				testEvent(EventOpeningBeforeMedia, StageMedia, base.Add(2*time.Second),
+					map[string]any{"answerToFirstAudioMs": 100}),
+				testEvent(EventMediaNeverStarted, StageMedia, base.Add(30*time.Second),
+					map[string]any{"waitedMs": 30000}),
+			},
+		},
+		{
+			name: "legacy generic warning",
+			events: []Event{
+				testEvent(EventAICWarning, StageMedia, base.Add(30*time.Second),
+					map[string]any{"message": "media never started"}),
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cdr := testCDR(testCallID(), base, 60, 0)
+			summary, anomalies := BuildSummary(testCallID(), tc.events, cdr, nil)
+			if summary.PrimaryIssueCode != CodeMediaNeverStarted {
+				t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeMediaNeverStarted)
+			}
+			if summary.Verdict != VerdictNoService {
+				t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNoService)
+			}
+			if !hasAnomaly(anomalies, CodeMediaNeverStarted) || hasAnomaly(anomalies, CodeUnclassifiedWarning) {
+				t.Fatalf("anomalies = %v, want the dedicated media error and no generic warning",
+					anomalyCodes(anomalies))
+			}
+		})
+	}
+}
+
 func TestBuildSummaryMarksARefusedTransferAsAnExperienceProblem(t *testing.T) {
 	base := time.Date(2026, 12, 23, 9, 0, 49, 0, time.UTC)
 	cdr := testCDR(testCallID(), base, 10, 0)

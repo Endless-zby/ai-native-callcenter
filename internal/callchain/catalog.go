@@ -61,13 +61,14 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "3"
+	RuleVersion = "4"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
 // appeared in a stored anomaly or a dashboard link.
 const (
 	CodeMediaNoInboundBeforeOpening = "MEDIA_NO_INBOUND_BEFORE_OPENING"
+	CodeMediaNeverStarted           = "MEDIA_NEVER_STARTED"
 	CodeMediaFirstMediaDelay        = "MEDIA_FIRST_MEDIA_DELAY"
 	CodeMediaRTPLoss                = "MEDIA_RTP_LOSS"
 	CodeAIProviderNoResponse        = "AI_PROVIDER_NO_RESPONSE"
@@ -112,6 +113,11 @@ var catalog = map[string]Definition{
 		Code: CodeMediaNoInboundBeforeOpening, Title: "开场播放时主叫侧媒体尚未建立",
 		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityError,
 		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "HIGH", RuleVersion: RuleVersion,
+	},
+	CodeMediaNeverStarted: {
+		Code: CodeMediaNeverStarted, Title: "30秒听不到话机声音",
+		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityError,
+		UserImpact: ImpactOutage, ProblemDomain: DomainMediaPath, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeMediaFirstMediaDelay: {
 		Code: CodeMediaFirstMediaDelay, Title: "首媒体到达延迟",
