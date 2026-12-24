@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package callchain
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+const parserTestCallID = "01a2a226-5f52-7c67-ad4c-ebf34854396c"
+
+func logLine(t *testing.T, fields string) []byte {
+	t.Helper()
+	now := time.Date(2026, 12, 23, 9, 5, 53, 100_000_000, time.UTC).Format(time.RFC3339Nano)
+	return []byte(fmt.Sprintf(`{"time":%q,%s}`, now, fields))
+}
+
+func TestParseLogLineMapsFirstMedia(t *testing.T) {
+	event, ok := ParseLogLine("aicc-20261223-080153.log", 7, logLine(t,
+		`"level":"INFO","msg":"first media","callId":"`+parserTestCallID+`","answerToFirstMediaMs":7204`))
+	if !ok {
+		t.Fatal("first media was dropped")
+	}
+	if event.Code != EventFirstMedia || event.Stage != StageMedia {
+		t.Fatalf("event = %s/%s, want %s/%s", event.Code, event.Stage, EventFirstMedia, StageMedia)
+	}
+	if event.SourceRole != "CALLER" || event.TargetRole != "AI_UAS" || event.Transport != "RTP" {
+		t.Fatalf("direction = %s -> %s over %s, want CALLER -> AI_UAS over RTP", event.SourceRole, event.TargetRole, event.Transport)
+	}
+	if got := attrInt(event, "answerToFirstMediaMs"); got != 7204 {
+		t.Fatalf("answerToFirstMediaMs = %d, want 7204", got)
+	}
+}
+
+func TestParseLogLineKeepsTheBeforeMediaWarning(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 4, logLine(t,
+		`"level":"WARN","msg":"first bot audio queued before any inbound media: the caller cannot have heard it","callId":"`+
+			parserTestCallID+`","answerToFirstAudioMs":1346`))
+	if !ok {
+		t.Fatal("opening-before-media warning was dropped")
+	}
+	if event.Code != EventOpeningBeforeMedia {
+		t.Fatalf("code = %s, want %s", event.Code, EventOpeningBeforeMedia)
+	}
+	if !attrBool(event, "isBeforeMedia") {
+		t.Fatal("isBeforeMedia = false, want true")
+	}
+}
+
+func TestParseLogLineReadsTheFSCauseFromAPartyRelease(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 9, logLine(t,
+		`"level":"INFO","msg":"party state changed","callId":"`+parserTestCallID+
+			`","partyId":"caller","channelId":"chan-1","fromState":"TALKING","state":"RELEASED","trigger":"HANGUP","cause":"NORMAL_TEMPORARY_FAILURE"`))
+	if !ok {
+		t.Fatal("party state changed was dropped")
+	}
+	if event.Source != "FS" || event.Code != EventPartyStateChanged {
+		t.Fatalf("event = %s/%s, want FS/%s", event.Source, event.Code, EventPartyStateChanged)
+	}
+	if event.Stage != StageHangup {
+		t.Fatalf("stage = %s, want %s", event.Stage, StageHangup)
+	}
+	if got := attrString(event, "cause"); got != "NORMAL_TEMPORARY_FAILURE" {
+		t.Fatalf("cause = %q, want NORMAL_TEMPORARY_FAILURE", got)
+	}
+}
+
+func TestParseLogLineCountsAModelTranscriptLength(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 11, logLine(t,
+		`"level":"INFO","msg":"model interaction content","callId":"`+parserTestCallID+
+			`","event":"MODEL_CALLER_TRANSCRIPT","content":"我的车牌是贵A6518","isFinal":true`))
+	if !ok {
+		t.Fatal("caller transcript was dropped")
+	}
+	if event.Code != EventCallerTranscript {
+		t.Fatalf("code = %s, want %s", event.Code, EventCallerTranscript)
+	}
+	if got := attrInt(event, "textLength"); got != 11 {
+		t.Fatalf("textLength = %d, want 11", got)
+	}
+}
+
+func TestParseLogLineKeepsUnknownCallScopedWarnings(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 14, logLine(t,
+		`"level":"WARN","msg":"a new call-scoped warning","callId":"`+parserTestCallID+`","event":"SOMETHING"`))
+	if !ok {
+		t.Fatal("unknown warning was dropped")
+	}
+	if event.Code != EventAICWarning {
+		t.Fatalf("code = %s, want %s", event.Code, EventAICWarning)
+	}
+	if got := attrString(event, "message"); got != "a new call-scoped warning" {
+		t.Fatalf("message = %q", got)
+	}
+}
+
+func TestParseLogLineDropsRoutineInfoAndAnonymousWarnings(t *testing.T) {
+	if _, ok := ParseLogLine("aicc-test.log", 1, logLine(t,
+		`"level":"INFO","msg":"routine line","callId":"`+parserTestCallID+`"`)); ok {
+		t.Fatal("routine INFO line produced an event")
+	}
+	if _, ok := ParseLogLine("aicc-test.log", 2, logLine(t,
+		`"level":"WARN","msg":"something global"`)); ok {
+		t.Fatal("warning without callId produced an event")
+	}
+}
+
+func TestParseLogLineRejectsAnInvalidCallID(t *testing.T) {
+	if _, ok := ParseLogLine("aicc-test.log", 3, logLine(t,
+		`"level":"INFO","msg":"first media","callId":"not-a-uuid","answerToFirstMediaMs":1`)); ok {
+		t.Fatal("invalid callId produced an event")
+	}
+}
+
+func TestParseLogLineUsesAStableEventKey(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 3, logLine(t,
+		`"level":"INFO","msg":"first media","callId":"`+parserTestCallID+`","answerToFirstMediaMs":1`))
+	if !ok {
+		t.Fatal("first media was dropped")
+	}
+	if want := "aicc:aicc-test.log:3"; event.Key != want {
+		t.Fatalf("key = %q, want %q", event.Key, want)
+	}
+	if event.CallID != uuid.MustParse(parserTestCallID) {
+		t.Fatalf("callId = %s", event.CallID)
+	}
+}
+
+func TestParseLogLineMapsTransferVariants(t *testing.T) {
+	tests := []struct {
+		msg  string
+		code string
+	}{
+		{msg: "transferring the caller", code: EventTransferToQueue},
+		{msg: "transferring the caller to the fallback queue", code: EventTransferToQueue},
+		{msg: "transfer refused: no queue to send the caller to", code: EventTransferFailed},
+		{msg: "could not tell the model the transfer failed; ending the call", code: EventTransferFailed},
+		{msg: "transfer failed", code: EventTransferFailed},
+	}
+	for _, test := range tests {
+		event, ok := ParseLogLine("aicc-test.log", 20, logLine(t,
+			`"level":"INFO","msg":`+fmt.Sprintf("%q", test.msg)+`,"callId":"`+parserTestCallID+`"`))
+		if !ok || event.Code != test.code {
+			t.Fatalf("%q -> (%s, %v), want %s", test.msg, event.Code, ok, test.code)
+		}
+	}
+}
+
+func TestParseLogLineMapsEveryTimeLimitVariant(t *testing.T) {
+	for _, msg := range []string{
+		"call reached its time limit; waiting for the bot to finish its turn",
+		"call reached its time limit while an ending was armed; the armed action ends it",
+		"call reached its time limit; transferring the caller",
+		"call reached its time limit and the transfer was refused; closing it",
+		"call reached its time limit; closing it",
+	} {
+		event, ok := ParseLogLine("aicc-test.log", 21, logLine(t,
+			`"level":"INFO","msg":`+fmt.Sprintf("%q", msg)+`,"callId":"`+parserTestCallID+`"`))
+		if !ok || event.Code != EventCallTimeLimit {
+			t.Fatalf("%q -> (%s, %v), want %s", msg, event.Code, ok, EventCallTimeLimit)
+		}
+	}
+}

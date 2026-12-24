@@ -633,6 +633,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&sipsession.Service{},
 		&postcall.Service{},
 		&keenon.Dispatch{},
+		new(store.CallChainStore),
 		http.NewServeMux(),
 	)
 
