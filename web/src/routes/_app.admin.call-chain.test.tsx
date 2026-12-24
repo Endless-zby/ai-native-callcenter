@@ -137,7 +137,7 @@ describe('call-chain overview', () => {
   it('shows the diagnosis, metrics and share of the current window', async () => {
     renderApp('/admin/call-chain', backend())
 
-    expect((await screen.findAllByText('Opening played before inbound media')).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('AI opening finished, user heard nothing')).length).toBeGreaterThan(0)
     expect(await screen.findByText(callId)).toBeInTheDocument()
     expect(screen.getByText('First media 7.2 s')).toBeInTheDocument()
     expect(screen.getAllByText('Media 7.2 s').length).toBeGreaterThan(0)
@@ -154,7 +154,7 @@ describe('call-chain overview', () => {
   it('sends verdict, issue and call-id filters to the server', async () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findByText('Caller → callee')
-    await screen.findAllByText('Opening played before inbound media')
+    await screen.findAllByText('AI opening finished, user heard nothing')
 
     fireEvent.change(screen.getByLabelText('Verdict'), { target: { value: 'NO_SERVICE' } })
     await waitFor(() => {
@@ -172,7 +172,7 @@ describe('call-chain overview', () => {
 
     fireEvent.click(screen.getByLabelText('Primary issue'))
     fireEvent.click(await screen.findByRole('checkbox', {
-      name: 'Opening played before inbound media',
+      name: 'AI opening finished, user heard nothing',
     }))
     await waitFor(() => {
       const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
@@ -194,11 +194,11 @@ describe('call-chain overview', () => {
   it('sends every selected primary issue and shows the selection count', async () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findByText('Caller → callee')
-    await screen.findAllByText('Opening played before inbound media')
+    await screen.findAllByText('AI opening finished, user heard nothing')
 
     fireEvent.click(screen.getByLabelText('Primary issue'))
     fireEvent.click(await screen.findByRole('checkbox', {
-      name: 'Opening played before inbound media',
+      name: 'AI opening finished, user heard nothing',
     }))
     fireEvent.click(await screen.findByRole('checkbox', {
       name: 'Upstream SIP / switch failure',
@@ -213,7 +213,7 @@ describe('call-chain overview', () => {
 
   it('opens the detail page from the time cell', async () => {
     const app = renderApp('/admin/call-chain', backend())
-    await screen.findAllByText('Opening played before inbound media')
+    await screen.findAllByText('AI opening finished, user heard nothing')
 
     await app.user.click(screen.getByTitle(callId))
     await waitFor(() =>
@@ -225,7 +225,7 @@ describe('call-chain overview', () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findByText('Caller → callee')
     const issue = await screen.findByRole('button', {
-      name: 'Filter by Opening played before inbound media',
+      name: 'Filter by AI opening finished, user heard nothing',
     })
     fireEvent.click(issue)
     await waitFor(() => {
@@ -236,7 +236,7 @@ describe('call-chain overview', () => {
       })).toBe(true)
     })
     expect(screen.getByLabelText('Primary issue'))
-      .toHaveTextContent('Opening played before inbound media')
+      .toHaveTextContent('AI opening finished, user heard nothing')
   })
 })
 

@@ -109,7 +109,7 @@ The first catalog covers:
 
 - media: opening before inbound media, first-media delay, RTP loss, and
   `MEDIA_NEVER_STARTED` when no inbound call media arrives within the UAS's
-  first-media timeout (`30秒听不到话机声音`), and `MODEL_AUDIO_DROPPED` when
+  first-media timeout (`AI 30秒听不到话机声音`), and `MODEL_AUDIO_DROPPED` when
   the model-audio send queue dropped frames (`客户听到缺字、断句`);
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim, and
