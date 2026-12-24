@@ -108,7 +108,7 @@ function CDRExplorer() {
                 </Link>
               </Td>
               <Td className="px-2 font-mono text-xs">
-                <CellText maxWidth="max-w-48">{row.callId}</CellText>
+                <CellText maxWidth="max-w-72" wrap>{row.callId}</CellText>
               </Td>
               <Td className="tabular">
                 <CellText maxWidth="max-w-40" minWidth="min-w-upto-29">

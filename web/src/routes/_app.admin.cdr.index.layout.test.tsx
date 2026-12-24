@@ -80,6 +80,13 @@ function render(rows: CDR[], total = rows.length) {
   })
 }
 
+function expectFullCallId(row: HTMLElement, value: string) {
+  const callIdText = within(row).getAllByRole('cell')[1].querySelector('span')
+  expect(callIdText).not.toBeNull()
+  expect(callIdText).toHaveTextContent(value)
+  expect(callIdText!.scrollWidth).toBeLessThanOrEqual(callIdText!.clientWidth + 1)
+}
+
 restoreLanguage()
 
 describe('CDR explorer with ordinary calls', () => {
@@ -101,6 +108,7 @@ describe('CDR explorer with ordinary calls', () => {
       aiOutbound(4),
     ])
     await waitForRows(4)
+    expectFullCallId(screen.getAllByRole('row')[1], id(1))
     await expectLayout(ctx)
   })
 })
@@ -158,6 +166,7 @@ describe('CDR explorer on a call the platform placed', () => {
     const row = screen.getAllByRole('row')[1]
     const cells = within(row).getAllByRole('cell')
     expect(cells[1]).toHaveTextContent(id(1))
+    expectFullCallId(row, id(1))
     expect(cells[2]).toHaveTextContent('100200')
     expect(cells[3]).toHaveTextContent('13800000000')
 
