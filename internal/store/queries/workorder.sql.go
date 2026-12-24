@@ -259,6 +259,33 @@ func (q *Queries) InsertWorkOrder(ctx context.Context, arg InsertWorkOrderParams
 	return err
 }
 
+const listWorkOrderMessagesForCall = `-- name: ListWorkOrderMessagesForCall :many
+SELECT message
+FROM work_orders
+WHERE call_id = $1
+ORDER BY created_at, id
+`
+
+func (q *Queries) ListWorkOrderMessagesForCall(ctx context.Context, callID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listWorkOrderMessagesForCall, callID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var message string
+		if err := rows.Scan(&message); err != nil {
+			return nil, err
+		}
+		items = append(items, message)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkOrders = `-- name: ListWorkOrders :many
 SELECT id, call_id, queue_id, phone_number, message, category, status, task_status, robot_delivery_status, created_at, handled_by, handled_at, last_attempt_call_id, last_attempt_at, last_attempt_status
 FROM work_orders

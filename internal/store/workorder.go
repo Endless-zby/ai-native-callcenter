@@ -294,3 +294,9 @@ func (l *LedgerStore) ListWorkOrders(ctx context.Context, category, taskStatus s
 	}
 	return out, total, nil
 }
+
+// ListWorkOrderMessagesForCall reads the reconstructed task texts in their
+// generation order.  RClaw sends these rows, not the callbacks they came from.
+func (l *LedgerStore) ListWorkOrderMessagesForCall(ctx context.Context, callID uuid.UUID) ([]string, error) {
+	return l.q.ListWorkOrderMessagesForCall(ctx, callID)
+}

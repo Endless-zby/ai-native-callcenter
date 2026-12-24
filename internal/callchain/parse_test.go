@@ -68,6 +68,25 @@ func TestParseLogLineReadsTheFSCauseFromAPartyRelease(t *testing.T) {
 	}
 }
 
+func TestParseLogLineReadsRClawWorkOrderCountAndOldCallbackCount(t *testing.T) {
+	for name, fields := range map[string]string{
+		"new work-order log": `"level":"INFO","msg":"RClaw callback sync","callId":"` + parserTestCallID +
+			`","workOrderCount":3,"taskIdCount":2,"result":"SUCCEEDED"`,
+		"legacy callback log": `"level":"WARN","msg":"RClaw callback sync","callId":"` + parserTestCallID +
+			`","callbackCount":3,"taskIdCount":0,"result":"UNKNOWN","reason":"HTTP 500"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			event, ok := ParseLogLine("aicc-test.log", 10, logLine(t, fields))
+			if !ok {
+				t.Fatal("RClaw log line was dropped")
+			}
+			if event.Code != EventRClawSync || attrInt(event, "workOrderCount") != 3 {
+				t.Fatalf("event = %s, workOrderCount = %d", event.Code, attrInt(event, "workOrderCount"))
+			}
+		})
+	}
+}
+
 func TestParseLogLineCountsAModelTranscriptLength(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 11, logLine(t,
 		`"level":"INFO","msg":"model interaction content","callId":"`+parserTestCallID+

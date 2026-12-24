@@ -330,11 +330,15 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 		case EventRClawSync:
 			result := attrString(event, "result")
 			if result == "FAILED" || result == "UNKNOWN" {
+				count := attrInt(event, "workOrderCount")
+				if count == 0 {
+					count = attrInt(event, "callbackCount")
+				}
 				add(CodeRClawSyncFailed, event.OccurredAt,
 					fmt.Sprintf("酒店任务平台同步失败：%s（%s）", result, attrString(event, "reason")),
 					map[string]any{
 						"result": result, "reason": attrString(event, "reason"),
-						"callbackCount": attrInt(event, "callbackCount"),
+						"workOrderCount": count,
 					})
 			}
 		case EventCallbackReconcile:

@@ -66,6 +66,115 @@ type AuditLog struct {
 	AgentID     *uuid.UUID         `json:"agentId"`
 }
 
+type CallChainAnomaly struct {
+	ID          int64              `json:"id"`
+	CallID      uuid.UUID          `json:"callId"`
+	Code        string             `json:"code"`
+	Category    string             `json:"category"`
+	Stage       string             `json:"stage"`
+	Source      string             `json:"source"`
+	Severity    string             `json:"severity"`
+	UserImpact  string             `json:"userImpact"`
+	OccurredAt  pgtype.Timestamptz `json:"occurredAt"`
+	Title       string             `json:"title"`
+	Summary     string             `json:"summary"`
+	Evidence    []byte             `json:"evidence"`
+	RuleVersion string             `json:"ruleVersion"`
+}
+
+type CallChainEvent struct {
+	ID         int64              `json:"id"`
+	CallID     uuid.UUID          `json:"callId"`
+	EventKey   string             `json:"eventKey"`
+	OccurredAt pgtype.Timestamptz `json:"occurredAt"`
+	IngestedAt pgtype.Timestamptz `json:"ingestedAt"`
+	Stage      string             `json:"stage"`
+	EventCode  string             `json:"eventCode"`
+	Source     string             `json:"source"`
+	Actor      string             `json:"actor"`
+	SourceRole string             `json:"sourceRole"`
+	TargetRole string             `json:"targetRole"`
+	Transport  string             `json:"transport"`
+	Protocol   string             `json:"protocol"`
+	Status     string             `json:"status"`
+	Leg        string             `json:"leg"`
+	PartyID    string             `json:"partyId"`
+	ChannelID  string             `json:"channelId"`
+	QueueID    *uuid.UUID         `json:"queueId"`
+	AgentID    *uuid.UUID         `json:"agentId"`
+	DurationMs *int64             `json:"durationMs"`
+	Attributes []byte             `json:"attributes"`
+	RawRef     []byte             `json:"rawRef"`
+}
+
+type CallChainIngestState struct {
+	Key       string             `json:"key"`
+	Value     string             `json:"value"`
+	UpdatedAt pgtype.Timestamptz `json:"updatedAt"`
+}
+
+type CallChainSummary struct {
+	CallID               uuid.UUID          `json:"callId"`
+	StartedAt            pgtype.Timestamptz `json:"startedAt"`
+	AnsweredAt           pgtype.Timestamptz `json:"answeredAt"`
+	EndedAt              pgtype.Timestamptz `json:"endedAt"`
+	CallType             string             `json:"callType"`
+	FromNumber           string             `json:"fromNumber"`
+	ToNumber             string             `json:"toNumber"`
+	Did                  string             `json:"did"`
+	SipCallID            string             `json:"sipCallId"`
+	Language             string             `json:"language"`
+	FlowID               *uuid.UUID         `json:"flowId"`
+	QueueID              *uuid.UUID         `json:"queueId"`
+	AgentIds             []uuid.UUID        `json:"agentIds"`
+	PrimaryAgentID       *uuid.UUID         `json:"primaryAgentId"`
+	Status               string             `json:"status"`
+	Outcome              string             `json:"outcome"`
+	IsFinished           bool               `json:"isFinished"`
+	IsContained          bool               `json:"isContained"`
+	MissedReason         string             `json:"missedReason"`
+	HangupParty          string             `json:"hangupParty"`
+	HangupCause          string             `json:"hangupCause"`
+	TransferAttempted    bool               `json:"transferAttempted"`
+	HumanAnswered        bool               `json:"humanAnswered"`
+	HumanAnsweredAt      pgtype.Timestamptz `json:"humanAnsweredAt"`
+	QueueJoinedAt        pgtype.Timestamptz `json:"queueJoinedAt"`
+	QueueWaitSec         int32              `json:"queueWaitSec"`
+	BotSec               int32              `json:"botSec"`
+	TalkSec              int32              `json:"talkSec"`
+	TotalSec             int32              `json:"totalSec"`
+	RingSec              int32              `json:"ringSec"`
+	FirstMediaAt         pgtype.Timestamptz `json:"firstMediaAt"`
+	FirstMediaMs         *int32             `json:"firstMediaMs"`
+	FirstCallerSpeechAt  pgtype.Timestamptz `json:"firstCallerSpeechAt"`
+	OpeningAudioAt       pgtype.Timestamptz `json:"openingAudioAt"`
+	OpeningAudioMs       *int32             `json:"openingAudioMs"`
+	FirstModelResponseAt pgtype.Timestamptz `json:"firstModelResponseAt"`
+	FirstModelReplyAt    pgtype.Timestamptz `json:"firstModelReplyAt"`
+	FirstModelReplyMs    *int32             `json:"firstModelReplyMs"`
+	Verdict              string             `json:"verdict"`
+	PrimaryIssueCode     string             `json:"primaryIssueCode"`
+	PrimaryIssueText     string             `json:"primaryIssueText"`
+	PrimaryProblemStage  string             `json:"primaryProblemStage"`
+	PrimaryProblemDomain string             `json:"primaryProblemDomain"`
+	PrimaryUserImpact    string             `json:"primaryUserImpact"`
+	PrimaryConfidence    string             `json:"primaryConfidence"`
+	PrimaryEvidence      []byte             `json:"primaryEvidence"`
+	AbnormalCount        int32              `json:"abnormalCount"`
+	HighestSeverity      string             `json:"highestSeverity"`
+	AbnormalCodes        []string           `json:"abnormalCodes"`
+	AbnormalCategories   []string           `json:"abnormalCategories"`
+	HasUserImpact        bool               `json:"hasUserImpact"`
+	HasBackofficeImpact  bool               `json:"hasBackofficeImpact"`
+	SlowestStage         string             `json:"slowestStage"`
+	SlowestMs            int32              `json:"slowestMs"`
+	DataQuality          string             `json:"dataQuality"`
+	EventCount           int32              `json:"eventCount"`
+	HasCdr               bool               `json:"hasCdr"`
+	HasRecording         bool               `json:"hasRecording"`
+	UpdatedAt            pgtype.Timestamptz `json:"updatedAt"`
+}
+
 type CallPlatformBinding struct {
 	ID         uuid.UUID `json:"id"`
 	PlatformID *string   `json:"platformId"`

@@ -502,17 +502,15 @@ func run() error {
 	switchUUID := newSwitchUUIDCheck(adapter.UUIDVersion, slog.Default())
 	botRTPRange := newBotRTPRangeCheck(adapter.SwitchRTPRange, cfg.BotRTPPortLow, cfg.BotRTPPortHigh, cfg.IsBotEnabled, slog.Default())
 	taskSwitch := &scheduledTaskSwitch{}
-	var onCallbackReconciled func(uuid.UUID)
-	// Work order sync has no switch: every reconciled callback of a call that
-	// belongs to a hotel is sent to the hotel's chat API.
+	// Work order sync has no switch: every newly generated work-order list
+	// of a call that belongs to a hotel is sent to the hotel's chat API.
 	syncer, err := rclawSyncer(cfg, st, slog.Default())
 	if err != nil {
 		return fmt.Errorf("configure RClaw callback sync: %w", err)
 	}
 	go syncer.Run(ctx)
-	onCallbackReconciled = syncer.Enqueue
-	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default(), onCallbackReconciled)
-	workOrderGenerator := workorder.New(st.Ledger(), st, slog.Default())
+	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default(), nil)
+	workOrderGenerator := workorder.New(st.Ledger(), st, slog.Default(), syncer.Enqueue)
 	hotelDelivery := keenon.NewDispatch(keenon.New(slog.Default()), st.Pool, st.Ledger(), callbackRepair, slog.Default())
 	go callbackRepair.Run(ctx)
 	go workOrderGenerator.Run(ctx)
