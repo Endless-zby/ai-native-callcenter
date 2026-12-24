@@ -265,6 +265,8 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.Attributes["state"] = valueString(record["state"])
 		event.Attributes["trigger"] = valueString(record["trigger"])
 		event.Attributes["cause"] = valueString(record["cause"])
+		event.Attributes["sipStatus"] = valueInt(record["sipStatus"])
+		event.Attributes["endedBy"] = valueString(record["endedBy"])
 		event.Status = valueString(record["state"])
 		if valueString(record["state"]) == "RELEASED" {
 			event.Stage = StageHangup

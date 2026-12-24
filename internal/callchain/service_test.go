@@ -139,3 +139,29 @@ func TestServiceImportsLogsIncrementally(t *testing.T) {
 		t.Fatalf("summary metrics = %+v", summary)
 	}
 }
+
+func TestServiceRebuildsTheLookbackWhenTheRuleVersionChanges(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 5, 53, 0, time.UTC)
+	callID := uuid.Must(uuid.NewV7())
+	store := newFakeChainStore()
+	ledger := &fakeChainLedger{cdrs: map[uuid.UUID]CDR{
+		callID: {
+			CallID: callID, StartedAt: base, AnsweredAt: base, EndedAt: base.Add(30 * time.Second),
+			CallType: "INBOUND", FromNumber: "2123", ToNumber: "8003", Status: "ANSWERED",
+			HangupCause: "NORMAL_CLEARING", TotalSec: 30,
+		},
+	}}
+	store.states[stateCDR] = base.Add(time.Hour).Format(time.RFC3339Nano)
+	svc := NewService(store, ledger, "", time.Hour, time.Second,
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.now = func() time.Time { return base.Add(time.Hour) }
+
+	svc.cycle(context.Background())
+
+	if _, ok := store.summaries[callID]; !ok {
+		t.Fatal("the stale CDR cursor was not reset for the rule upgrade")
+	}
+	if got := store.states[stateRule]; got != RuleVersion {
+		t.Fatalf("rule state = %q, want %q", got, RuleVersion)
+	}
+}

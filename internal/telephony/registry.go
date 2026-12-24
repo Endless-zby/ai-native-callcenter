@@ -595,7 +595,7 @@ func (a *actor) transition(p *Party, trigger PartyTrigger, ev SwitchEvent, event
 		slog.Info("party state changed", "event", "PARTY_STATE_CHANGED",
 			"callId", a.call.CallID, "partyId", p.PartyID, "channelId", p.ChannelID,
 			"fromState", previous, "state", p.State, "trigger", trigger,
-			"cause", p.ReleaseCause)
+			"cause", p.ReleaseCause, "sipStatus", p.SIPStatus, "endedBy", p.EndedBy)
 	}
 	payload := map[string]any{"role": string(p.Role), "state": string(p.State)}
 	if trigger == TriggerRelease {

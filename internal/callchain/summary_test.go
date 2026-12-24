@@ -72,6 +72,9 @@ func TestBuildSummaryDiagnosesOpeningBeforeMediaAndKeepsBackofficeSeparate(t *te
 	if !summary.HasUserImpact || !summary.HasBackofficeImpact {
 		t.Fatalf("impact flags = user:%v backoffice:%v, want both true", summary.HasUserImpact, summary.HasBackofficeImpact)
 	}
+	if summary.WarnCount != 2 || summary.ErrorCount != 2 {
+		t.Fatalf("severity counts = warn:%d error:%d, want 2/2", summary.WarnCount, summary.ErrorCount)
+	}
 	if !hasAnomaly(anomalies, CodeMediaFirstMediaDelay) || !hasAnomaly(anomalies, CodeAIProviderNoResponse) ||
 		!hasAnomaly(anomalies, CodeRClawSyncFailed) {
 		t.Fatalf("anomalies = %v, want media, provider and RClaw codes", anomalyCodes(anomalies))
@@ -83,7 +86,7 @@ func TestBuildSummaryTreatsAnUpstreamSIPFailureAsOutage(t *testing.T) {
 	cdr := testCDR(testCallID(), base, 60, 0)
 	events := []Event{
 		testEvent(EventPartyStateChanged, StageHangup, base.Add(60*time.Second),
-			map[string]any{"state": "RELEASED", "cause": "NORMAL_TEMPORARY_FAILURE"}),
+			map[string]any{"state": "RELEASED", "cause": "NORMAL_TEMPORARY_FAILURE", "sipStatus": 503}),
 		testEvent(EventCallerLegEnded, StageHangup, base.Add(60*time.Second), nil),
 	}
 	summary, _ := BuildSummary(testCallID(), events, cdr, nil)
@@ -98,6 +101,9 @@ func TestBuildSummaryTreatsAnUpstreamSIPFailureAsOutage(t *testing.T) {
 	}
 	if summary.HangupCause != "NORMAL_TEMPORARY_FAILURE" {
 		t.Fatalf("hangup cause = %q, want NORMAL_TEMPORARY_FAILURE", summary.HangupCause)
+	}
+	if summary.HangupSIPStatus != 503 {
+		t.Fatalf("hangup SIP status = %d, want 503", summary.HangupSIPStatus)
 	}
 }
 
@@ -123,6 +129,32 @@ func TestBuildSummaryMarksARefusedTransferAsAnExperienceProblem(t *testing.T) {
 	}
 }
 
+func TestABridgedCallKeepsTheSwitchCauseAsAnObservation(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 0, 49, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 30, 0)
+	queueEvents := []QueueEvent{
+		{OccurredAt: base.Add(5 * time.Second), QueueID: uuid.New(), Event: "JOINED"},
+		{OccurredAt: base.Add(10 * time.Second), QueueID: uuid.New(), Event: "OFFERED"},
+		{OccurredAt: base.Add(15 * time.Second), QueueID: uuid.New(), Event: "BRIDGED"},
+	}
+	events := []Event{
+		testEvent(EventPartyStateChanged, StageHangup, base.Add(30*time.Second),
+			map[string]any{
+				"state": "RELEASED", "cause": "NORMAL_TEMPORARY_FAILURE", "sipStatus": 503,
+			}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, queueEvents)
+	if summary.PrimaryIssueCode != "" || summary.Verdict != VerdictNormal {
+		t.Fatalf("primary/verdict = %q/%s, want no primary and %s", summary.PrimaryIssueCode, summary.Verdict, VerdictNormal)
+	}
+	if summary.HangupSIPStatus != 503 {
+		t.Fatalf("hangup SIP status = %d, want 503", summary.HangupSIPStatus)
+	}
+	if !hasAnomaly(anomalies, CodeSIPUpstreamRelease) || hasAnomaly(anomalies, CodeSIPUpstreamFailure) {
+		t.Fatalf("anomalies = %v, want only the switch release observation", anomalyCodes(anomalies))
+	}
+}
+
 func TestBuildSummaryCallsAnUnansweredQueueTransferAnOutage(t *testing.T) {
 	base := time.Date(2026, 12, 23, 9, 0, 49, 0, time.UTC)
 	callID := testCallID()
@@ -134,6 +166,10 @@ func TestBuildSummaryCallsAnUnansweredQueueTransferAnOutage(t *testing.T) {
 	events := []Event{
 		testEvent(EventTransferToQueue, StageQueue, base.Add(15*time.Second),
 			map[string]any{"queue": "gsdjdHotel"}),
+		testEvent(EventPartyStateChanged, StageHangup, base.Add(92*time.Second),
+			map[string]any{
+				"state": "RELEASED", "cause": "NORMAL_TEMPORARY_FAILURE", "sipStatus": 503,
+			}),
 	}
 	summary, anomalies := BuildSummary(callID, events, cdr, queueEvents)
 	if summary.PrimaryIssueCode != CodeQueueNoOffer {
@@ -153,6 +189,15 @@ func TestBuildSummaryCallsAnUnansweredQueueTransferAnOutage(t *testing.T) {
 	}
 	if !hasAnomaly(anomalies, CodeQueueWaitLong) {
 		t.Fatalf("anomalies = %v, want the long-wait observation too", anomalyCodes(anomalies))
+	}
+	if !hasAnomaly(anomalies, CodeSIPUpstreamRelease) {
+		t.Fatalf("anomalies = %v, want the switch release observation", anomalyCodes(anomalies))
+	}
+	if hasAnomaly(anomalies, CodeSIPUpstreamFailure) {
+		t.Fatalf("anomalies = %v, a queue abandonment must stay the primary issue", anomalyCodes(anomalies))
+	}
+	if summary.HangupSIPStatus != 503 {
+		t.Fatalf("hangup SIP status = %d, want 503", summary.HangupSIPStatus)
 	}
 }
 

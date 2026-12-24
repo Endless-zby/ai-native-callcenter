@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw } from 'lucide-react'
 
 import { CallChainDiagnosis, DistributionCard } from '@/components/call-chain-parts'
@@ -41,6 +41,7 @@ function CallChainList() {
   const [page, setPage] = useState(0)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<unknown>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const { from, to } = useMemo(() => callChainWindowRange(window), [window])
   const searchText = search.trim()
 
@@ -183,6 +184,18 @@ function CallChainList() {
     setIssue(next)
     setPage(0)
   }
+  const selectIssue = (next: string) => {
+    setIssue(next)
+    setVerdict('')
+    setSearch('')
+    setPage(0)
+    requestAnimationFrame(() => {
+      const target = listRef.current
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    })
+  }
   const changeWindow = (next: string) => {
     setWindow(next as CallChainWindow)
     setPage(0)
@@ -296,6 +309,9 @@ function CallChainList() {
           title={t('callChain.primaryIssues')}
           rows={issueRows}
           labelFor={(code) => t(`callChain.codes.${code}`, { defaultValue: code })}
+          unitKey="calls"
+          onSelect={selectIssue}
+          selectedKey={issue || undefined}
         />
         <DistributionCard
           title={t('callChain.anomalyCategories')}
@@ -303,14 +319,16 @@ function CallChainList() {
           labelFor={(category) =>
             t(`callChain.categories.${category}`, { defaultValue: category })
           }
+          unitKey="anomalies"
         />
       </div>
 
       {/* Six cells: the table is allowed to scroll horizontally inside its own
           card at 1024px; the page itself never scrolls sideways. */}
-      <DataTable>
+      <div ref={listRef} className="scroll-mt-4">
+        <DataTable>
         <THead>
-          <Th>{t('callChain.table.time')}</Th>
+          <Th>{t('callChain.table.timeCallId')}</Th>
           <Th>{t('callChain.table.parties')}</Th>
           <Th>{t('callChain.table.diagnosis')}</Th>
           <Th>{t('callChain.table.flow')}</Th>
@@ -336,6 +354,13 @@ function CallChainList() {
                   >
                     {started ? timeFormat.format(started) : '—'}
                   </Link>
+                  <CellText
+                    maxWidth="max-w-40"
+                    wrap
+                    className="mt-0.5 text-xs text-muted-foreground"
+                  >
+                    {row.callId}
+                  </CellText>
                 </Td>
                 <Td>
                   <div className="flex min-w-0 items-center gap-1.5">
@@ -350,7 +375,7 @@ function CallChainList() {
                 </Td>
                 <Td>
                   <div className="min-w-0 max-w-72">
-                    <CallChainDiagnosis summary={row} showSeverity />
+                    <CallChainDiagnosis summary={row} />
                   </div>
                 </Td>
                 <Td>
@@ -392,14 +417,20 @@ function CallChainList() {
                         {row.hangupCause}
                       </CellText>
                     )}
+                    {row.hangupSipStatus != null && row.hangupSipStatus > 0 && (
+                      <div className="text-muted-foreground tabular">
+                        {t('callChain.sipStatus', { status: row.hangupSipStatus })}
+                      </div>
+                    )}
                   </div>
                 </Td>
               </Tr>
             )
           })}
         </TBody>
-      </DataTable>
-      <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
+        </DataTable>
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
+      </div>
     </>
   )
 }

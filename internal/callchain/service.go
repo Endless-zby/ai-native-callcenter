@@ -22,6 +22,7 @@ import (
 
 const (
 	stateCDR       = "cdr"
+	stateRule      = "rule_version"
 	stateLog       = "log:"
 	cdrSyncOverlap = 2 * time.Minute
 )
@@ -74,6 +75,17 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 func (s *Service) cycle(ctx context.Context) {
+	ruleChanged := s.ruleVersionChanged(ctx)
+	if ruleChanged {
+		from := s.now().Add(-s.lookback).UTC().Format(time.RFC3339Nano)
+		if err := s.store.SetState(ctx, stateCDR, from); err != nil {
+			s.log.Warn("cannot reset call chain CDR cursor for a rule upgrade", "error", err)
+			ruleChanged = false
+		} else {
+			s.log.Info("call chain rules upgraded; rebuilding the lookback window",
+				"ruleVersion", RuleVersion)
+		}
+	}
 	dirty, err := s.ingestLogs(ctx)
 	if err != nil {
 		s.log.Warn("call chain log import failed", "error", err)
@@ -104,7 +116,21 @@ func (s *Service) cycle(ctx context.Context) {
 		if err := s.store.SetState(ctx, stateCDR, to.UTC().Format(time.RFC3339Nano)); err != nil {
 			s.log.Warn("cannot save call chain CDR cursor", "error", err)
 		}
+		if ruleChanged {
+			if err := s.store.SetState(ctx, stateRule, RuleVersion); err != nil {
+				s.log.Warn("cannot save call chain rule version", "error", err)
+			}
+		}
 	}
+}
+
+func (s *Service) ruleVersionChanged(ctx context.Context) bool {
+	value, ok, err := s.store.GetState(ctx, stateRule)
+	if err != nil {
+		s.log.Warn("cannot read call chain rule version", "error", err)
+		return false
+	}
+	return !ok || strings.TrimSpace(value) != RuleVersion
 }
 
 func (s *Service) cdrWindow(ctx context.Context) (time.Time, time.Time, error) {

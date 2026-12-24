@@ -164,6 +164,7 @@ type Summary struct {
 	MissedReason         string
 	HangupParty          string
 	HangupCause          string
+	HangupSIPStatus      int
 	TransferAttempted    bool
 	HumanAnswered        bool
 	HumanAnsweredAt      *time.Time
@@ -190,6 +191,8 @@ type Summary struct {
 	PrimaryConfidence    string
 	PrimaryEvidence      map[string]any
 	AbnormalCount        int
+	WarnCount            int
+	ErrorCount           int
 	HighestSeverity      string
 	AbnormalCodes        []string
 	AbnormalCategories   []string

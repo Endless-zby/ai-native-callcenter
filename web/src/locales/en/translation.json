@@ -604,10 +604,23 @@
     "firstModelNote": "avg {{value}}",
     "primaryIssues": "Primary issues",
     "anomalyCategories": "Anomaly categories",
+    "clickToFilter": "Click a primary issue to filter the list.",
+    "filterByIssue": "Filter by {{issue}}",
     "noBreakdown": "No data",
-    "share": "{{count}} · {{percent}}%",
+    "share": "{{percent}}% · {{count}} {{unit}}",
+    "sipStatus": "SIP {{status}}",
+    "units": {
+      "calls_one": "call",
+      "calls_other": "calls",
+      "anomalies_one": "anomaly",
+      "anomalies_other": "anomalies"
+    },
     "noCalls": "No calls in this window.",
     "anomalyCount": "{{count}} issues",
+    "severityCounts": {
+      "error": "Errors: {{n}}",
+      "warn": "Warnings: {{n}}"
+    },
     "exporting": "Exporting…",
     "exportCsv": "Export CSV",
     "csv": {
@@ -637,6 +650,7 @@
     },
     "table": {
       "time": "Time",
+      "timeCallId": "Time / Call ID",
       "parties": "Caller → callee",
       "diagnosis": "Diagnosis",
       "flow": "AI / human",
@@ -726,6 +740,7 @@
       "AI_TOOL_GUARD_REFUSAL": "Tool call refused by guard",
       "AI_UNBACKED_CLAIM": "Claim without a tool call",
       "SIP_UPSTREAM_FAILURE": "Upstream SIP / switch failure",
+      "SIP_UPSTREAM_RELEASE": "Upstream SIP / switch release",
       "QUEUE_NO_OFFER": "Transfer never offered",
       "QUEUE_WAIT_LONG": "Long queue wait",
       "TRANSFER_FAILED": "Transfer failed",
@@ -854,6 +869,7 @@
         "total": "Total",
         "hangupParty": "Hangup party",
         "hangupCause": "Hangup cause",
+        "sipStatus": "SIP status",
         "transfer": "Transfer",
         "humanAnswered": "Human answered",
         "firstMedia": "First media",

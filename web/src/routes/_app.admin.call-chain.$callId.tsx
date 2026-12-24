@@ -68,7 +68,7 @@ function CallChainDetail() {
             <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {t('callChain.detail.verdict')}
             </div>
-            <CallChainDiagnosis summary={summary} size="lg" showSeverity />
+            <CallChainDiagnosis summary={summary} size="lg" />
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
               <Badge>
                 {t('callChain.detail.dataQuality')}:{' '}
@@ -153,6 +153,11 @@ function CallChainDetail() {
           </Fact>
           <Fact label={t('callChain.detail.facts.hangupCause')}>
             <span className="wrap-anywhere">{summary.hangupCause || '—'}</span>
+          </Fact>
+          <Fact label={t('callChain.detail.facts.sipStatus')}>
+            {summary.hangupSipStatus
+              ? t('callChain.sipStatus', { status: summary.hangupSipStatus })
+              : '—'}
           </Fact>
           <Fact label={t('callChain.detail.facts.transfer')}>
             {summary.transferAttempted ? t('common.yes') : t('common.no')}
@@ -264,7 +269,11 @@ function CallChainDetail() {
             {events.length === 0 && (
               <TableMessage colSpan={5}>{t('callChain.detail.noEvents')}</TableMessage>
             )}
-            {events.map((event, index) => (
+            {events.map((event, index) => {
+              const attributes = event.attributes ?? {}
+              const cause = typeof attributes.cause === 'string' ? attributes.cause : ''
+              const sipStatus = typeof attributes.sipStatus === 'number' ? attributes.sipStatus : 0
+              return (
               <Tr key={`${event.eventCode}-${event.occurredAt}-${index}`}>
                 <Td className="tabular whitespace-nowrap">
                   {clockFormat.format(new Date(event.occurredAt))}
@@ -287,9 +296,18 @@ function CallChainDetail() {
                 </Td>
                 <Td>
                   <span className="wrap-anywhere">{event.status || '—'}</span>
+                  {cause && (
+                    <div className="text-xs text-muted-foreground wrap-anywhere">{cause}</div>
+                  )}
+                  {sipStatus > 0 && (
+                    <div className="text-xs tabular text-muted-foreground">
+                      {t('callChain.sipStatus', { status: sipStatus })}
+                    </div>
+                  )}
                 </Td>
               </Tr>
-            ))}
+              )
+            })}
           </TBody>
         </DataTable>
       </div>
