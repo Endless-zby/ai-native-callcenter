@@ -26,9 +26,11 @@ const (
 	testMessage  = "1. 送一个彩色小皮筋\n2. 马桶报修"
 )
 
+var testCallID = uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+
 // wantContent is the whole content of the one message the client sends.
 const wantContent = requestPrefix + "\n\n" + workOrderPrompt + "\n\n" + currentMessage + "\n" +
-	`{"source":"AI电话","roomNum":"0043","message":"1. 送一个彩色小皮筋\n2. 马桶报修"}`
+	`{"callId":"01a2974a-3d04-7100-afa3-e233c0c7135d","source":"AI电话","roomNum":"0043","message":"1. 送一个彩色小皮筋\n2. 马桶报修"}`
 
 func TestNewClientRequiresTheEndpointURL(t *testing.T) {
 	for _, tc := range []struct {
@@ -137,7 +139,7 @@ func TestChatRequestAndTaskReceipts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, sent, header := chatClient(t, func(*http.Request) (*http.Response, error) { return tc.reply, nil })
-			ids, conversationID, result, reason := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+			ids, conversationID, result, reason := client.submit(t.Context(), testCallID, testPlatform, testRoom, testMessage)
 			if result != "SUCCEEDED" || reason != "" || !reflect.DeepEqual(ids, tc.wantID) || conversationID == "" {
 				t.Fatalf("submit = %q %q %q %q", ids, conversationID, result, reason)
 			}
@@ -165,6 +167,18 @@ func TestChatRequestAndTaskReceipts(t *testing.T) {
 				t.Fatal("request carries no X-Trace-ID")
 			}
 		})
+	}
+}
+
+func TestPromptMapsCallIDToSourceID(t *testing.T) {
+	for _, want := range []string{
+		"callId 取自消息的 callId 字段",
+		"原样映射到任务的 sourceId 字段",
+		"同一通电话派发的所有任务使用同一个 sourceId",
+	} {
+		if !strings.Contains(workOrderPrompt, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
 	}
 }
 
