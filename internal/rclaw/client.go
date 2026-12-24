@@ -49,6 +49,7 @@ const workOrderPrompt = `工单派单规则
 
 字段取值：
 - 来源取自消息的 source 字段（如"AI电话"），原样记录到任务的 source 字段，不要改写；
+- callId 取自消息的 callId 字段，创建任务时原样映射到任务的 sourceId 字段，不得改写或截断；同一通电话派发的所有任务使用同一个 sourceId；
 - 通话/消息内容取自 message 字段，房号取自 roomNum 字段；
 - message 中按"1. 2. 3."编号或多个并列需求列出时，每个需求单独派发一个任务，有几个需求派几个任务，不得合并；任务内容须带上房号（如"9898房-衣架"）。
 
@@ -106,14 +107,17 @@ type chatMessage struct {
 
 // callbackPayload is the JSON placed after currentMessage.
 type callbackPayload struct {
+	CallID  string `json:"callId"`
 	Source  string `json:"source"`
 	RoomNum string `json:"roomNum"`
 	Message string `json:"message"`
 }
 
 // buildContent joins the fixed instruction and the call's own message.
-func buildContent(room, message string) (string, error) {
-	payload, err := json.Marshal(callbackPayload{Source: sourceTag, RoomNum: room, Message: message})
+func buildContent(callID uuid.UUID, room, message string) (string, error) {
+	payload, err := json.Marshal(callbackPayload{
+		CallID: callID.String(), Source: sourceTag, RoomNum: room, Message: message,
+	})
 	if err != nil {
 		return "", err
 	}
@@ -125,7 +129,7 @@ func buildContent(room, message string) (string, error) {
 // whose answer cannot be read is UNKNOWN and is never sent again: a second
 // request would create the same work orders twice.
 func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskIDs []string, conversationID, result, reason string) {
-	content, err := buildContent(room, message)
+	content, err := buildContent(callID, room, message)
 	if err != nil {
 		return nil, "", "UNKNOWN", "BUILD_REQUEST"
 	}
