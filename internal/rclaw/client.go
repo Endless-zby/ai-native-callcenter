@@ -17,7 +17,12 @@ import (
 	"github.com/google/uuid"
 )
 
-const maxResponseBytes = 1 << 20
+const (
+	maxResponseBytes = 1 << 20
+	// Error responses are diagnostic data. Keep a bounded copy so a large
+	// stack trace or HTML error page cannot flood the application log.
+	maxErrorResponseBytes = 64 << 10
+)
 
 // The hotel chat API's fixed request values.  The endpoint itself differs
 // between test and production, so it is the one configured setting.
@@ -152,6 +157,23 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxErrorResponseBytes+1))
+		isTruncated := len(body) > maxErrorResponseBytes
+		if isTruncated {
+			body = body[:maxErrorResponseBytes]
+		}
+		attrs := []any{
+			"callId", callID.String(),
+			"status", resp.StatusCode,
+			"contentType", resp.Header.Get("Content-Type"),
+			"responseBytes", len(body),
+			"isTruncated", isTruncated,
+			"body", string(body),
+		}
+		if readErr != nil {
+			attrs = append(attrs, "readError", readErr.Error())
+		}
+		c.log.Warn("RClaw error response", attrs...)
 		return nil, "", "UNKNOWN", "HTTP " + strconv.Itoa(resp.StatusCode)
 	}
 	reply, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
