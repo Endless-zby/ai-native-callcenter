@@ -266,3 +266,77 @@ func TestRequestLogsTheCompleteJSONBody(t *testing.T) {
 		t.Fatalf("logged body = %s", record.Body)
 	}
 }
+
+func TestHTTPErrorLogsTheResponseBody(t *testing.T) {
+	var output bytes.Buffer
+	client, err := NewClient(Config{
+		BaseURL: "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+		Log:     slog.New(slog.NewJSONHandler(&output, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		return jsonResponse(500, `{"code":"-500","message":"上游工作流异常"}`), nil
+	})
+	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+	if _, _, result, reason := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "UNKNOWN" || reason != "HTTP 500" {
+		t.Fatalf("submit = %s, %s", result, reason)
+	}
+	var record struct {
+		Msg         string `json:"msg"`
+		CallID      string `json:"callId"`
+		Status      int    `json:"status"`
+		Body        string `json:"body"`
+		IsTruncated bool   `json:"isTruncated"`
+		ReadError   string `json:"readError"`
+	}
+	for _, line := range strings.Split(strings.TrimSpace(output.String()), "\n") {
+		var candidate struct {
+			Msg string `json:"msg"`
+		}
+		if json.Unmarshal([]byte(line), &candidate) != nil || candidate.Msg != "RClaw error response" {
+			continue
+		}
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if record.Msg != "RClaw error response" || record.CallID != callID.String() || record.Status != 500 ||
+		record.Body != `{"code":"-500","message":"上游工作流异常"}` || record.IsTruncated || record.ReadError != "" {
+		t.Fatalf("error log = %+v; output=%s", record, output.String())
+	}
+}
+
+func TestHTTPErrorLogIsBounded(t *testing.T) {
+	var output bytes.Buffer
+	client, err := NewClient(Config{
+		BaseURL: "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+		Log:     slog.New(slog.NewJSONHandler(&output, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		return jsonResponse(500, strings.Repeat("x", maxErrorResponseBytes+50)), nil
+	})
+	client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+	var record struct {
+		Msg         string `json:"msg"`
+		Body        string `json:"body"`
+		IsTruncated bool   `json:"isTruncated"`
+	}
+	for _, line := range strings.Split(strings.TrimSpace(output.String()), "\n") {
+		var candidate struct {
+			Msg string `json:"msg"`
+		}
+		if json.Unmarshal([]byte(line), &candidate) == nil && candidate.Msg == "RClaw error response" {
+			if err := json.Unmarshal([]byte(line), &record); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if record.Msg != "RClaw error response" || !record.IsTruncated || len(record.Body) != maxErrorResponseBytes {
+		t.Fatalf("bounded log = %+v", record)
+	}
+}
