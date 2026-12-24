@@ -233,11 +233,160 @@ func TestBuildSummaryCallsAnUnansweredQueueTransferAnOutage(t *testing.T) {
 	if !hasAnomaly(anomalies, CodeSIPUpstreamRelease) {
 		t.Fatalf("anomalies = %v, want the switch release observation", anomalyCodes(anomalies))
 	}
+	for _, anomaly := range anomalies {
+		if anomaly.Code == CodeSIPUpstreamRelease && anomaly.Severity != SeverityError {
+			t.Fatalf("SIP release severity = %s, want %s", anomaly.Severity, SeverityError)
+		}
+	}
 	if hasAnomaly(anomalies, CodeSIPUpstreamFailure) {
 		t.Fatalf("anomalies = %v, a queue abandonment must stay the primary issue", anomalyCodes(anomalies))
 	}
 	if summary.HangupSIPStatus != 503 {
 		t.Fatalf("hangup SIP status = %d, want 503", summary.HangupSIPStatus)
+	}
+}
+
+func TestBuildSummaryCountsAnAnswerAfterAQueueTimeoutAsHumanAnswered(t *testing.T) {
+	base := time.Date(2026, 12, 24, 10, 46, 14, 0, time.UTC)
+	callID := testCallID()
+	cdr := testCDR(callID, base, 21, 1)
+	queueEvents := []QueueEvent{
+		{OccurredAt: base.Add(21 * time.Second), QueueID: uuid.New(), Event: "JOINED"},
+		{OccurredAt: base.Add(22 * time.Second), QueueID: uuid.New(), Event: "ABANDONED", WaitMs: 1000},
+	}
+	invited := testEvent(EventCallInvited, StageCall, base, map[string]any{"ani": "2123", "did": "8003"})
+	invited.ChannelID = "caller-chan"
+	overflow := testEvent(EventPartyStateChanged, StageCall, base.Add(25*time.Second),
+		map[string]any{"state": "TALKING", "fromState": "RINGING", "trigger": "ANSWER"})
+	overflow.ChannelID = "overflow-chan"
+	callerReleased := testEvent(EventPartyStateChanged, StageHangup, base.Add(180*time.Second),
+		map[string]any{"state": "RELEASED", "fromState": "TALKING", "trigger": "RELEASE"})
+	callerReleased.ChannelID = "caller-chan"
+	summary, anomalies := BuildSummary(callID, []Event{invited, overflow, callerReleased}, cdr, queueEvents)
+	if !summary.HumanAnswered || summary.HumanAnsweredAt == nil ||
+		!summary.HumanAnsweredAt.Equal(base.Add(25*time.Second)) {
+		t.Fatalf("human answered = %v at %v, want true at %v",
+			summary.HumanAnswered, summary.HumanAnsweredAt, base.Add(25*time.Second))
+	}
+	if summary.Outcome != OutcomeHumanAnswered {
+		t.Fatalf("outcome = %q, want %q", summary.Outcome, OutcomeHumanAnswered)
+	}
+	if hasAnomaly(anomalies, CodeQueueNoOffer) {
+		t.Fatalf("anomalies = %v, an answered overflow must not be a queue no-offer",
+			anomalyCodes(anomalies))
+	}
+}
+
+func TestBuildSummaryDoesNotCallAnAnswerAfterTheCallerLeftAHumanAnswer(t *testing.T) {
+	base := time.Date(2026, 12, 24, 10, 46, 14, 0, time.UTC)
+	callID := testCallID()
+	cdr := testCDR(callID, base, 21, 1)
+	queueEvents := []QueueEvent{
+		{OccurredAt: base.Add(21 * time.Second), QueueID: uuid.New(), Event: "JOINED"},
+		{OccurredAt: base.Add(22 * time.Second), QueueID: uuid.New(), Event: "ABANDONED", WaitMs: 1000},
+	}
+	invited := testEvent(EventCallInvited, StageCall, base, map[string]any{"ani": "2123", "did": "8003"})
+	invited.ChannelID = "caller-chan"
+	callerReleased := testEvent(EventPartyStateChanged, StageHangup, base.Add(23*time.Second),
+		map[string]any{"state": "RELEASED", "fromState": "TALKING", "trigger": "RELEASE"})
+	callerReleased.ChannelID = "caller-chan"
+	overflow := testEvent(EventPartyStateChanged, StageCall, base.Add(25*time.Second),
+		map[string]any{"state": "TALKING", "fromState": "RINGING", "trigger": "ANSWER"})
+	overflow.ChannelID = "overflow-chan"
+	summary, anomalies := BuildSummary(callID, []Event{invited, callerReleased, overflow}, cdr, queueEvents)
+	if summary.HumanAnswered {
+		t.Fatal("human answered = true after the caller had already left")
+	}
+	if summary.PrimaryIssueCode != CodeQueueNoOffer || !hasAnomaly(anomalies, CodeQueueNoOffer) {
+		t.Fatalf("primary/anomalies = %q/%v, want %s", summary.PrimaryIssueCode,
+			anomalyCodes(anomalies), CodeQueueNoOffer)
+	}
+}
+
+func TestBuildSummaryAggregatesDroppedModelAudio(t *testing.T) {
+	base := time.Date(2026, 12, 22, 6, 20, 14, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 300, 0)
+	events := []Event{
+		testEvent(EventModelAudioDropped, StageMedia, base, nil),
+		testEvent(EventModelAudioDropped, StageMedia, base.Add(time.Second), nil),
+		testEvent(EventModelAudioDropped, StageMedia, base.Add(2*time.Second), nil),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeModelAudioDropped {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeModelAudioDropped)
+	}
+	if summary.Verdict != VerdictDegraded {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictDegraded)
+	}
+	count := 0
+	for _, anomaly := range anomalies {
+		if anomaly.Code == CodeModelAudioDropped {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("dropped-model-audio anomalies = %d, want one aggregated row; codes = %v",
+			count, anomalyCodes(anomalies))
+	}
+}
+
+func TestBuildSummaryNamesALegacyModelStartFailureAsATPMFailure(t *testing.T) {
+	base := time.Date(2026, 12, 21, 7, 43, 56, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 0, 9)
+	events := []Event{
+		testEvent(EventAICError, StageCall, base,
+			map[string]any{"message": "ai call could not run"}),
+	}
+	summary, _ := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeAIModelTPMLimit {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeAIModelTPMLimit)
+	}
+	if summary.Verdict != VerdictNoService {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNoService)
+	}
+}
+
+func TestBuildSummaryKeepsANonQuotaModelStartFailureUnclassified(t *testing.T) {
+	base := time.Date(2026, 12, 21, 7, 43, 56, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 0, 9)
+	events := []Event{
+		testEvent(EventAICError, StageCall, base, map[string]any{
+			"message": "ai call could not run",
+			"error":   "dial tcp: lookup dashscope.aliyuncs.com: i/o timeout",
+		}),
+	}
+	summary, _ := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeUnclassifiedError {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeUnclassifiedError)
+	}
+}
+
+func TestBuildSummaryAggregatesRestartInterruptions(t *testing.T) {
+	base := time.Date(2026, 12, 21, 8, 37, 44, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 0, 17)
+	events := []Event{
+		testEvent(EventServiceRestartCall, StageCall, base,
+			map[string]any{"error": "uuid_setvar: esl link down"}),
+		testEvent(EventServiceRestartCall, StageCall, base.Add(300*time.Millisecond),
+			map[string]any{"error": "uuid_setvar: esl link down"}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeServiceRestartCallInterrupted {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode,
+			CodeServiceRestartCallInterrupted)
+	}
+	if summary.Verdict != VerdictNoService {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNoService)
+	}
+	count := 0
+	for _, anomaly := range anomalies {
+		if anomaly.Code == CodeServiceRestartCallInterrupted {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("restart anomalies = %d, want one aggregated row; codes = %v",
+			count, anomalyCodes(anomalies))
 	}
 }
 

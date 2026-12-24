@@ -109,16 +109,24 @@ The first catalog covers:
 
 - media: opening before inbound media, first-media delay, RTP loss, and
   `MEDIA_NEVER_STARTED` when no inbound call media arrives within the UAS's
-  first-media timeout (`30秒听不到话机声音`);
+  first-media timeout (`30秒听不到话机声音`), and `MODEL_AUDIO_DROPPED` when
+  the model-audio send queue dropped frames (`客户听到缺字、断句`);
 - model: no response, recoverable error, interrupted response, high first-audio
-  latency, tool failure, guard refusal, unbacked claim;
+  latency, tool failure, guard refusal, unbacked claim, and
+  `AI_MODEL_TPM_LIMIT` (`模型tpm超限制`) when a model session is refused for
+  quota;
 - switch/queue: upstream SIP/FS failure, transfer failed or refused, transfer
   never offered, long queue wait; an upstream release cause that did not decide
-  the call is a warning-level `SIP_UPSTREAM_RELEASE` observation;
+  the call is an error-level `SIP_UPSTREAM_RELEASE` observation; a queue
+  timeout that overflows and is answered by another leg is a human answer, not
+  a no-offer;
 - post-call: RClaw sync, callback reconciliation, work-order generation,
   recording ingestion;
-- call control and system: maximum duration, unclassified call-scoped
-  WARN/ERROR.
+- call control and system: maximum duration, `SERVICE_RESTART_CALL_INTERRUPTED`
+  when stamping the caller channel fails after an ESL restart
+  (`重启服务导致通话中断`), unclassified call-scoped WARN/ERROR. Repeated
+  per-frame audio drops and repeated stamp failures are one anomaly per call
+  with the occurrence count in evidence.
 
 Unrecognised call-scoped WARN/ERROR lines become `UNCLASSIFIED_WARNING` or
 `UNCLASSIFIED_ERROR`; they are not silently discarded.

@@ -192,11 +192,11 @@ func applyEvents(summary *Summary, events []Event, queueEvents []QueueEvent) {
 			break
 		}
 	}
-	queueJourney(summary, queueEvents)
+	queueJourney(summary, events, queueEvents)
 }
 
-func queueJourney(summary *Summary, events []QueueEvent) {
-	for _, event := range events {
+func queueJourney(summary *Summary, partyEvents []Event, queueEvents []QueueEvent) {
+	for _, event := range queueEvents {
 		switch strings.ToUpper(event.Event) {
 		case "JOINED":
 			summary.TransferAttempted = true
@@ -218,9 +218,66 @@ func queueJourney(summary *Summary, events []QueueEvent) {
 	if summary.HumanAnsweredAt == nil && summary.TalkSec > 0 {
 		summary.HumanAnswered = true
 	}
-	if summary.QueueWaitSec == 0 && len(events) > 0 {
-		summary.QueueWaitSec = lastQueueWaitSec(events)
+	if !summary.HumanAnswered {
+		if at, ok := postQueueAnswer(partyEvents, queueEvents); ok {
+			summary.HumanAnswered = true
+			summary.HumanAnsweredAt = timePtr(at)
+		}
 	}
+	if summary.QueueWaitSec == 0 && len(queueEvents) > 0 {
+		summary.QueueWaitSec = lastQueueWaitSec(queueEvents)
+	}
+}
+
+// postQueueAnswer recognises a caller that left a queue without a bridge but
+// was then answered by another leg. mod_callcenter reports the queue timeout
+// before the overflow dialplan answers the overflow target, so the caller
+// remains on the call and a new party starts ringing and then talking. The
+// caller channel must still be alive at that answer: an agent leg answering
+// after the caller has hung up is not a human answer to this call.
+func postQueueAnswer(partyEvents []Event, queueEvents []QueueEvent) (time.Time, bool) {
+	callerChannel := ""
+	for _, event := range partyEvents {
+		if event.Code == EventCallInvited && event.ChannelID != "" {
+			callerChannel = event.ChannelID
+			break
+		}
+	}
+	if callerChannel == "" {
+		return time.Time{}, false
+	}
+	var callerReleased time.Time
+	for _, event := range partyEvents {
+		if event.Code != EventPartyStateChanged || event.ChannelID != callerChannel {
+			continue
+		}
+		if attrString(event, "state") == "RELEASED" &&
+			(callerReleased.IsZero() || event.OccurredAt.Before(callerReleased)) {
+			callerReleased = event.OccurredAt
+		}
+	}
+	for _, exit := range queueEvents {
+		name := strings.ToUpper(exit.Event)
+		if name != "ABANDONED" && name != "LEFT" {
+			continue
+		}
+		for _, event := range partyEvents {
+			if event.Code != EventPartyStateChanged || !event.OccurredAt.After(exit.OccurredAt) {
+				continue
+			}
+			if attrString(event, "state") != "TALKING" || attrString(event, "fromState") != "RINGING" {
+				continue
+			}
+			if event.ChannelID == callerChannel {
+				continue
+			}
+			if !callerReleased.IsZero() && !callerReleased.After(event.OccurredAt) {
+				continue
+			}
+			return event.OccurredAt, true
+		}
+	}
+	return time.Time{}, false
 }
 
 func applyHangup(summary *Summary, events []Event, queueEvents []QueueEvent) {
@@ -239,7 +296,7 @@ func applyHangup(summary *Summary, events []Event, queueEvents []QueueEvent) {
 			callerEnded = true
 		}
 	}
-	if joined && !bridged && abandoned {
+	if joined && !bridged && abandoned && !summary.HumanAnswered {
 		summary.HangupParty = HangupCaller
 		return
 	}
@@ -385,10 +442,63 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 				add(CodeUnclassifiedWarning, event.OccurredAt,
 					attrString(event, "message"), map[string]any{"message": attrString(event, "message")})
 			}
+		case EventAIModelTPMLimit:
+			text := "模型tpm超限制"
+			if detail := attrString(event, "error"); detail != "" {
+				text += "：" + detail
+			}
+			add(CodeAIModelTPMLimit, event.OccurredAt, text,
+				map[string]any{"error": attrString(event, "error")})
 		case EventAICError:
-			add(CodeUnclassifiedError, event.OccurredAt,
-				attrString(event, "message"), map[string]any{"message": attrString(event, "message")})
+			message := attrString(event, "message")
+			errorText := attrString(event, "error")
+			if message == "ai call could not run" &&
+				(errorText == "" || isModelQuotaError(errorText)) {
+				text := "模型tpm超限制"
+				if errorText != "" {
+					text += "：" + errorText
+				}
+				add(CodeAIModelTPMLimit, event.OccurredAt, text,
+					map[string]any{"message": message, "error": errorText})
+			} else {
+				add(CodeUnclassifiedError, event.OccurredAt, message,
+					map[string]any{"message": message})
+			}
 		}
+	}
+
+	// A full model-audio queue drops frames that the caller would otherwise
+	// hear. The transport logs one line per dropped frame, so the call gets one
+	// anomaly carrying the count rather than hundreds of identical rows.
+	var audioDropped, stampFailed int
+	var firstAudioDrop, firstStampFailure time.Time
+	var firstStampError string
+	for _, event := range events {
+		switch event.Code {
+		case EventModelAudioDropped:
+			if audioDropped == 0 {
+				firstAudioDrop = event.OccurredAt
+			}
+			audioDropped++
+		case EventServiceRestartCall:
+			if stampFailed == 0 {
+				firstStampFailure = event.OccurredAt
+				firstStampError = attrString(event, "error")
+			}
+			stampFailed++
+		}
+	}
+	if audioDropped > 0 {
+		add(CodeModelAudioDropped, firstAudioDrop, "客户听到缺字、断句",
+			map[string]any{"count": audioDropped})
+	}
+	if stampFailed > 0 {
+		text := "重启服务导致通话中断"
+		if firstStampError != "" {
+			text += "：" + firstStampError
+		}
+		add(CodeServiceRestartCallInterrupted, firstStampFailure, text,
+			map[string]any{"count": stampFailed, "error": firstStampError})
 	}
 
 	// A provider response that is late but did arrive still deserves its own
@@ -409,7 +519,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 	if queueWait == 0 && len(queueEvents) > 0 {
 		queueWait = lastQueueWaitSec(queueEvents)
 	}
-	if joined && !offered && abandoned && !bridged {
+	if joined && !offered && abandoned && !bridged && !summary.HumanAnswered {
 		at := queueEventTime(queueEvents)
 		add(CodeQueueNoOffer, at,
 			fmt.Sprintf("转人工后等待 %ds 无人接听，主叫放弃", queueWait),
@@ -429,7 +539,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 	// release, with the final SIP status when the switch knows it. A queue
 	// abandonment or a human-answered call must not be re-labelled as an
 	// upstream failure merely because a leg ended with one; keep that fact as a
-	// warning-level observation so the switch's view is not hidden.
+	// separate observation so the switch's view is not hidden.
 	if release := findUpstreamRelease(events); release.found {
 		evidence := map[string]any{
 			"cause": release.cause, "sipStatus": release.sipStatus,

@@ -963,7 +963,23 @@ func (a *CDRAssembler) missedReason(stays []QueueFacts, agentLegs []*PartySnapsh
 // safer way round, because blaming a caller who did not hang up is the error a
 // supervisor cannot see in the report.
 func isCallerGone(queue QueueFacts) bool {
-	return strings.EqualFold(strings.TrimSpace(queue.Cause), "Cancel")
+	return queueCallerGone(queue.Cause, queue.CancelReason)
+}
+
+// queueCallerGone separates a caller who hung up from a queue that stopped
+// waiting. mod_callcenter reports both as CC-Cause=Cancel; the timeout is on
+// CC-Cancel-Reason, and reading only the cause made every queue timeout look
+// like the caller's own decision.
+func queueCallerGone(cause, cancelReason string) bool {
+	if !strings.EqualFold(strings.TrimSpace(cause), "Cancel") {
+		return false
+	}
+	switch strings.ToUpper(strings.TrimSpace(cancelReason)) {
+	case "TIMEOUT", "NO_AGENT_TIMEOUT":
+		return false
+	default:
+		return true
+	}
 }
 
 // placerIsAHop reports whether the agent who placed the call belongs in its
@@ -1463,7 +1479,7 @@ func (a *CDRAssembler) QueueEvent(ctx context.Context, ev SwitchEvent, callID *u
 	case KindQueueMemberLeft:
 		// A member who left without being bridged abandoned or timed out;
 		// one who was bridged simply finished.
-		if ev.Cause == "Cancel" {
+		if queueCallerGone(ev.Cause, ev.CancelReason) {
 			name = store.QueueEventAbandoned
 		} else {
 			name = store.QueueEventLeft
