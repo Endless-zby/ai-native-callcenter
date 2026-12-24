@@ -38,6 +38,7 @@ describe('the sidebar each role gets', () => {
       '/admin/dnc',
       '/admin/test-numbers',
       '/admin/cdr',
+      '/admin/call-chain',
       '/admin/callback-reconciliations',
       '/admin/reports',
       '/admin/audit',
@@ -62,6 +63,7 @@ describe('the sidebar each role gets', () => {
       '/admin/dnc',
       '/admin/test-numbers',
       '/admin/cdr',
+      '/admin/call-chain',
       '/admin/reports',
     ])
   })

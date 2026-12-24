@@ -1,0 +1,99 @@
+import { useQuery } from '@tanstack/react-query'
+
+import type { components, operations } from '@/generated/api'
+
+import { ApiError, request } from './api'
+
+/**
+ * The call-chain read model. Wire types come from the generated contract; this
+ * module only names them and owns the query keys and filters.
+ */
+
+export type CallChainSummary = components['schemas']['CallChainSummary']
+export type CallChainEvent = components['schemas']['CallChainEvent']
+export type CallChainAnomaly = components['schemas']['CallChainAnomaly']
+export type CallChainDetail = components['schemas']['CallChainDetail']
+export type CallChainList = components['schemas']['CallChainList']
+export type CallChainStats = components['schemas']['CallChainStats']
+
+/** The query of GET /call-chain, as the contract declares it. */
+export type CallChainFilter = NonNullable<operations['listCallChain']['parameters']['query']>
+
+export type CallChainWindow = 'today' | '24h' | '7d' | '30d'
+
+function query(params: Record<string, string | number | boolean | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') search.set(key, String(value))
+  }
+  const encoded = search.toString()
+  return encoded ? `?${encoded}` : ''
+}
+
+/** From/to in RFC3339. "Today" is local midnight to the next local midnight. */
+export function callChainWindowRange(window: CallChainWindow): { from: string; to: string } {
+  const now = new Date()
+  if (window === 'today') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const end = new Date(start)
+    end.setDate(end.getDate() + 1)
+    return { from: start.toISOString(), to: end.toISOString() }
+  }
+  const from = new Date(now)
+  if (window === '24h') from.setHours(from.getHours() - 24)
+  if (window === '7d') from.setDate(from.getDate() - 7)
+  if (window === '30d') from.setDate(from.getDate() - 30)
+  return { from: from.toISOString(), to: now.toISOString() }
+}
+
+export const callChainApi = {
+  list: (filter: CallChainFilter) =>
+    request<CallChainList>(`/call-chain${query({ ...filter })}`),
+  stats: (from?: string, to?: string) =>
+    request<CallChainStats>(`/call-chain/stats${query({ from, to })}`),
+  detail: (callId: string) => request<CallChainDetail>(`/call-chain/${callId}`),
+}
+
+export const CALL_CHAIN_KEY = ['call-chain']
+
+export function useCallChainList(filter: CallChainFilter) {
+  return useQuery({
+    queryKey: [...CALL_CHAIN_KEY, 'list', filter],
+    queryFn: () => callChainApi.list(filter),
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useCallChainStats(from?: string, to?: string) {
+  return useQuery({
+    queryKey: [...CALL_CHAIN_KEY, 'stats', from, to],
+    queryFn: () => callChainApi.stats(from, to),
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useCallChain(callId: string) {
+  return useQuery({
+    queryKey: [...CALL_CHAIN_KEY, 'detail', callId],
+    queryFn: () => callChainApi.detail(callId),
+    // A call that has no projection yet will keep answering 404; do not make
+    // the page sit on Loading for the query client's retry delay before saying
+    // so.
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 1,
+  })
+}
+
+/** A compact duration for a millisecond measurement, preserving the first
+ * tenth of a second for the "first media" / "first model audio" numbers that
+ * are the whole point of this screen. */
+export function formatMs(value?: number | null): string {
+  if (value == null) return '—'
+  if (value < 1000) return `${Math.round(value)} ms`
+  return `${(value / 1000).toFixed(1)} s`
+}
+
+/** Stable descending distribution rows for the small share lists. */
+export function distributionRows(map?: Record<string, number>): Array<[string, number]> {
+  if (!map) return []
+  return Object.entries(map).toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+}

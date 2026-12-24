@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package callchain
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+func testCallID() uuid.UUID {
+	return uuid.MustParse(parserTestCallID)
+}
+
+func testCDR(callID uuid.UUID, started time.Time, botSec, queueWaitSec int) *CDR {
+	return &CDR{
+		CallID: callID, StartedAt: started, AnsweredAt: started,
+		EndedAt:  started.Add(time.Duration(botSec+queueWaitSec+5) * time.Second),
+		CallType: "INBOUND", FromNumber: "2123", ToNumber: "8003", DID: "8003",
+		Status: "ANSWERED", HangupCause: "NORMAL_CLEARING",
+		BotSec: botSec, QueueWaitSec: queueWaitSec, TotalSec: botSec + queueWaitSec + 5,
+	}
+}
+
+func testEvent(code, stage string, at time.Time, attrs map[string]any) Event {
+	return Event{
+		CallID: testCallID(), Key: code + "@" + at.Format(time.RFC3339Nano),
+		OccurredAt: at, Code: code, Stage: stage, Source: "AICC", Attributes: attrs,
+	}
+}
+
+func TestBuildSummaryDiagnosesOpeningBeforeMediaAndKeepsBackofficeSeparate(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 5, 53, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 30, 0)
+	events := []Event{
+		testEvent(EventOpeningBeforeMedia, StageMedia, base.Add(1346*time.Millisecond),
+			map[string]any{"answerToFirstAudioMs": 1346}),
+		testEvent(EventFirstMedia, StageMedia, base.Add(7204*time.Millisecond),
+			map[string]any{"answerToFirstMediaMs": 7204}),
+		testEvent(EventProviderNoResponse, StageAI, base.Add(10*time.Second),
+			map[string]any{"waitedMs": 3000}),
+		testEvent(EventCallerLegEnded, StageHangup, base.Add(30*time.Second), nil),
+		testEvent(EventRClawSync, StagePostCall, base.Add(31*time.Second),
+			map[string]any{"result": "UNKNOWN", "reason": "HTTP 500", "callbackCount": 1}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeMediaNoInboundBeforeOpening {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeMediaNoInboundBeforeOpening)
+	}
+	if summary.PrimaryProblemDomain != DomainMediaPath {
+		t.Fatalf("primary domain = %q, want %q", summary.PrimaryProblemDomain, DomainMediaPath)
+	}
+	if summary.Verdict != VerdictDegraded {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictDegraded)
+	}
+	if summary.Outcome != OutcomeAIHandled {
+		t.Fatalf("outcome = %q, want %q", summary.Outcome, OutcomeAIHandled)
+	}
+	if summary.HangupParty != HangupCaller {
+		t.Fatalf("hangup party = %q, want %q", summary.HangupParty, HangupCaller)
+	}
+	if summary.SlowestStage != SlowestFirstMedia || summary.SlowestMs != 7204 {
+		t.Fatalf("slowest stage = %s/%d, want %s/7204", summary.SlowestStage, summary.SlowestMs, SlowestFirstMedia)
+	}
+	if summary.FirstMediaMs == nil || *summary.FirstMediaMs != 7204 {
+		t.Fatalf("firstMediaMs = %v, want 7204", summary.FirstMediaMs)
+	}
+	if summary.OpeningAudioMs == nil || *summary.OpeningAudioMs != 1346 {
+		t.Fatalf("openingAudioMs = %v, want 1346", summary.OpeningAudioMs)
+	}
+	if !summary.HasUserImpact || !summary.HasBackofficeImpact {
+		t.Fatalf("impact flags = user:%v backoffice:%v, want both true", summary.HasUserImpact, summary.HasBackofficeImpact)
+	}
+	if !hasAnomaly(anomalies, CodeMediaFirstMediaDelay) || !hasAnomaly(anomalies, CodeAIProviderNoResponse) ||
+		!hasAnomaly(anomalies, CodeRClawSyncFailed) {
+		t.Fatalf("anomalies = %v, want media, provider and RClaw codes", anomalyCodes(anomalies))
+	}
+}
+
+func TestBuildSummaryTreatsAnUpstreamSIPFailureAsOutage(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 0, 49, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 60, 0)
+	events := []Event{
+		testEvent(EventPartyStateChanged, StageHangup, base.Add(60*time.Second),
+			map[string]any{"state": "RELEASED", "cause": "NORMAL_TEMPORARY_FAILURE"}),
+		testEvent(EventCallerLegEnded, StageHangup, base.Add(60*time.Second), nil),
+	}
+	summary, _ := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeSIPUpstreamFailure {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeSIPUpstreamFailure)
+	}
+	if summary.Verdict != VerdictNoService || summary.Outcome != OutcomeFailed {
+		t.Fatalf("verdict/outcome = %s/%s, want %s/%s", summary.Verdict, summary.Outcome, VerdictNoService, OutcomeFailed)
+	}
+	if summary.HangupParty != HangupUpstream {
+		t.Fatalf("hangup party = %q, want %q", summary.HangupParty, HangupUpstream)
+	}
+	if summary.HangupCause != "NORMAL_TEMPORARY_FAILURE" {
+		t.Fatalf("hangup cause = %q, want NORMAL_TEMPORARY_FAILURE", summary.HangupCause)
+	}
+}
+
+func TestBuildSummaryMarksARefusedTransferAsAnExperienceProblem(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 0, 49, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 10, 0)
+	events := []Event{
+		testEvent(EventTransferFailed, StageQueue, base.Add(10*time.Second),
+			map[string]any{"message": "transfer refused: the queue is disabled"}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeTransferFailed {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeTransferFailed)
+	}
+	if summary.Verdict != VerdictDegraded {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictDegraded)
+	}
+	if summary.Outcome != OutcomeTransferMissed {
+		t.Fatalf("outcome = %q, want %q", summary.Outcome, OutcomeTransferMissed)
+	}
+	if !summary.TransferAttempted || !hasAnomaly(anomalies, CodeTransferFailed) {
+		t.Fatalf("transfer attempt/anomalies = %v / %v", summary.TransferAttempted, anomalyCodes(anomalies))
+	}
+}
+
+func TestBuildSummaryCallsAnUnansweredQueueTransferAnOutage(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 0, 49, 0, time.UTC)
+	callID := testCallID()
+	cdr := testCDR(callID, base, 15, 77)
+	queueEvents := []QueueEvent{
+		{OccurredAt: base.Add(15 * time.Second), QueueID: uuid.New(), Event: "JOINED"},
+		{OccurredAt: base.Add(92 * time.Second), QueueID: uuid.New(), Event: "ABANDONED", WaitMs: 77000},
+	}
+	events := []Event{
+		testEvent(EventTransferToQueue, StageQueue, base.Add(15*time.Second),
+			map[string]any{"queue": "gsdjdHotel"}),
+	}
+	summary, anomalies := BuildSummary(callID, events, cdr, queueEvents)
+	if summary.PrimaryIssueCode != CodeQueueNoOffer {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeQueueNoOffer)
+	}
+	if summary.Verdict != VerdictNoService || summary.Outcome != OutcomeTransferMissed {
+		t.Fatalf("verdict/outcome = %s/%s, want %s/%s", summary.Verdict, summary.Outcome, VerdictNoService, OutcomeTransferMissed)
+	}
+	if summary.HangupParty != HangupCaller {
+		t.Fatalf("hangup party = %q, want %q", summary.HangupParty, HangupCaller)
+	}
+	if !summary.TransferAttempted || summary.HumanAnswered {
+		t.Fatalf("transfer/human = %v/%v, want true/false", summary.TransferAttempted, summary.HumanAnswered)
+	}
+	if summary.QueueWaitSec != 77 {
+		t.Fatalf("queue wait = %d, want 77", summary.QueueWaitSec)
+	}
+	if !hasAnomaly(anomalies, CodeQueueWaitLong) {
+		t.Fatalf("anomalies = %v, want the long-wait observation too", anomalyCodes(anomalies))
+	}
+}
+
+func TestBuildSummaryDoesNotRaiseACallVerdictForABackofficeFailure(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 0, 49, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 20, 0)
+	events := []Event{
+		testEvent(EventRClawSync, StagePostCall, base.Add(1*time.Minute),
+			map[string]any{"result": "UNKNOWN", "reason": "HTTP 500"}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeRClawSyncFailed {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeRClawSyncFailed)
+	}
+	if summary.Verdict != VerdictBackofficeOnly {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictBackofficeOnly)
+	}
+	if summary.HasUserImpact || !summary.HasBackofficeImpact {
+		t.Fatalf("impact flags = user:%v backoffice:%v, want false/true", summary.HasUserImpact, summary.HasBackofficeImpact)
+	}
+	if summary.Outcome != OutcomeAIHandled {
+		t.Fatalf("outcome = %q, want %q", summary.Outcome, OutcomeAIHandled)
+	}
+	if len(anomalies) != 1 {
+		t.Fatalf("anomaly count = %d, want 1", len(anomalies))
+	}
+}
+
+func TestBuildSummaryUsesTheOpeningTurnOnlyAsTheBaselineForTheFirstReply(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 6, 0, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 10, 0)
+	events := []Event{
+		testEvent(EventModelResponseStarted, StageAI, base.Add(1*time.Second), map[string]any{"turn": 1}),
+		testEvent(EventCallerTranscript, StageAI, base.Add(5*time.Second), map[string]any{"textLength": 2}),
+		testEvent(EventModelResponseStarted, StageAI, base.Add(6*time.Second), map[string]any{"turn": 2}),
+		testEvent(EventTurnLatency, StageAI, base.Add(6400*time.Millisecond), map[string]any{"totalMs": 2500}),
+	}
+	summary, _ := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.FirstModelResponseAt == nil || !summary.FirstModelResponseAt.Equal(base.Add(6*time.Second)) {
+		t.Fatalf("firstModelResponseAt = %v, want %v", summary.FirstModelResponseAt, base.Add(6*time.Second))
+	}
+	if summary.FirstModelReplyAt == nil || !summary.FirstModelReplyAt.Equal(base.Add(6400*time.Millisecond)) {
+		t.Fatalf("firstModelReplyAt = %v, want %v", summary.FirstModelReplyAt, base.Add(6400*time.Millisecond))
+	}
+	if summary.FirstModelReplyMs == nil || *summary.FirstModelReplyMs != 2500 {
+		t.Fatalf("firstModelReplyMs = %v, want 2500", summary.FirstModelReplyMs)
+	}
+}
+
+func TestBuildSummaryDistinguishesCDROnlyDataFromANormalCall(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 6, 0, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 10, 0)
+	summary, anomalies := BuildSummary(testCallID(), nil, cdr, nil)
+	if summary.Verdict != VerdictDataIncomplete || summary.DataQuality != DataQualityCDROnly {
+		t.Fatalf("verdict/quality = %s/%s, want %s/%s", summary.Verdict, summary.DataQuality, VerdictDataIncomplete, DataQualityCDROnly)
+	}
+	if len(anomalies) != 0 {
+		t.Fatalf("anomalies = %v, want none", anomalyCodes(anomalies))
+	}
+}
+
+func TestBuildSummaryLeavesAHealthyCallNormal(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 6, 0, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 10, 0)
+	events := []Event{testEvent(EventCallInvited, StageCall, base, nil)}
+	summary, _ := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.Verdict != VerdictNormal {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNormal)
+	}
+	if summary.PrimaryIssueCode != "" {
+		t.Fatalf("primary issue = %q, want empty", summary.PrimaryIssueCode)
+	}
+}
+
+func hasAnomaly(anomalies []Anomaly, code string) bool {
+	for _, anomaly := range anomalies {
+		if anomaly.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func anomalyCodes(anomalies []Anomaly) []string {
+	out := make([]string, 0, len(anomalies))
+	for _, anomaly := range anomalies {
+		out = append(out, anomaly.Code)
+	}
+	return out
+}

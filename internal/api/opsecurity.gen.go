@@ -176,6 +176,21 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{},
 		KeyScopes:     []string{},
 	},
+	"GET /call-chain": {
+		OperationID:   "listCallChain",
+		SessionScopes: []string{"history:read:all"},
+		KeyScopes:     []string{"history:read:all"},
+	},
+	"GET /call-chain/stats": {
+		OperationID:   "getCallChainStats",
+		SessionScopes: []string{"history:read:all"},
+		KeyScopes:     []string{"history:read:all"},
+	},
+	"GET /call-chain/{callId}": {
+		OperationID:   "getCallChain",
+		SessionScopes: []string{"history:read:all"},
+		KeyScopes:     []string{"history:read:all"},
+	},
 	"GET /callback-reconciliations": {
 		OperationID:   "listCallbackReconciliations",
 		SessionScopes: []string{"audit:read"},

@@ -532,6 +532,7 @@ func apiDeps(
 	sipSessions httpapi.SIPSessionService,
 	postCall httpapi.PostCallTranscriber,
 	hotelDelivery *keenon.Dispatch,
+	callChain httpapi.CallChainService,
 	spa http.Handler,
 ) httpapi.Deps {
 	return httpapi.Deps{
@@ -560,6 +561,7 @@ func apiDeps(
 		SIPSessions:    sipSessions,
 		PostCall:       postCall,
 		HotelDelivery:  hotelDelivery,
+		CallChain:      callChain,
 		SPA:            spa,
 	}
 }

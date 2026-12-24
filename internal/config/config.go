@@ -351,6 +351,15 @@ type Config struct {
 	// LogDir receives one log file per process start, named by start time,
 	// so any run can be analysed after the fact. Empty disables the file.
 	LogDir string
+	// CallChainEnabled turns on the side-channel call-chain importer. It reads
+	// the application log directory and the ledger into its own tables; it does
+	// not sit on the call path. Off leaves the existing experience untouched.
+	CallChainEnabled bool
+	// CallChainLookback is how far back the first importer pass scans logs and
+	// CDRs. Later passes continue from persisted cursors.
+	CallChainLookback time.Duration
+	// CallChainInterval is the importer's polling period.
+	CallChainInterval time.Duration
 	// SwitchDialplanDir is AICC_DIALPLAN_DIR: a read-only directory holding
 	// the switch's dialplan tree. The SIP screen parses it; empty or missing
 	// means the screen says the dialplan is unavailable rather than inventing
@@ -641,6 +650,9 @@ func Load() (Config, error) {
 		SecureCookies:                 envBool("AICC_SECURE_COOKIES", false),
 		LogLevel:                      env("AICC_LOG_LEVEL", "info"),
 		LogDir:                        env("AICC_LOG_DIR", "logs"),
+		CallChainEnabled:              envBool("AICC_CALL_CHAIN_ENABLED", true),
+		CallChainLookback:             envDuration("AICC_CALL_CHAIN_LOOKBACK", 7*24*time.Hour),
+		CallChainInterval:             envDuration("AICC_CALL_CHAIN_INTERVAL", 30*time.Second),
 		SwitchDialplanDir:             env("AICC_DIALPLAN_DIR", "/etc/aicc/dialplan"),
 		SwitchDialplanSiteDir:         env("AICC_DIALPLAN_SITE_DIR", "/etc/aicc/dialplan-site"),
 		OTLPEndpoint:                  env("AICC_OTLP_ENDPOINT", ""),
@@ -697,6 +709,12 @@ func (c Config) validate() error {
 	}
 	if c.SystemLogsPort < 0 || c.SystemLogsPort > 65535 {
 		errs = append(errs, fmt.Errorf("AICC_SYSTEM_LOGS_PORT must be between 0 and 65535, got %d", c.SystemLogsPort))
+	}
+	if c.CallChainLookback <= 0 {
+		errs = append(errs, fmt.Errorf("AICC_CALL_CHAIN_LOOKBACK must be above 0, got %s", c.CallChainLookback))
+	}
+	if c.CallChainInterval < time.Second {
+		errs = append(errs, fmt.Errorf("AICC_CALL_CHAIN_INTERVAL must be at least 1s, got %s", c.CallChainInterval))
 	}
 	// Caught here rather than in the browser. A phone is handed this URL and
 	// has nowhere to go with a value that is not a WebSocket one; the failure
