@@ -57,6 +57,74 @@ func TestParseLogLineMapsMediaNeverStarted(t *testing.T) {
 	}
 }
 
+func TestParseLogLineMapsDroppedModelAudio(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 15, logLine(t,
+		`"level":"WARN","msg":"dropped model audio: the send queue is full","callId":"`+
+			parserTestCallID+`"`))
+	if !ok {
+		t.Fatal("dropped model audio was dropped")
+	}
+	if event.Code != EventModelAudioDropped || event.Stage != StageMedia {
+		t.Fatalf("event = %s/%s, want %s/%s", event.Code, event.Stage, EventModelAudioDropped, StageMedia)
+	}
+	if event.SourceRole != "AI_UAS" || event.TargetRole != "CALLER" || event.Transport != "RTP" {
+		t.Fatalf("direction = %s -> %s over %s, want AI_UAS -> CALLER over RTP",
+			event.SourceRole, event.TargetRole, event.Transport)
+	}
+}
+
+func TestParseLogLineMapsCallerChannelStampFailure(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 16, logLine(t,
+		`"level":"WARN","msg":"could not stamp the caller's channel","callId":"`+
+			parserTestCallID+`","variable":"aicc_flow_id","error":"uuid_setvar 1 aicc_flow_id x: esl link down"`))
+	if !ok {
+		t.Fatal("caller channel stamp failure was dropped")
+	}
+	if event.Code != EventServiceRestartCall || event.Stage != StageCall {
+		t.Fatalf("event = %s/%s, want %s/%s", event.Code, event.Stage, EventServiceRestartCall, StageCall)
+	}
+	if event.SourceRole != "AICC" || event.TargetRole != "FS" || event.Transport != "ESL" {
+		t.Fatalf("direction = %s -> %s over %s, want AICC -> FS over ESL",
+			event.SourceRole, event.TargetRole, event.Transport)
+	}
+	if got := attrString(event, "variable"); got != "aicc_flow_id" {
+		t.Fatalf("variable = %q, want aicc_flow_id", got)
+	}
+	if got := attrString(event, "error"); got != "uuid_setvar 1 aicc_flow_id x: esl link down" {
+		t.Fatalf("error = %q", got)
+	}
+}
+
+func TestParseLogLineMapsAQuotaFailureOfTheModelSession(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 17, logLine(t,
+		`"level":"ERROR","msg":"ai call could not run","callId":"`+parserTestCallID+
+			`","error":"aicall: start model: session rejected: websocket: close 1007: Allocated quota exceeded, please increase your quota limit."`))
+	if !ok {
+		t.Fatal("quota failure was dropped")
+	}
+	if event.Code != EventAIModelTPMLimit || event.Stage != StageAI {
+		t.Fatalf("event = %s/%s, want %s/%s", event.Code, event.Stage, EventAIModelTPMLimit, StageAI)
+	}
+	if got := attrString(event, "error"); got != "aicall: start model: session rejected: websocket: close 1007: Allocated quota exceeded, please increase your quota limit." {
+		t.Fatalf("error = %q", got)
+	}
+}
+
+func TestParseLogLineKeepsANonQuotaStartFailureUnclassified(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 18, logLine(t,
+		`"level":"ERROR","msg":"ai call could not run","callId":"`+parserTestCallID+
+			`","error":"aicall: start model: dial tcp: lookup dashscope.aliyuncs.com: i/o timeout"`))
+	if !ok {
+		t.Fatal("start failure was dropped")
+	}
+	if event.Code != EventAICError {
+		t.Fatalf("code = %s, want %s", event.Code, EventAICError)
+	}
+	if got := attrString(event, "error"); got != "aicall: start model: dial tcp: lookup dashscope.aliyuncs.com: i/o timeout" {
+		t.Fatalf("error = %q", got)
+	}
+}
+
 func TestParseLogLineKeepsTheBeforeMediaWarning(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 4, logLine(t,
 		`"level":"WARN","msg":"first bot audio queued before any inbound media: the caller cannot have heard it","callId":"`+
