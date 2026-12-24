@@ -494,6 +494,7 @@
       "BUSY": "Busy"
     },
     "startedAt": "Started",
+    "callId": "Call ID",
     "from": "From",
     "to": "To",
     "did": "DID",
