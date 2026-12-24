@@ -157,8 +157,9 @@ describe('CDR explorer on a call the platform placed', () => {
 
     const row = screen.getAllByRole('row')[1]
     const cells = within(row).getAllByRole('cell')
-    expect(cells[1]).toHaveTextContent('100200')
-    expect(cells[2]).toHaveTextContent('13800000000')
+    expect(cells[1]).toHaveTextContent(id(1))
+    expect(cells[2]).toHaveTextContent('100200')
+    expect(cells[3]).toHaveTextContent('13800000000')
 
     fireEvent.change(screen.getByPlaceholderText(/number/i), { target: { value: '13800' } })
     await waitFor(() =>
