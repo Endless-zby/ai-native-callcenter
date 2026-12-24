@@ -728,8 +728,8 @@
       "SYSTEM": "系统"
     },
     "codes": {
-      "MEDIA_NO_INBOUND_BEFORE_OPENING": "首媒体未建立，开场白听不到",
-      "MEDIA_NEVER_STARTED": "30秒听不到话机声音",
+      "MEDIA_NO_INBOUND_BEFORE_OPENING": "ai开场白说完了，用户没听到",
+      "MEDIA_NEVER_STARTED": "AI 30秒听不到话机声音",
       "MEDIA_FIRST_MEDIA_DELAY": "首媒体延迟",
       "MEDIA_RTP_LOSS": "RTP 媒体丢帧",
       "MODEL_AUDIO_DROPPED": "客户听到缺字、断句",
@@ -759,7 +759,7 @@
       "CALL_INVITED": "收到呼叫邀请",
       "RTP_STARTED": "RTP 已启动",
       "FIRST_MEDIA": "首次收到主叫媒体",
-      "MEDIA_NEVER_STARTED": "30秒听不到话机声音",
+      "MEDIA_NEVER_STARTED": "AI 30秒听不到话机声音",
       "FIRST_BOT_AUDIO": "首次播放机器人音频",
       "OPENING_BEFORE_MEDIA": "开场白早于媒体到达",
       "AI_CONVERSATION_STARTED": "AI 对话开始",

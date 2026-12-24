@@ -61,7 +61,7 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "5"
+	RuleVersion = "6"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
@@ -113,12 +113,12 @@ type Definition struct {
 
 var catalog = map[string]Definition{
 	CodeMediaNoInboundBeforeOpening: {
-		Code: CodeMediaNoInboundBeforeOpening, Title: "开场播放时主叫侧媒体尚未建立",
+		Code: CodeMediaNoInboundBeforeOpening, Title: "ai开场白说完了，用户没听到",
 		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityError,
 		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeMediaNeverStarted: {
-		Code: CodeMediaNeverStarted, Title: "30秒听不到话机声音",
+		Code: CodeMediaNeverStarted, Title: "AI 30秒听不到话机声音",
 		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityError,
 		UserImpact: ImpactOutage, ProblemDomain: DomainMediaPath, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},

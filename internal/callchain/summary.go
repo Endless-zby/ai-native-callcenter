@@ -357,11 +357,11 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 		switch event.Code {
 		case EventOpeningBeforeMedia:
 			add(CodeMediaNoInboundBeforeOpening, event.OccurredAt,
-				fmt.Sprintf("首媒体延迟 %s，开场白在媒体到达前已播放", formatMillis(summary.FirstMediaMs)),
+				"ai开场白说完了，用户没听到",
 				map[string]any{"firstMediaMs": summary.FirstMediaMs, "openingAudioMs": summary.OpeningAudioMs})
 		case EventMediaNeverStarted:
 			add(CodeMediaNeverStarted, event.OccurredAt,
-				"30秒听不到话机声音",
+				"AI 30秒听不到话机声音",
 				map[string]any{"waitedMs": attrInt(event, "waitedMs")})
 		case EventFirstMedia:
 			if summary.FirstMediaMs != nil && *summary.FirstMediaMs > FirstMediaSlowMs {
@@ -436,7 +436,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 		case EventAICWarning:
 			if attrString(event, "message") == "media never started" {
 				add(CodeMediaNeverStarted, event.OccurredAt,
-					"30秒听不到话机声音",
+					"AI 30秒听不到话机声音",
 					map[string]any{"message": attrString(event, "message")})
 			} else {
 				add(CodeUnclassifiedWarning, event.OccurredAt,
