@@ -3750,6 +3750,7 @@ export interface components {
             missedReason?: string;
             hangupParty?: string;
             hangupCause?: string;
+            hangupSipStatus?: number;
             transferAttempted?: boolean;
             humanAnswered?: boolean;
             /** Format: date-time */
@@ -3785,6 +3786,8 @@ export interface components {
                 [key: string]: unknown;
             };
             abnormalCount: number;
+            warnCount?: number;
+            errorCount?: number;
             highestSeverity?: string;
             abnormalCodes?: string[];
             abnormalCategories?: string[];

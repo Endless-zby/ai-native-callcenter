@@ -57,3 +57,25 @@ func TestStateDiagnosticsPreserveTransitionAndNoOp(t *testing.T) {
 		t.Fatalf("state correlation = %v", record)
 	}
 }
+
+func TestPartyStateLogCarriesTheSwitchSIPStatus(t *testing.T) {
+	var output bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	callID, partyID := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	callActor := &actor{registry: NewRegistry(nil), call: NewCall(callID, events.CallTypeInbound, time.Now())}
+	party := &Party{
+		PartyID: partyID, ChannelID: partyID.String(), State: PartyTalking,
+		ReleaseCause: "NORMAL_TEMPORARY_FAILURE", SIPStatus: 503, EndedBy: EndedByPeer,
+	}
+	callActor.transition(party, TriggerRelease, SwitchEvent{OccurredAt: time.Now()}, events.TypePartyReleased)
+	var record map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &record); err != nil {
+		t.Fatal(err)
+	}
+	if record["cause"] != "NORMAL_TEMPORARY_FAILURE" ||
+		record["sipStatus"] != float64(503) || record["endedBy"] != "PEER" {
+		t.Fatalf("switch release fields = %v", record)
+	}
+}

@@ -22,6 +22,7 @@ const summary: CallChainSummary = {
   isContained: false,
   hangupParty: 'CALLER',
   hangupCause: 'NORMAL_CLEARING',
+  hangupSipStatus: 503,
   transferAttempted: false,
   humanAnswered: false,
   queueWaitSec: 0,
@@ -38,6 +39,8 @@ const summary: CallChainSummary = {
   primaryUserImpact: 'DEGRADED',
   primaryConfidence: 'HIGH',
   abnormalCount: 3,
+  warnCount: 1,
+  errorCount: 2,
   highestSeverity: 'ERROR',
   abnormalCodes: ['MEDIA_NO_INBOUND_BEFORE_OPENING', 'MEDIA_FIRST_MEDIA_DELAY', 'AI_PROVIDER_NO_RESPONSE'],
   abnormalCategories: ['MEDIA', 'AI'],
@@ -88,6 +91,17 @@ const events: CallChainEvent[] = [
     targetRole: 'AI_UAS',
     transport: 'RTP',
   },
+  {
+    occurredAt: '2026-12-23T09:06:30Z',
+    stage: 'HANGUP',
+    eventCode: 'PARTY_STATE_CHANGED',
+    source: 'FS',
+    sourceRole: 'FS',
+    targetRole: 'AICC',
+    transport: 'ESL',
+    status: 'RELEASED',
+    attributes: { cause: 'NORMAL_TEMPORARY_FAILURE', sipStatus: 503 },
+  },
 ]
 
 const anomalies: CallChainAnomaly[] = [
@@ -124,12 +138,17 @@ describe('call-chain overview', () => {
     renderApp('/admin/call-chain', backend())
 
     expect((await screen.findAllByText('Opening played before inbound media')).length).toBeGreaterThan(0)
+    expect(await screen.findByText(callId)).toBeInTheDocument()
     expect(screen.getByText('First media 7.2 s')).toBeInTheDocument()
     expect(screen.getAllByText('Media 7.2 s').length).toBeGreaterThan(0)
     expect(screen.getByText('Model 3.8 s')).toBeInTheDocument()
     expect(screen.getByText('AI 00:30 · Human 00:00')).toBeInTheDocument()
     expect(screen.getAllByText('No transfer').length).toBeGreaterThan(0)
     expect(screen.getAllByText('User impact').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Errors: 2').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Warnings: 1').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('100% · 1 call').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
   })
 
   it('sends verdict, issue and call-id filters to the server', async () => {
@@ -179,6 +198,24 @@ describe('call-chain overview', () => {
       expect(app.router.state.location.pathname).toBe(`/admin/call-chain/${callId}`),
     )
   })
+
+  it('filters the list when a primary issue is clicked', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+    const issue = await screen.findByRole('button', {
+      name: 'Filter by Opening played before inbound media',
+    })
+    fireEvent.click(issue)
+    await waitFor(() => {
+      expect(app.backend.requests.some((request) => {
+        const url = new URL(request.path, 'http://x')
+        return url.pathname === '/call-chain'
+          && url.searchParams.get('primaryIssueCode') === 'MEDIA_NO_INBOUND_BEFORE_OPENING'
+      })).toBe(true)
+    })
+    expect(screen.getByLabelText('Primary issue'))
+      .toHaveValue('MEDIA_NO_INBOUND_BEFORE_OPENING')
+  })
 })
 
 describe('call-chain detail', () => {
@@ -188,6 +225,8 @@ describe('call-chain detail', () => {
     expect(await screen.findByText('First media 7.2 s')).toBeInTheDocument()
     expect(screen.getByText('Opening before media')).toBeInTheDocument()
     expect(screen.getByText('The opening played before any inbound media.')).toBeInTheDocument()
+    expect(screen.getByText('NORMAL_TEMPORARY_FAILURE')).toBeInTheDocument()
+    expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'Open CDR, recording and transcript' }))
       .toHaveAttribute('href', `/admin/cdr/${callId}`)
     expect(screen.getByText('Inbound')).toBeInTheDocument()

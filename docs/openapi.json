@@ -13183,6 +13183,9 @@
           "hangupCause": {
             "type": "string"
           },
+          "hangupSipStatus": {
+            "type": "integer"
+          },
           "transferAttempted": {
             "type": "boolean"
           },
@@ -13267,6 +13270,12 @@
             "additionalProperties": true
           },
           "abnormalCount": {
+            "type": "integer"
+          },
+          "warnCount": {
+            "type": "integer"
+          },
+          "errorCount": {
             "type": "integer"
           },
           "highestSeverity": {
