@@ -61,7 +61,7 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "6"
+	RuleVersion = "7"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
@@ -158,7 +158,7 @@ var catalog = map[string]Definition{
 		UserImpact: ImpactDegraded, ProblemDomain: DomainAIModel, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeAIModelTPMLimit: {
-		Code: CodeAIModelTPMLimit, Title: "模型tpm超限制",
+		Code: CodeAIModelTPMLimit, Title: "模型TPM超过阈值",
 		Category: "AI", Stage: StageAI, Source: "PROVIDER", Severity: SeverityError,
 		UserImpact: ImpactOutage, ProblemDomain: DomainAIModel, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},

@@ -113,7 +113,7 @@ The first catalog covers:
   the model-audio send queue dropped frames (`客户听到缺字、断句`);
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim, and
-  `AI_MODEL_TPM_LIMIT` (`模型tpm超限制`) when a model session is refused for
+  `AI_MODEL_TPM_LIMIT` (`模型TPM超过阈值`) when a model session is refused for
   quota;
 - switch/queue: upstream SIP/FS failure, transfer failed or refused, transfer
   never offered, long queue wait; an upstream release cause that did not decide
