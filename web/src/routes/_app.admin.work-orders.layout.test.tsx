@@ -1,8 +1,9 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { describe } from 'vitest'
 
-import type { WorkOrder } from '@/lib/workorders'
+import type { WorkOrder, WorkOrderRemoteTask } from '@/lib/workorders'
 import { renderApp, waitForRows } from '@/test/app'
+import { expectDialogFits } from '@/test/dialog-layout'
 import { asciiRun, chineseRun, digits, longUrl } from '@/test/hostile'
 import { expectLayout, layoutTest, restoreLanguage } from '@/test/layout'
 
@@ -12,16 +13,19 @@ const at = '2026-10-20T09:12:00Z'
 function order(n: number, overrides: Partial<WorkOrder> = {}): WorkOrder {
   return {
     id: id(n), callId: id(100 + n), phoneNumber: '+8613800000000',
+    platformId: '711',
     message: 'Please send two bottles of water to room 713.',
     category: 'DELIVERY', status: null, taskStatus: 'IN_PROGRESS',
     robotDeliveryStatus: 'DELIVERING', createdAt: at, ...overrides,
   }
 }
 
-function render(rows: WorkOrder[], role: 'ADMIN' | 'SUPERVISOR' = 'ADMIN') {
+function render(rows: WorkOrder[], tasks: WorkOrderRemoteTask[] = [],
+  role: 'ADMIN' | 'SUPERVISOR' = 'ADMIN') {
   return renderApp('/admin/work-orders', {
     handle: ({ path, method }) => {
       if (method !== 'GET') return undefined
+      if (path.endsWith('/tasks')) return { items: tasks }
       return path.startsWith('/work-orders') ? { items: rows, total: 120 } : undefined
     },
   }, { role })
@@ -49,5 +53,20 @@ describe('work order list with ordinary and hostile input', () => {
     ])
     await waitForRows(3)
     await expectLayout(ctx)
+  })
+
+  layoutTest('admin/work-orders (task dialog)', async (ctx) => {
+    render([order(1)], [{
+      taskId: '2136026271590621184',
+      summary: '0913房送矿泉水1瓶、牙刷1支、牙膏1支、火柴1盒',
+      status: 'DONE',
+      users: ['前台工作机', '方忠菊', '何莹', '杨琴'],
+      createTime: '2026-12-24 17:08:43',
+    }])
+    await loaded(1)
+    fireEvent.click(screen.getByRole('button', { name: /^(Tasks|任务)$/ }))
+    await screen.findByRole('dialog')
+    await screen.findByText('2136026271590621184')
+    expectDialogFits(ctx)
   })
 })

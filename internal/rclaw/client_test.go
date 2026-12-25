@@ -41,6 +41,7 @@ func TestNewClientRequiresTheEndpointURL(t *testing.T) {
 		{"http://jjstest.gzlex.com:20002/api/chat-messages", false},
 		{"https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages", true},
 		{"https://jjstest.gzlex.com:20002/api/chat-messages", true},
+		{"https://jjstest.gzlex.com:20002/api/task/list", false},
 		{"https://airouter.ymtcloud.com/chat?x=1", false},
 		{"https://user:pass@airouter.ymtcloud.com/chat", false},
 		{"airouter.ymtcloud.com/chat", false},
@@ -352,5 +353,108 @@ func TestHTTPErrorLogIsBounded(t *testing.T) {
 	}
 	if record.Msg != "RClaw error response" || !record.IsTruncated || len(record.Body) != maxErrorResponseBytes {
 		t.Fatalf("bounded log = %+v", record)
+	}
+}
+
+func TestTaskListUsesTheEnvironmentEndpointAndQuery(t *testing.T) {
+	workOrderID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+	callID := uuid.MustParse("01a2a74c-ece9-7dbc-8887-81082dac4ba0")
+	const response = `{"success":true,"code":"0","message":"","data":{"records":[{"taskId":"2136026271590621184","summary":"送水","status":"DONE","users":[{"userName":"前台工作机"},{"userName":"方忠菊"}],"createTime":"2026-12-24 17:08:43"}],"total":1}}`
+	for _, tc := range []struct {
+		name, baseURL, wantPath, wantChat string
+	}{
+		{"production", "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+			"/hotelAi/dify/hotel/v2/task/list", "/hotelAi/dify/hotel/v2/chat-messages"},
+		{"test", "https://jjstest.gzlex.com:20002/api/chat-messages", "/api/task/list", "/api/chat-messages"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := NewClient(Config{BaseURL: tc.baseURL})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got *http.Request
+			client.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+				got = r.Clone(r.Context())
+				return jsonResponse(200, response), nil
+			})
+			tasks, err := client.ListTasks(t.Context(), workOrderID, callID, "711")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got == nil || got.Method != http.MethodGet || got.URL.Path != tc.wantPath ||
+				got.URL.Query().Get("source") != sourceTag ||
+				got.URL.Query().Get("sourceId") != callID.String() ||
+				got.URL.Query().Get("channelType") != "hotel" ||
+				got.URL.Query().Get("channelCode") != "711" {
+				t.Fatalf("request = %#v", got)
+			}
+			if len(tasks) != 1 || tasks[0].TaskID != "2136026271590621184" ||
+				!reflect.DeepEqual(tasks[0].Users, []string{"前台工作机", "方忠菊"}) ||
+				tasks[0].CreateTime == nil || *tasks[0].CreateTime != "2026-12-24 17:08:43" {
+				t.Fatalf("tasks = %#v", tasks)
+			}
+			// The chat endpoint itself is unchanged by adding task list support.
+			if client.endpoint != tc.baseURL {
+				t.Fatalf("chat endpoint = %q, want %q", client.endpoint, tc.baseURL)
+			}
+		})
+	}
+}
+
+func TestTaskListLogsTheCompleteInput(t *testing.T) {
+	workOrderID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+	callID := uuid.MustParse("01a2a74c-ece9-7dbc-8887-81082dac4ba0")
+	var output bytes.Buffer
+	client, err := NewClient(Config{
+		BaseURL: "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+		Log:     slog.New(slog.NewJSONHandler(&output, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		return jsonResponse(200, `{"success":true,"code":"0","data":{"records":[]}}`), nil
+	})
+	if _, err := client.ListTasks(t.Context(), workOrderID, callID, "711"); err != nil {
+		t.Fatal(err)
+	}
+	var record struct {
+		Msg         string `json:"msg"`
+		WorkOrderID string `json:"workOrderId"`
+		URL         string `json:"url"`
+		Source      string `json:"source"`
+		SourceID    string `json:"sourceId"`
+		ChannelType string `json:"channelType"`
+		ChannelCode string `json:"channelCode"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
+		t.Fatalf("decode log: %v (%s)", err, output.String())
+	}
+	if record.Msg != "RClaw task list request" || record.WorkOrderID != workOrderID.String() ||
+		record.SourceID != callID.String() || record.Source != sourceTag ||
+		record.ChannelType != "hotel" || record.ChannelCode != "711" ||
+		!strings.Contains(record.URL, "sourceId="+callID.String()) ||
+		!strings.Contains(record.URL, "channelCode=711") {
+		t.Fatalf("log = %+v", record)
+	}
+}
+
+func TestTaskListErrorsOnFailedEnvelopeAndHTTPError(t *testing.T) {
+	client, err := NewClient(Config{BaseURL: "https://jjstest.gzlex.com:20002/api/chat-messages"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, response := range map[string]*http.Response{
+		"failed envelope": jsonResponse(200, `{"success":false,"code":"-500","message":"bad"}`),
+		"http 500":        jsonResponse(500, `{"message":"boom"}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+				return response, nil
+			})
+			if _, err := client.ListTasks(t.Context(), uuid.New(), uuid.New(), "711"); err == nil {
+				t.Fatal("expected an error")
+			}
+		})
 	}
 }

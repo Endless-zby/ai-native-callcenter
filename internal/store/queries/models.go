@@ -173,6 +173,9 @@ type CallChainSummary struct {
 	HasCdr               bool               `json:"hasCdr"`
 	HasRecording         bool               `json:"hasRecording"`
 	UpdatedAt            pgtype.Timestamptz `json:"updatedAt"`
+	WarnCount            int32              `json:"warnCount"`
+	ErrorCount           int32              `json:"errorCount"`
+	HangupSipStatus      int32              `json:"hangupSipStatus"`
 }
 
 type CallPlatformBinding struct {
@@ -786,6 +789,7 @@ type WorkOrder struct {
 	LastAttemptCallID   *uuid.UUID         `json:"lastAttemptCallId"`
 	LastAttemptAt       pgtype.Timestamptz `json:"lastAttemptAt"`
 	LastAttemptStatus   *string            `json:"lastAttemptStatus"`
+	PlatformID          *string            `json:"platformId"`
 }
 
 type WorkOrderGenerationJob struct {

@@ -3,14 +3,18 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/rasonyang/ai-native-callcenter/internal/api"
+	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 )
 
@@ -96,6 +100,121 @@ func TestWorkOrderTaskStatusCallbackUpdatesTheCallsAndKeepsPendingRows(t *testin
 
 type apiSetTaskStatusResult struct {
 	UpdatedWorkOrders int `json:"updatedWorkOrders"`
+}
+
+func stringPtr(value string) *string { return &value }
+
+type fakeWorkOrderTaskSource struct {
+	calls       int
+	workOrderID uuid.UUID
+	callID      uuid.UUID
+	platformID  string
+	tasks       []rclaw.Task
+}
+
+func (f *fakeWorkOrderTaskSource) ListTasks(_ context.Context, workOrderID, callID uuid.UUID,
+	platformID string) ([]rclaw.Task, error) {
+	f.calls++
+	f.workOrderID, f.callID, f.platformID = workOrderID, callID, platformID
+	return f.tasks, nil
+}
+
+func TestWorkOrderTasksUsesTheStoredPlatformAndCallIDs(t *testing.T) {
+	source := &fakeWorkOrderTaskSource{tasks: []rclaw.Task{{
+		TaskID: "2136026271590621184", Summary: stringPtr("送水"), Status: stringPtr("DONE"),
+		Users: []string{"前台工作机", "方忠菊"}, CreateTime: stringPtr("2026-12-24 17:08:43"),
+	}}}
+	f := newFixture(t, func(d *Deps) { d.WorkOrderTasks = source })
+	admin := f.seedAdmin()
+	ctx := t.Context()
+	callID := uuid.Must(uuid.NewV7())
+	if _, err := f.st.Ledger().InsertCallback(ctx, &callID, nil, "13800138000", "送水"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.Pool.Exec(ctx, `INSERT INTO call_platform_bindings (id, platform_id) VALUES ($1, '711')`,
+		callID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.Ledger().EnqueueWorkOrderGeneration(ctx, callID); err != nil {
+		t.Fatal(err)
+	}
+	claim, ok, err := f.st.Ledger().ClaimWorkOrderGeneration(ctx, "test", time.Now().Add(time.Minute), 3)
+	if err != nil || !ok {
+		t.Fatalf("claim = %+v, %v, %v", claim, ok, err)
+	}
+	if _, err := f.st.Ledger().CompleteWorkOrderGeneration(ctx, claim, []store.WorkOrderDraft{{
+		Message: "送水", Category: string(store.WorkOrderCategoryDelivery),
+	}}, "V2", "model"); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := f.st.Ledger().ListWorkOrders(ctx, "", "", 50, 0)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("work orders = %+v, %v", rows, err)
+	}
+	order := rows[0]
+	if order.PlatformID == nil || *order.PlatformID != "711" {
+		t.Fatalf("stored platform = %v", order.PlatformID)
+	}
+	listed := f.do(call{method: http.MethodGet, path: "/work-orders", cookie: admin})
+	if listed.status != http.StatusOK || !strings.Contains(string(listed.body), `"platformId":"711"`) {
+		t.Fatalf("work-order list = %d %s", listed.status, listed.body)
+	}
+
+	response := f.do(call{method: http.MethodGet, path: "/work-orders/" + order.ID.String() + "/tasks",
+		cookie: admin})
+	if response.status != http.StatusOK {
+		t.Fatalf("task list: %d %s", response.status, response.body)
+	}
+	if source.calls != 1 || source.workOrderID != order.ID || source.callID != callID ||
+		source.platformID != "711" {
+		t.Fatalf("task source called with %+v", source)
+	}
+	var list api.WorkOrderTaskList
+	if err := json.Unmarshal(response.body, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Items) != 1 || list.Items[0].TaskID != "2136026271590621184" ||
+		!reflect.DeepEqual(list.Items[0].Users, []string{"前台工作机", "方忠菊"}) {
+		t.Fatalf("task list = %+v", list)
+	}
+}
+
+func TestWorkOrderTasksRejectsAMissingPlatformWithoutCallingTheUpstream(t *testing.T) {
+	source := &fakeWorkOrderTaskSource{}
+	f := newFixture(t, func(d *Deps) { d.WorkOrderTasks = source })
+	admin := f.seedAdmin()
+	ctx := t.Context()
+	callID := uuid.Must(uuid.NewV7())
+	if _, err := f.st.Ledger().InsertCallback(ctx, &callID, nil, "13800138000", "送水"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.Ledger().EnqueueWorkOrderGeneration(ctx, callID); err != nil {
+		t.Fatal(err)
+	}
+	claim, ok, err := f.st.Ledger().ClaimWorkOrderGeneration(ctx, "test", time.Now().Add(time.Minute), 3)
+	if err != nil || !ok {
+		t.Fatalf("claim = %+v, %v, %v", claim, ok, err)
+	}
+	if _, err := f.st.Ledger().CompleteWorkOrderGeneration(ctx, claim, []store.WorkOrderDraft{{
+		Message: "送水", Category: string(store.WorkOrderCategoryDelivery),
+	}}, "V2", "model"); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := f.st.Ledger().ListWorkOrders(ctx, "", "", 50, 0)
+	if err != nil || len(rows) != 1 || rows[0].PlatformID != nil {
+		t.Fatalf("work orders = %+v, %v", rows, err)
+	}
+	response := f.do(call{method: http.MethodGet, path: "/work-orders/" + rows[0].ID.String() + "/tasks",
+		cookie: admin})
+	if response.status != http.StatusConflict || source.calls != 0 {
+		t.Fatalf("task list = %d %s, fake calls = %d", response.status, response.body, source.calls)
+	}
+
+	other := f.do(call{method: http.MethodGet, path: "/work-orders/" + uuid.NewString() + "/tasks",
+		cookie: admin})
+	if other.status != http.StatusNotFound {
+		t.Fatalf("unknown work order = %d %s", other.status, other.body)
+	}
 }
 
 func TestWorkOrderTaskStatusCallbackIsAnonymousAndRejectsBadBatches(t *testing.T) {
