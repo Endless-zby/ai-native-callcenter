@@ -43,6 +43,12 @@ type Engine struct {
 	// isToolReplyNext records that the last completed turn made a tool call,
 	// so the next one answers the tool's result rather than the caller.
 	isToolReplyNext bool
+	// blockedCorrections counts explicit corrections since the last tool result.
+	// A successful or failed tool call is still observable progress for this
+	// conversational backstop, so either one starts a fresh attempt.
+	blockedCorrections     int
+	blockedNoToolTurns     int
+	lastTransitionAnnounce string
 
 	// isInToolBatch is set between BeginToolBatch and EndToolBatch: the tool
 	// calls of one model response are being answered. batchNode is the phase
@@ -317,6 +323,8 @@ func (e *Engine) OnToolResult(tool string, args, result map[string]any) string {
 	// is over, and whatever the caller said before the tool call has had its
 	// answer (see OnBotTurnDone).
 	e.resetTurnsWithoutTool()
+	e.blockedCorrections = 0
+	e.blockedNoToolTurns = 0
 	e.isCallerAwaitingReply = false
 	e.slots["noInput.count"] = 0
 
@@ -422,12 +430,81 @@ func (e *Engine) hasDeclaredNoInputRule() bool {
 // next turn a caller to answer. Words do both. noInput.count resets (see
 // OnNoInput), and the next completed bot turn is marked as a reply to the
 // caller, which is what the turns-without-a-tool wall counts (OnBotTurnDone).
-func (e *Engine) OnCallerSpoke(transcript string) {
+func (e *Engine) OnCallerSpoke(transcript string) (string, string) {
+	e.lastTransitionAnnounce = ""
 	if strings.TrimSpace(transcript) == "" {
-		return
+		return "", ""
 	}
 	e.slots["noInput.count"] = 0
 	e.isCallerAwaitingReply = true
+	e.slots["caller.transcript"] = transcript
+
+	if e.current.IsTerminal {
+		return "", ""
+	}
+	if blocked := e.spec.Global.BlockedHandling; blocked != nil && e.current.id != blocked.Target {
+		lower := strings.ToLower(transcript)
+		if containsAny(lower, blocked.FrustrationMarkers) {
+			return e.enterBlockedHandling(blocked, transcript)
+		}
+		if containsAny(lower, blocked.CorrectionMarkers) {
+			e.blockedCorrections++
+		} else {
+			e.blockedCorrections = 0
+		}
+		correctionLimit := blocked.CorrectionLimit
+		if correctionLimit <= 0 {
+			correctionLimit = 2
+		}
+		stalledReplyLimit := blocked.StalledReplyLimit
+		if stalledReplyLimit <= 0 {
+			stalledReplyLimit = 2
+		}
+		if e.blockedCorrections >= correctionLimit ||
+			(e.blockedNoToolTurns >= stalledReplyLimit && containsAny(lower, blocked.RepeatMarkers)) {
+			return e.enterBlockedHandling(blocked, transcript)
+		}
+	}
+	if moved := e.fire(EventTypeCallerSpoke, ""); moved != "" {
+		return moved, e.lastTransitionAnnounce
+	}
+	return "", ""
+}
+
+func (e *Engine) enterBlockedHandling(blocked *BlockedHandling, transcript string) (string, string) {
+	if blocked.Target == "" || blocked.Target == e.current.id {
+		return "", ""
+	}
+	subject := blockedSubject(transcript)
+	e.slots[blocked.SubjectSlot] = subject
+	e.slots["supportFallbackOfferMade"] = "true"
+	e.blockedCorrections = 0
+	e.blockedNoToolTurns = 0
+	e.lastTransitionAnnounce = blocked.Announce.For(e.lang)
+	return e.enter(blocked.Target), e.lastTransitionAnnounce
+}
+
+func blockedSubject(transcript string) string {
+	text := strings.ToLower(transcript)
+	switch {
+	case containsAny(text, []string{"停车", "车牌", "parking", "license plate"}):
+		return "停车登记"
+	case containsAny(text, []string{"送洗", "洗衣", "laundry"}):
+		return "衣物送洗"
+	case containsAny(text, []string{"发票", "开票", "invoice"}):
+		return "住宿开票"
+	default:
+		return "当前未解决事项"
+	}
+}
+
+func containsAny(text string, markers []string) bool {
+	for _, marker := range markers {
+		if marker != "" && strings.Contains(text, strings.ToLower(marker)) {
+			return true
+		}
+	}
+	return false
 }
 
 // OnCallerKeyed records a keypress. It ends a run of silence exactly as words
@@ -477,6 +554,9 @@ func (e *Engine) OnBotTurnDone(isToolCall, isInterrupted bool) bool {
 		e.isCallerAwaitingReply = false
 	case e.isCallerAwaitingReply:
 		e.isCallerAwaitingReply = false
+		if !e.current.IsTerminal {
+			e.blockedNoToolTurns++
+		}
 		if !e.current.IsTerminal && e.spec.Global.MaxTurnsWithoutTool > 0 {
 			e.turnsWithoutTool++
 			e.slots["turnsWithoutTool"] = e.turnsWithoutTool
@@ -609,6 +689,7 @@ func (e *Engine) guardRunawayLoop() string {
 // Node rules come first so a phase can override a cross-cutting rule; within
 // each set, lower priority wins and equal priorities keep their declared order.
 func (e *Engine) fire(event EventType, tool string) string {
+	e.lastTransitionAnnounce = ""
 	if e.current.IsTerminal {
 		return ""
 	}
@@ -639,6 +720,7 @@ func (e *Engine) fire(event EventType, tool string) string {
 		if rule.Target == from.id || rule.Target == e.current.id {
 			return ""
 		}
+		e.lastTransitionAnnounce = rule.Announce.For(e.lang)
 		return e.enter(rule.Target)
 	}
 	return ""

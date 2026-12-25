@@ -24,6 +24,8 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
+	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -92,6 +94,13 @@ type CallChainService interface {
 	LoadEvents(context.Context, uuid.UUID) ([]callchain.Event, error)
 }
 
+// WorkOrderTaskSource reads the hotel task platform for a work order's call.
+// The concrete client also carries the RClaw chat transport; this interface
+// isolates the one read used by the admin page.
+type WorkOrderTaskSource interface {
+	ListTasks(ctx context.Context, workOrderID, callID uuid.UUID, platformID string) ([]rclaw.Task, error)
+}
+
 // CallChainPortFlowService reads the optional SIP/RTP link-port view from the
 // independent capture viewer. Nil leaves the port table with an explicit
 // warning while the persisted call-chain view keeps working.
@@ -118,6 +127,7 @@ type Server struct {
 	postCall          PostCallTranscriber
 	flows             FlowService
 	modelConfig       ModelConfigService
+	modelUsage        *modelconfig.UsageHistory
 	accounts          AccountService
 	trunks            TrunkReader
 	recordings        RecordingStreamer
@@ -128,6 +138,7 @@ type Server struct {
 	scheduledTasks    *scheduledtask.Service
 	hotelDelivery     *keenon.Dispatch
 	callChain         CallChainService
+	workOrderTasks    WorkOrderTaskSource
 	callChainPortFlow CallChainPortFlowService
 	keys              KeyService
 	sipSessions       SIPSessionService
@@ -167,6 +178,9 @@ type Deps struct {
 	// ModelConfig manages provider accounts and inherited model defaults; nil
 	// hides those endpoints.
 	ModelConfig ModelConfigService
+	// ModelUsage is the process-local recent usage history. Nil returns an
+	// empty history.
+	ModelUsage *modelconfig.UsageHistory
 	// Accounts provisions people; nil leaves `aicc useradd` as the only way in.
 	Accounts AccountService
 	// Trunks reports the gateways the switch holds; nil leaves the card empty.
@@ -183,6 +197,9 @@ type Deps struct {
 	ScheduledTasks *scheduledtask.Service
 	HotelDelivery  *keenon.Dispatch
 	CallChain      CallChainService
+	// WorkOrderTasks reads the hotel task platform for a work order. Nil makes
+	// the task-list endpoint answer that the dependency is unavailable.
+	WorkOrderTasks WorkOrderTaskSource
 	// CallChainPortFlow supplies the optional link-port table in a call-chain
 	// detail. Nil disables only that table; the persisted detail remains.
 	CallChainPortFlow CallChainPortFlowService
@@ -220,6 +237,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		postCall:          deps.PostCall,
 		flows:             deps.Flows,
 		modelConfig:       deps.ModelConfig,
+		modelUsage:        deps.ModelUsage,
 		accounts:          deps.Accounts,
 		trunks:            deps.Trunks,
 		recordings:        deps.Recordings,
@@ -230,6 +248,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		scheduledTasks:    deps.ScheduledTasks,
 		hotelDelivery:     deps.HotelDelivery,
 		callChain:         deps.CallChain,
+		workOrderTasks:    deps.WorkOrderTasks,
 		callChainPortFlow: deps.CallChainPortFlow,
 		keys:              deps.Keys,
 		sipSessions:       deps.SIPSessions,
@@ -405,6 +424,7 @@ func (s *Server) router() chi.Router {
 
 				if s.modelConfig != nil {
 					private.Get("/model-accounts", op.ListModelAccounts)
+					private.Get("/model-account-usage", op.GetModelAccountUsage)
 					private.Post("/model-accounts", op.CreateModelAccount)
 					private.Patch("/model-accounts/{accountId}", op.UpdateModelAccount)
 					private.Delete("/model-accounts/{accountId}", op.DeleteModelAccount)
@@ -449,6 +469,7 @@ func (s *Server) router() chi.Router {
 					private.Post("/callbacks/{callbackId}/release", op.ReleaseCallback)
 					private.Post("/callbacks/{callbackId}/complete", op.CompleteCallback)
 					private.Get("/work-orders", op.ListWorkOrders)
+					private.Get("/work-orders/{workOrderId}/tasks", op.ListWorkOrderTasks)
 				}
 
 				if s.contacts != nil {

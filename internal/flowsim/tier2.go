@@ -223,8 +223,14 @@ func (m *modelRun) play(ctx context.Context) error {
 			m.botMsgs = append(m.botMsgs, ChatMessage{Role: "user", Content: "(The caller says nothing.)"})
 		default:
 			m.log("CALLER: " + said)
-			m.runtime.OnCallerSpoke(said)
+			before := m.engine.NodeID()
+			_, line := m.runtime.OnCallerSpoke(said)
 			m.botMsgs = append(m.botMsgs, ChatMessage{Role: "user", Content: said})
+			m.afterMove(before)
+			if line != "" {
+				m.say(line)
+				m.botMsgs = append(m.botMsgs, ChatMessage{Role: "assistant", Content: line})
+			}
 		}
 		if m.isOver() {
 			return nil

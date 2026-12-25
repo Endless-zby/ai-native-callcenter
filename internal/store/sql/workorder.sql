@@ -91,10 +91,10 @@ WHERE call_id = sqlc.arg('call_id');
 
 -- name: InsertWorkOrder :exec
 INSERT INTO work_orders (
-    id, call_id, queue_id, phone_number, message, category, task_status,
+    id, call_id, platform_id, queue_id, phone_number, message, category, task_status,
     robot_delivery_status
 ) VALUES (
-    sqlc.arg('id'), sqlc.arg('call_id'), sqlc.narg('queue_id'),
+    sqlc.arg('id'), sqlc.arg('call_id'), sqlc.narg('platform_id'), sqlc.narg('queue_id'),
     sqlc.arg('phone_number'), sqlc.arg('message'), sqlc.arg('category'),
     sqlc.arg('task_status'), sqlc.narg('robot_delivery_status')
 );
@@ -113,11 +113,24 @@ SELECT *
 FROM work_orders
 WHERE (sqlc.arg('category')::text = '' OR category = sqlc.arg('category'))
   AND (sqlc.arg('task_status')::text = '' OR task_status = sqlc.arg('task_status'))
+  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
+
+-- name: GetWorkOrderByID :one
+SELECT *
+FROM work_orders
+WHERE id = $1;
+
+-- name: ListWorkOrderMessagesForCall :many
+SELECT message
+FROM work_orders
+WHERE call_id = $1
+ORDER BY created_at, id;
 
 -- name: CountWorkOrders :one
 SELECT count(*)
 FROM work_orders
 WHERE (sqlc.arg('category')::text = '' OR category = sqlc.arg('category'))
-  AND (sqlc.arg('task_status')::text = '' OR task_status = sqlc.arg('task_status'));
+  AND (sqlc.arg('task_status')::text = '' OR task_status = sqlc.arg('task_status'))
+  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'));

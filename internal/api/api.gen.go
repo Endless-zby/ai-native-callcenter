@@ -631,6 +631,7 @@ const (
 	ErrorCodeSESSIONEXPIRED                 ErrorCode = "SESSION_EXPIRED"
 	ErrorCodeSTORAGEDOWN                    ErrorCode = "STORAGE_DOWN"
 	ErrorCodeSWITCHDOWN                     ErrorCode = "SWITCH_DOWN"
+	ErrorCodeTASKPLATFORMUNAVAILABLE        ErrorCode = "TASK_PLATFORM_UNAVAILABLE"
 	ErrorCodeTERMINALANNOUNCEREQUIRED       ErrorCode = "TERMINAL_ANNOUNCE_REQUIRED"
 	ErrorCodeTESTNUMBERLIMITREACHED         ErrorCode = "TEST_NUMBER_LIMIT_REACHED"
 	ErrorCodeTRANSCRIPTIONDISABLED          ErrorCode = "TRANSCRIPTION_DISABLED"
@@ -710,6 +711,8 @@ func (e ErrorCode) Valid() bool {
 	case ErrorCodeSTORAGEDOWN:
 		return true
 	case ErrorCodeSWITCHDOWN:
+		return true
+	case ErrorCodeTASKPLATFORMUNAVAILABLE:
 		return true
 	case ErrorCodeTERMINALANNOUNCEREQUIRED:
 		return true
@@ -3574,6 +3577,29 @@ type ModelAccountUpdate struct {
 	Weight       *int    `json:"weight,omitempty"`
 }
 
+// ModelAccountUsageAccount defines model for ModelAccountUsageAccount.
+type ModelAccountUsageAccount struct {
+	AccountID      openapi_types.UUID `json:"accountId"`
+	ActiveSessions int                `json:"activeSessions"`
+	KeyHint        string             `json:"keyHint"`
+	Name           string             `json:"name"`
+	SessionStarts  int                `json:"sessionStarts"`
+	TpmLimit       int                `json:"tpmLimit"`
+	TpmUsed        int64              `json:"tpmUsed"`
+}
+
+// ModelAccountUsageHistory defines model for ModelAccountUsageHistory.
+type ModelAccountUsageHistory struct {
+	Samples       []ModelAccountUsageSample `json:"samples"`
+	WindowSeconds int                       `json:"windowSeconds"`
+}
+
+// ModelAccountUsageSample defines model for ModelAccountUsageSample.
+type ModelAccountUsageSample struct {
+	Accounts  []ModelAccountUsageAccount `json:"accounts"`
+	SampledAt time.Time                  `json:"sampledAt"`
+}
+
 // ModelSettings defines model for ModelSettings.
 type ModelSettings struct {
 	EnableSearch  bool                  `json:"enableSearch"`
@@ -4904,7 +4930,10 @@ type WorkOrder struct {
 	LastAttemptStatus *string             `json:"lastAttemptStatus,omitempty"`
 	Message           string              `json:"message"`
 	PhoneNumber       string              `json:"phoneNumber"`
-	QueueID           *openapi_types.UUID `json:"queueId,omitempty"`
+
+	// PlatformID The call's platform snapshot when this work order was generated. Null for work orders created before the snapshot was stored or for calls with no platform binding.
+	PlatformID *string             `json:"platformId"`
+	QueueID    *openapi_types.UUID `json:"queueId,omitempty"`
 
 	// RobotDeliveryStatus The call's robot delivery status, shown on DELIVERY work orders. It is null when there is no delivery order or for other categories.
 	RobotDeliveryStatus *WorkOrderRobotDeliveryStatus `json:"robotDeliveryStatus"`
@@ -4924,6 +4953,22 @@ type WorkOrderCategory string
 type WorkOrderList struct {
 	Items []WorkOrder `json:"items"`
 	Total int         `json:"total"`
+}
+
+// WorkOrderTask One task-platform row for the call behind a work order.
+type WorkOrderTask struct {
+	CreateTime *string `json:"createTime"`
+	Status     *string `json:"status"`
+	Summary    *string `json:"summary"`
+	TaskID     string  `json:"taskId"`
+
+	// Users The task platform's user names, in the order returned.
+	Users []string `json:"users"`
+}
+
+// WorkOrderTaskList defines model for WorkOrderTaskList.
+type WorkOrderTaskList struct {
+	Items []WorkOrderTask `json:"items"`
 }
 
 // WorkOrderTaskStatus defines model for WorkOrderTaskStatus.
@@ -5361,8 +5406,11 @@ type ListWorkOrdersParams struct {
 
 	// TaskStatus Omitted or empty returns every task status.
 	TaskStatus *WorkOrderTaskStatus `form:"taskStatus,omitempty" json:"taskStatus,omitempty"`
-	Limit      *int                 `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset     *int                 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// CallID Exact call UUID. Omitted returns every call.
+	CallID *openapi_types.UUID `form:"callId,omitempty" json:"callId,omitempty"`
+	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // CDRDeliveryParams defines parameters for CDRDelivery.
@@ -5838,6 +5886,9 @@ type ServerInterface interface {
 	// ListHotelKeenonStores List authorized Keenon stores
 	// (GET /hotels/{hotelId}/keenon/stores)
 	ListHotelKeenonStores(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID)
+	// GetModelAccountUsage Get recent model account usage
+	// (GET /model-account-usage)
+	GetModelAccountUsage(w http.ResponseWriter, r *http.Request)
 	// ListModelAccounts List model accounts
 	// (GET /model-accounts)
 	ListModelAccounts(w http.ResponseWriter, r *http.Request)
@@ -5997,6 +6048,9 @@ type ServerInterface interface {
 	// SetWorkOrderTaskStatuses Set task status by call
 	// (POST /work-orders/task-status)
 	SetWorkOrderTaskStatuses(w http.ResponseWriter, r *http.Request)
+	// ListWorkOrderTasks List the hotel task-platform tasks for a work order
+	// (GET /work-orders/{workOrderId}/tasks)
+	ListWorkOrderTasks(w http.ResponseWriter, r *http.Request, workOrderID openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -6639,6 +6693,12 @@ func (_ Unimplemented) ListHotelKeenonStores(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetModelAccountUsage Get recent model account usage
+// (GET /model-account-usage)
+func (_ Unimplemented) GetModelAccountUsage(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListModelAccounts List model accounts
 // (GET /model-accounts)
 func (_ Unimplemented) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
@@ -6954,6 +7014,12 @@ func (_ Unimplemented) ListWorkOrders(w http.ResponseWriter, r *http.Request, pa
 // SetWorkOrderTaskStatuses Set task status by call
 // (POST /work-orders/task-status)
 func (_ Unimplemented) SetWorkOrderTaskStatuses(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListWorkOrderTasks List the hotel task-platform tasks for a work order
+// (GET /work-orders/{workOrderId}/tasks)
+func (_ Unimplemented) ListWorkOrderTasks(w http.ResponseWriter, r *http.Request, workOrderID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10658,6 +10724,20 @@ func (siw *ServerInterfaceWrapper) ListHotelKeenonStores(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetModelAccountUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetModelAccountUsage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetModelAccountUsage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListModelAccounts operation middleware
 func (siw *ServerInterfaceWrapper) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
 
@@ -12166,6 +12246,19 @@ func (siw *ServerInterfaceWrapper) ListWorkOrders(w http.ResponseWriter, r *http
 		return
 	}
 
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -12208,6 +12301,32 @@ func (siw *ServerInterfaceWrapper) SetWorkOrderTaskStatuses(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetWorkOrderTaskStatuses(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkOrderTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkOrderTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workOrderId" -------------
+	var workOrderID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workOrderId", chi.URLParam(r, "workOrderId"), &workOrderID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workOrderId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkOrderTasks(w, r, workOrderID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12649,6 +12768,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/hotels/{hotelId}/keenon/stores", wrapper.ListHotelKeenonStores)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/model-account-usage", wrapper.GetModelAccountUsage)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/model-accounts", wrapper.ListModelAccounts)
 	})
 	r.Group(func(r chi.Router) {
@@ -12806,6 +12928,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/work-orders/task-status", wrapper.SetWorkOrderTaskStatuses)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/work-orders/{workOrderId}/tasks", wrapper.ListWorkOrderTasks)
 	})
 
 	return r

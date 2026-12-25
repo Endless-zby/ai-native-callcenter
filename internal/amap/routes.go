@@ -7,7 +7,8 @@ import (
 	"strings"
 )
 
-func readRoutes(doc map[string]any, mode string) ([]Route, error) {
+func readRoutes(doc map[string]any, q Query) ([]Route, error) {
+	mode := q.Mode
 	route := object(doc["route"])
 	key := "paths"
 	if mode == "TRANSIT" {
@@ -39,7 +40,15 @@ func readRoutes(doc map[string]any, mode string) ([]Route, error) {
 				lines := array(object(s["bus"])["buslines"])
 				if len(lines) > 0 {
 					line := object(lines[0])
-					step := Step{Kind: "TRANSIT", Line: text(line["name"]), Direction: text(line["final_station"]), BoardAt: text(object(line["departure_stop"])["name"]), AlightAt: text(object(line["arrival_stop"])["name"]), StopCount: number(line["via_num"]) + 1, Entrance: text(object(s["entrance"])["name"]), Exit: text(object(s["exit"])["name"])}
+					for _, candidate := range lines {
+						candidate := object(candidate)
+						kind := transitMode(text(candidate["type"]), text(candidate["name"]))
+						if (q.TransitPreference == "BUS_ONLY" && kind == "BUS") || (q.TransitPreference == "SUBWAY_ONLY" && kind == "SUBWAY") {
+							line = candidate
+							break
+						}
+					}
+					step := Step{Kind: "TRANSIT", TransportMode: transitMode(text(line["type"]), text(line["name"])), Line: text(line["name"]), Direction: text(line["final_station"]), BoardAt: text(object(line["departure_stop"])["name"]), AlightAt: text(object(line["arrival_stop"])["name"]), StopCount: number(line["via_num"]) + 1, Entrance: text(object(s["entrance"])["name"]), Exit: text(object(s["exit"])["name"])}
 					if step.Direction == "" {
 						step.Direction = lineDirection(step.Line)
 					}
@@ -75,9 +84,6 @@ func readRoutes(doc map[string]any, mode string) ([]Route, error) {
 			continue
 		}
 		routes = append(routes, r)
-		if len(routes) == 2 {
-			break
-		}
 	}
 	return routes, nil
 }

@@ -419,7 +419,8 @@ type Config struct {
 	ScheduledTaskDSHMCPURL    string
 	ScheduledTaskDSHMCPToken  string
 
-	RClawBaseURL string
+	RClawBaseURL   string
+	RClawTaskToken string
 
 	Seed string // "" | "demo" | "fresh"
 	// SeedPassword is what the demo seed gives the accounts and the static
@@ -677,6 +678,7 @@ func Load() (Config, error) {
 		ScheduledTaskDSHMCPURL:        env("AICC_SCHEDULED_TASK_DSH_MCP_URL", ""),
 		ScheduledTaskDSHMCPToken:      env("AICC_SCHEDULED_TASK_DSH_MCP_TOKEN", ""),
 		RClawBaseURL:                  env("AICC_RCLAW_BASE_URL", ""),
+		RClawTaskToken:                env("AICC_RCLAW_TASK_TOKEN", ""),
 		Seed:                          env("AICC_SEED", ""),
 		SeedPassword:                  env("AICC_SEED_PASSWORD", "aicc@123"),
 	}

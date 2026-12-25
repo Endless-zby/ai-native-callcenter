@@ -5,6 +5,7 @@ package callchain
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -102,6 +103,19 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		if queue := valueString(record["queue"]); queue != "" {
 			event.Attributes["queue"] = queue
 		}
+		return true
+	}
+	if isModelQuotaWarning(msg) {
+		event.Code = EventAIModelTPMLimit
+		event.Stage = StageAI
+		event.SourceRole, event.TargetRole = "AI_UAS", "QWEN"
+		event.Transport = "WS"
+		event.Status = "FAILED"
+		event.Attributes["message"] = msg
+		event.Attributes["error"] = truncate(valueString(record["error"]), 500)
+		event.Attributes["provider"] = valueString(record["provider"])
+		event.Attributes["model"] = valueString(record["model"])
+		event.Attributes["reason"] = valueString(record["reason"])
 		return true
 	}
 	switch msg {
@@ -326,12 +340,24 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.Stage = StagePostCall
 		event.SourceRole, event.TargetRole = "AICC", "RCLAW"
 		event.Transport = "HTTP"
-		event.Attributes["result"] = valueString(record["result"])
+		result := valueString(record["result"])
+		httpStatus := valueInt(record["httpStatus"])
+		event.Attributes["result"] = result
 		event.Attributes["reason"] = valueString(record["reason"])
+		event.Attributes["httpStatus"] = httpStatus
+		count := record["workOrderCount"]
+		if _, ok := record["workOrderCount"]; !ok {
+			count = record["callbackCount"]
+		}
+		event.Attributes["workOrderCount"] = valueInt(count)
 		event.Attributes["callbackCount"] = valueInt(record["callbackCount"])
 		event.Attributes["taskIdCount"] = valueInt(record["taskIdCount"])
 		event.Attributes["taskId"] = valueString(record["taskId"])
-		if valueString(record["result"]) == "FAILED" || valueString(record["result"]) == "UNKNOWN" {
+		if httpStatus == http.StatusOK {
+			// An HTTP 200 is a successful sync, even when the answer did not
+			// carry every task id; result and reason remain in the attributes.
+			event.Status = "SUCCEEDED"
+		} else if result == "FAILED" || result == "UNKNOWN" {
 			event.Status = "FAILED"
 		}
 	case "callback reconciliation failed":
@@ -514,11 +540,23 @@ func truncate(value string, limit int) string {
 	return string(runes[:limit])
 }
 
+func isModelQuotaWarning(message string) bool {
+	return message == "provider refused the session: its quota is spent; campaign admission holds for a minute" ||
+		message == "provider said its quota is spent during a call; campaign admission holds for a minute"
+}
+
 func isModelQuotaError(message string) bool {
 	lower := strings.ToLower(message)
-	return strings.Contains(lower, "quota exceeded") ||
-		strings.Contains(lower, "quota limit") ||
+	// Match the provider's quotaWords list: qwen closes a throttled session
+	// with "Too many requests" and "throttled due to system capacity limits",
+	// while other vendors use quota, rate-limit and concurrent-limit wording.
+	return strings.Contains(lower, "quota") ||
 		strings.Contains(lower, "rate limit") ||
+		strings.Contains(lower, "rate_limit") ||
+		strings.Contains(lower, "ratelimit") ||
+		strings.Contains(lower, "throttl") ||
+		strings.Contains(lower, "too many requests") ||
+		strings.Contains(lower, "concurrentlimit") ||
 		strings.Contains(lower, "tpm")
 }
 

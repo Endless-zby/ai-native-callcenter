@@ -3,6 +3,7 @@
 package callchain
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -410,6 +411,60 @@ func TestBuildSummaryKeepsANonQuotaModelStartFailureUnclassified(t *testing.T) {
 	}
 }
 
+func TestBuildSummaryNamesQwenThrottlingAsTPM(t *testing.T) {
+	base := time.Date(2026, 12, 25, 4, 6, 34, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 0, 1)
+	events := []Event{
+		testEvent(EventAICError, StageCall, base, map[string]any{
+			"message": "ai call could not run",
+			"error":   "aicall: start model: session rejected: websocket: close 1007 (invalid payload data): Too many requests. Your requests are being throttled due to system capacity limits. Please try again later.",
+		}),
+	}
+	summary, _ := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeAIModelTPMLimit {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeAIModelTPMLimit)
+	}
+	if summary.Verdict != VerdictNoService {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNoService)
+	}
+}
+
+func TestBuildSummaryKeepsOneTPMAnomalyForTheQuotaWarningAndError(t *testing.T) {
+	base := time.Date(2026, 12, 25, 4, 6, 34, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 0, 1)
+	warning := "provider refused the session: its quota is spent; campaign admission holds for a minute"
+	detail := "Too many requests. Your requests are being throttled due to system capacity limits. Please try again later."
+	events := []Event{
+		testEvent(EventAICWarning, StageCall, base, map[string]any{
+			"message": warning,
+			"error":   "session rejected: websocket: close 1007: " + detail,
+		}),
+		testEvent(EventAICError, StageCall, base.Add(time.Millisecond), map[string]any{
+			"message": "ai call could not run",
+			"error":   "aicall: start model: session rejected: websocket: close 1007: " + detail,
+		}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeAIModelTPMLimit {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeAIModelTPMLimit)
+	}
+	count := 0
+	for _, anomaly := range anomalies {
+		if anomaly.Code == CodeAIModelTPMLimit {
+			count++
+		}
+		if anomaly.Code == CodeUnclassifiedWarning || anomaly.Code == CodeUnclassifiedError {
+			t.Fatalf("unexpected unclassified anomaly: %s", anomaly.Code)
+		}
+	}
+	if count != 1 {
+		t.Fatalf("TPM anomalies = %d, want one; codes = %v", count, anomalyCodes(anomalies))
+	}
+	if !strings.Contains(summary.PrimaryIssueText, "aicall: start model") {
+		t.Fatalf("primary issue text = %q, want the error record's evidence", summary.PrimaryIssueText)
+	}
+}
+
 func TestBuildSummaryAggregatesRestartInterruptions(t *testing.T) {
 	base := time.Date(2026, 12, 21, 8, 37, 44, 0, time.UTC)
 	cdr := testCDR(testCallID(), base, 0, 17)
@@ -444,7 +499,7 @@ func TestBuildSummaryDoesNotRaiseACallVerdictForABackofficeFailure(t *testing.T)
 	cdr := testCDR(testCallID(), base, 20, 0)
 	events := []Event{
 		testEvent(EventRClawSync, StagePostCall, base.Add(1*time.Minute),
-			map[string]any{"result": "UNKNOWN", "reason": "HTTP 500"}),
+			map[string]any{"result": "UNKNOWN", "reason": "HTTP 500", "httpStatus": 500}),
 	}
 	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
 	if summary.PrimaryIssueCode != CodeRClawSyncFailed {
@@ -461,6 +516,26 @@ func TestBuildSummaryDoesNotRaiseACallVerdictForABackofficeFailure(t *testing.T)
 	}
 	if len(anomalies) != 1 {
 		t.Fatalf("anomaly count = %d, want 1", len(anomalies))
+	}
+}
+
+func TestBuildSummaryTreatsAnHTTP200RClawSyncAsSuccessful(t *testing.T) {
+	base := time.Date(2026, 12, 25, 5, 54, 59, 0, time.UTC)
+	cdr := testCDR(testCallID(), base.Add(-5*time.Minute), 20, 0)
+	events := []Event{
+		testEvent(EventRClawSync, StagePostCall, base,
+			map[string]any{
+				"result": "UNKNOWN", "reason": "READ_RESPONSE", "httpStatus": 200,
+				"workOrderCount": 2, "taskIdCount": 0,
+			}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != "" || summary.Verdict != VerdictNormal {
+		t.Fatalf("primary/verdict = %q/%s, want empty/%s",
+			summary.PrimaryIssueCode, summary.Verdict, VerdictNormal)
+	}
+	if len(anomalies) != 0 {
+		t.Fatalf("anomalies = %v, want none", anomalyCodes(anomalies))
 	}
 }
 

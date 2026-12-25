@@ -121,6 +121,7 @@
     "SWITCH_DOWN": "无法连接话务交换机。",
     "STORAGE_DOWN": "无法连接数据库。",
     "RATE_LIMITED": "请求过于频繁，请稍后再试。",
+    "TASK_PLATFORM_UNAVAILABLE": "酒店任务平台暂时不可用。",
     "INTERNAL": "发生了错误。",
     "UNKNOWN": "未知错误。",
     "EXTENSION_IN_USE": "该分机已被其他坐席签入。",
@@ -492,6 +493,7 @@
       "BUSY": "忙"
     },
     "startedAt": "开始时间",
+    "callId": "通话 ID",
     "from": "主叫",
     "to": "被叫",
     "did": "线路号码",
@@ -1048,6 +1050,7 @@
     "pause": "暂停",
     "back10": "后退 10 秒",
     "forward10": "前进 10 秒",
+    "download": "下载录音",
     "seek": "在录音中定位",
     "failed": "录音加载失败。"
   },
@@ -2035,8 +2038,8 @@
     "detectedMissing": "未探测到限制，请手动填写。",
     "perMin": "/分钟",
     "usageEmpty": "正在等待模型使用量采样…",
-    "tpmChart": "近 2 分钟 TPM 使用量",
-    "rpmChart": "近 2 分钟 RPM（连接数）",
+    "tpmChart": "近 2 小时 TPM 使用量",
+    "rpmChart": "近 2 小时 RPM（连接数）",
     "active": "{{count}} 个活跃连接",
     "tpmEventsTitle": "供应商配额超限记录",
     "tpmEventsHint": "记录模型供应商官方返回配额超限的通话。每页 10 条，最新在前。",
@@ -2069,6 +2072,9 @@
   "workOrders": {
     "hint": "通话结束后按客户需求从回访重构的工单；可查看分类、任务和机器人送物状态。",
     "empty": "暂无工单。新工单会在电话挂断并完成回访处理后出现。",
+    "callId": "通话 ID",
+    "filterCallId": "输入完整通话 ID",
+    "invalidCallId": "请输入完整、合法的通话 ID。",
     "createdAt": "创建时间",
     "number": "号码",
     "message": "工单内容",
@@ -2076,6 +2082,18 @@
     "taskStatus": "任务状态",
     "robotDeliveryStatus": "机器人送物状态",
     "legacyStatus": "回访状态",
+    "actionColumn": "操作",
+    "tasksButton": "任务",
+    "tasksTitle": "任务列表",
+    "tasksHint": "该通话在酒店任务平台上的任务。",
+    "tasksEmpty": "没有任务。",
+    "taskColumns": {
+      "taskId": "任务 ID",
+      "summary": "摘要",
+      "status": "状态",
+      "users": "处理人",
+      "createTime": "创建时间"
+    },
     "handledBy": "处理人",
     "allCategories": "全部分类",
     "allTaskStatuses": "全部任务状态",
@@ -2090,6 +2108,7 @@
     },
     "taskStatuses": {
       "PENDING_RECEIPT": "待受理",
+      "TODO": "待办",
       "IN_PROGRESS": "进行中",
       "DONE": "已完成",
       "EXCEPTION": "异常"

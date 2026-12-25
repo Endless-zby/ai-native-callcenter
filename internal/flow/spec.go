@@ -124,6 +124,9 @@ const (
 	EventTypeToolResult EventType = "TOOL_RESULT"
 	// EventTypeNoInput is the caller having said nothing.
 	EventTypeNoInput EventType = "NO_INPUT"
+	// EventTypeCallerSpoke is a finished caller utterance, before the model's
+	// reply to it is allowed to reach the caller.
+	EventTypeCallerSpoke EventType = "CALLER_SPOKE"
 )
 
 // Operator is a condition test.
@@ -182,6 +185,25 @@ type Transition struct {
 	Condition *Condition `json:"condition,omitempty"`
 	Target    string     `json:"target"`
 	Priority  int        `json:"priority,omitempty"`
+	// Announce is an optional exact line the application speaks after a
+	// CALLER_SPOKE transition. It preempts the model's free-form answer, which
+	// is useful when the transition itself makes the next question unambiguous.
+	Announce Text `json:"announce,omitempty"`
+}
+
+// BlockedHandling is the deterministic backstop for a call whose model keeps
+// asking or answering without resolving one issue. The model remains free to
+// handle ordinary turns; these signals move the call to the existing fallback
+// phase before it can ask another round of the same stuck question.
+type BlockedHandling struct {
+	Target             string   `json:"target"`
+	Announce           Text     `json:"announce,omitempty"`
+	SubjectSlot        string   `json:"subjectSlot,omitempty"`
+	CorrectionMarkers  []string `json:"correctionMarkers,omitempty"`
+	CorrectionLimit    int      `json:"correctionLimit,omitempty"`
+	RepeatMarkers      []string `json:"repeatMarkers,omitempty"`
+	StalledReplyLimit  int      `json:"stalledReplyLimit,omitempty"`
+	FrustrationMarkers []string `json:"frustrationMarkers,omitempty"`
 }
 
 // Node is one phase of a conversation.
@@ -609,6 +631,9 @@ type Global struct {
 	APIBaseEnv string `json:"apiBaseEnv,omitempty"`
 	// Transitions apply in every non-terminal phase, after the node's own.
 	Transitions []Transition `json:"transitions,omitempty"`
+	// BlockedHandling is an optional call-local, deterministic escalation
+	// policy. It targets an existing non-terminal human-follow-up phase.
+	BlockedHandling *BlockedHandling `json:"blockedHandling,omitempty"`
 }
 
 // ToolWaitLineAfter is how long an HTTP tool may run before the caller hears

@@ -23,6 +23,10 @@ func TestWorkOrderGenerationIsAtomicAndInheritsCallTaskStatus(t *testing.T) {
 			t.Fatalf("insert callback: %v", err)
 		}
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO call_platform_bindings (id, platform_id) VALUES ($1, $2)`,
+		callID, "711"); err != nil {
+		t.Fatalf("insert platform binding: %v", err)
+	}
 	if err := ledger.EnqueueWorkOrderGeneration(ctx, callID); err != nil {
 		t.Fatal(err)
 	}
@@ -52,19 +56,29 @@ func TestWorkOrderGenerationIsAtomicAndInheritsCallTaskStatus(t *testing.T) {
 		t.Fatalf("repeat completion error = %v, want claim lost", err)
 	}
 
-	rows, total, err := ledger.ListWorkOrders(ctx, "", "", 50, 0)
+	rows, total, err := ledger.ListWorkOrders(ctx, "", "", nil, 50, 0)
 	if err != nil || total != 2 || len(rows) != 2 {
 		t.Fatalf("list = %d / %d, %v", len(rows), total, err)
 	}
 	for _, row := range rows {
 		if row.CallID != callID || row.PhoneNumber != "13800138000" ||
-			row.TaskStatus != string(WorkOrderTaskInProgress) || row.Status != nil {
+			row.TaskStatus != string(WorkOrderTaskInProgress) || row.Status != nil ||
+			row.PlatformID == nil || *row.PlatformID != "711" {
 			t.Fatalf("row = %+v", row)
 		}
 	}
-	if rows, total, err = ledger.ListWorkOrders(ctx, string(WorkOrderCategoryDelivery), "", 50, 0); err != nil ||
+	if rows, total, err = ledger.ListWorkOrders(ctx, string(WorkOrderCategoryDelivery), "", nil, 50, 0); err != nil ||
 		total != 1 || len(rows) != 1 || rows[0].Message != "送两瓶水到713" {
 		t.Fatalf("delivery filter = %d / %d, %v", len(rows), total, err)
+	}
+	if rows, total, err = ledger.ListWorkOrders(ctx, "", "", &callID, 50, 0); err != nil ||
+		total != 2 || len(rows) != 2 {
+		t.Fatalf("call filter = %d / %d, %v", len(rows), total, err)
+	}
+	otherCallID := uuid.Must(uuid.NewV7())
+	if rows, total, err = ledger.ListWorkOrders(ctx, "", "", &otherCallID, 50, 0); err != nil ||
+		total != 0 || len(rows) != 0 {
+		t.Fatalf("other call filter = %d / %d, %v", len(rows), total, err)
 	}
 
 	updated, err = ledger.SetWorkOrderTaskStatuses(ctx, []WorkOrderTaskStatusUpdate{{
@@ -73,7 +87,7 @@ func TestWorkOrderGenerationIsAtomicAndInheritsCallTaskStatus(t *testing.T) {
 	if err != nil || updated != 2 {
 		t.Fatalf("task-status update = %d, %v", updated, err)
 	}
-	rows, _, err = ledger.ListWorkOrders(ctx, "", string(WorkOrderTaskDone), 50, 0)
+	rows, _, err = ledger.ListWorkOrders(ctx, "", string(WorkOrderTaskDone), nil, 50, 0)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("task-status filter = %d, %v", len(rows), err)
 	}

@@ -71,15 +71,17 @@ SELECT count(*)
 FROM work_orders
 WHERE ($1::text = '' OR category = $1)
   AND ($2::text = '' OR task_status = $2)
+  AND ($3::uuid IS NULL OR call_id = $3)
 `
 
 type CountWorkOrdersParams struct {
-	Category   string `json:"category"`
-	TaskStatus string `json:"taskStatus"`
+	Category   string     `json:"category"`
+	TaskStatus string     `json:"taskStatus"`
+	CallID     *uuid.UUID `json:"callId"`
 }
 
 func (q *Queries) CountWorkOrders(ctx context.Context, arg CountWorkOrdersParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countWorkOrders, arg.Category, arg.TaskStatus)
+	row := q.db.QueryRow(ctx, countWorkOrders, arg.Category, arg.TaskStatus, arg.CallID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -223,20 +225,51 @@ func (q *Queries) GetRobotDeliveryStatusForCall(ctx context.Context, callID uuid
 	return status, err
 }
 
+const getWorkOrderByID = `-- name: GetWorkOrderByID :one
+SELECT id, call_id, queue_id, phone_number, message, category, status, task_status, robot_delivery_status, created_at, handled_by, handled_at, last_attempt_call_id, last_attempt_at, last_attempt_status, platform_id
+FROM work_orders
+WHERE id = $1
+`
+
+func (q *Queries) GetWorkOrderByID(ctx context.Context, id uuid.UUID) (WorkOrder, error) {
+	row := q.db.QueryRow(ctx, getWorkOrderByID, id)
+	var i WorkOrder
+	err := row.Scan(
+		&i.ID,
+		&i.CallID,
+		&i.QueueID,
+		&i.PhoneNumber,
+		&i.Message,
+		&i.Category,
+		&i.Status,
+		&i.TaskStatus,
+		&i.RobotDeliveryStatus,
+		&i.CreatedAt,
+		&i.HandledBy,
+		&i.HandledAt,
+		&i.LastAttemptCallID,
+		&i.LastAttemptAt,
+		&i.LastAttemptStatus,
+		&i.PlatformID,
+	)
+	return i, err
+}
+
 const insertWorkOrder = `-- name: InsertWorkOrder :exec
 INSERT INTO work_orders (
-    id, call_id, queue_id, phone_number, message, category, task_status,
+    id, call_id, platform_id, queue_id, phone_number, message, category, task_status,
     robot_delivery_status
 ) VALUES (
-    $1, $2, $3,
-    $4, $5, $6,
-    $7, $8
+    $1, $2, $3, $4,
+    $5, $6, $7,
+    $8, $9
 )
 `
 
 type InsertWorkOrderParams struct {
 	ID                  uuid.UUID  `json:"id"`
 	CallID              uuid.UUID  `json:"callId"`
+	PlatformID          *string    `json:"platformId"`
 	QueueID             *uuid.UUID `json:"queueId"`
 	PhoneNumber         string     `json:"phoneNumber"`
 	Message             string     `json:"message"`
@@ -249,6 +282,7 @@ func (q *Queries) InsertWorkOrder(ctx context.Context, arg InsertWorkOrderParams
 	_, err := q.db.Exec(ctx, insertWorkOrder,
 		arg.ID,
 		arg.CallID,
+		arg.PlatformID,
 		arg.QueueID,
 		arg.PhoneNumber,
 		arg.Message,
@@ -259,26 +293,56 @@ func (q *Queries) InsertWorkOrder(ctx context.Context, arg InsertWorkOrderParams
 	return err
 }
 
+const listWorkOrderMessagesForCall = `-- name: ListWorkOrderMessagesForCall :many
+SELECT message
+FROM work_orders
+WHERE call_id = $1
+ORDER BY created_at, id
+`
+
+func (q *Queries) ListWorkOrderMessagesForCall(ctx context.Context, callID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listWorkOrderMessagesForCall, callID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var message string
+		if err := rows.Scan(&message); err != nil {
+			return nil, err
+		}
+		items = append(items, message)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkOrders = `-- name: ListWorkOrders :many
-SELECT id, call_id, queue_id, phone_number, message, category, status, task_status, robot_delivery_status, created_at, handled_by, handled_at, last_attempt_call_id, last_attempt_at, last_attempt_status
+SELECT id, call_id, queue_id, phone_number, message, category, status, task_status, robot_delivery_status, created_at, handled_by, handled_at, last_attempt_call_id, last_attempt_at, last_attempt_status, platform_id
 FROM work_orders
 WHERE ($1::text = '' OR category = $1)
   AND ($2::text = '' OR task_status = $2)
+  AND ($3::uuid IS NULL OR call_id = $3)
 ORDER BY created_at DESC, id DESC
-LIMIT $4 OFFSET $3
+LIMIT $5 OFFSET $4
 `
 
 type ListWorkOrdersParams struct {
-	Category   string `json:"category"`
-	TaskStatus string `json:"taskStatus"`
-	PageOffset int32  `json:"pageOffset"`
-	PageLimit  int32  `json:"pageLimit"`
+	Category   string     `json:"category"`
+	TaskStatus string     `json:"taskStatus"`
+	CallID     *uuid.UUID `json:"callId"`
+	PageOffset int32      `json:"pageOffset"`
+	PageLimit  int32      `json:"pageLimit"`
 }
 
 func (q *Queries) ListWorkOrders(ctx context.Context, arg ListWorkOrdersParams) ([]WorkOrder, error) {
 	rows, err := q.db.Query(ctx, listWorkOrders,
 		arg.Category,
 		arg.TaskStatus,
+		arg.CallID,
 		arg.PageOffset,
 		arg.PageLimit,
 	)
@@ -305,6 +369,7 @@ func (q *Queries) ListWorkOrders(ctx context.Context, arg ListWorkOrdersParams) 
 			&i.LastAttemptCallID,
 			&i.LastAttemptAt,
 			&i.LastAttemptStatus,
+			&i.PlatformID,
 		); err != nil {
 			return nil, err
 		}

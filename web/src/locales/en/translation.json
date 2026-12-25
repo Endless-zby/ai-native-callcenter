@@ -121,6 +121,7 @@
     "SWITCH_DOWN": "The telephony switch is unreachable.",
     "STORAGE_DOWN": "The database is unreachable.",
     "RATE_LIMITED": "Too many requests. Try again shortly.",
+    "TASK_PLATFORM_UNAVAILABLE": "The hotel task platform is unavailable.",
     "INTERNAL": "Something went wrong.",
     "UNKNOWN": "Unexpected error.",
     "EXTENSION_IN_USE": "Another agent is signed in at that extension.",
@@ -494,6 +495,7 @@
       "BUSY": "Busy"
     },
     "startedAt": "Started",
+    "callId": "Call ID",
     "from": "From",
     "to": "To",
     "did": "DID",
@@ -1050,6 +1052,7 @@
     "pause": "Pause",
     "back10": "Back 10 seconds",
     "forward10": "Forward 10 seconds",
+    "download": "Download recording",
     "seek": "Seek within the recording",
     "failed": "The recording could not be loaded."
   },
@@ -2046,8 +2049,8 @@
     "detectedMissing": "No limit detected; fill it in manually.",
     "perMin": "/min",
     "usageEmpty": "Waiting for model usage samples…",
-    "tpmChart": "TPM used, last 2 minutes",
-    "rpmChart": "RPM (live connections), last 2 minutes",
+    "tpmChart": "TPM used, last 2 hours",
+    "rpmChart": "RPM (live connections), last 2 hours",
     "active": "{{count}} active connections",
     "tpmEventsTitle": "Provider quota events",
     "tpmEventsHint": "Calls the model provider refused because its own quota was exhausted. Ten per page, newest first.",
@@ -2080,6 +2083,9 @@
   "workOrders": {
     "hint": "Work orders reconstructed from callbacks by customer need after a call ends. Shows category, task status and the robot delivery status.",
     "empty": "No work orders yet. New ones appear after a call ends and its callbacks are final.",
+    "callId": "Call ID",
+    "filterCallId": "Enter a full call ID",
+    "invalidCallId": "Enter a complete, valid call ID.",
     "createdAt": "Created",
     "number": "Number",
     "message": "Work order",
@@ -2087,6 +2093,18 @@
     "taskStatus": "Task status",
     "robotDeliveryStatus": "Robot delivery",
     "legacyStatus": "Callback status",
+    "actionColumn": "Actions",
+    "tasksButton": "Tasks",
+    "tasksTitle": "Tasks",
+    "tasksHint": "The hotel task-platform rows for this call.",
+    "tasksEmpty": "No tasks found.",
+    "taskColumns": {
+      "taskId": "Task ID",
+      "summary": "Summary",
+      "status": "Status",
+      "users": "Users",
+      "createTime": "Created"
+    },
     "handledBy": "Handled by",
     "allCategories": "All categories",
     "allTaskStatuses": "All task statuses",
@@ -2101,6 +2119,7 @@
     },
     "taskStatuses": {
       "PENDING_RECEIPT": "Pending receipt",
+      "TODO": "To do",
       "IN_PROGRESS": "In progress",
       "DONE": "Done",
       "EXCEPTION": "Exception"

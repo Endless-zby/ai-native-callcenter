@@ -54,23 +54,24 @@ type Accounts interface {
 }
 
 type Service struct {
-	ledger   Ledger
-	accounts Accounts
-	log      *slog.Logger
-	workerID string
-	slots    chan struct{}
-	wake     chan struct{}
-	wg       sync.WaitGroup
-	budget   int
-	newModel func(string) (textllm.Client, error)
+	ledger      Ledger
+	accounts    Accounts
+	log         *slog.Logger
+	workerID    string
+	slots       chan struct{}
+	wake        chan struct{}
+	wg          sync.WaitGroup
+	budget      int
+	newModel    func(string) (textllm.Client, error)
+	onGenerated func(uuid.UUID)
 }
 
-func New(ledger Ledger, accounts Accounts, log *slog.Logger) *Service {
+func New(ledger Ledger, accounts Accounts, log *slog.Logger, onGenerated func(uuid.UUID)) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
 	return &Service{
-		ledger: ledger, accounts: accounts, log: log, workerID: newWorkerID(),
+		ledger: ledger, accounts: accounts, log: log, workerID: newWorkerID(), onGenerated: onGenerated,
 		slots: make(chan struct{}, 2), wake: make(chan struct{}, 1), budget: defaultBudget,
 		newModel: func(apiKey string) (textllm.Client, error) {
 			return textllm.New(textllm.Config{
@@ -211,6 +212,9 @@ func (s *Service) reconstruct(ctx context.Context, claim store.WorkOrderGenerati
 	s.log.InfoContext(ctx, "work orders generated", "callId", claim.CallID,
 		"callbackCount", len(callbacks), "workOrderCount", created,
 		"model", textModelName, "modelAccountId", account.ID)
+	if created > 0 && s.onGenerated != nil {
+		s.onGenerated(claim.CallID)
+	}
 	return nil
 }
 

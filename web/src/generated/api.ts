@@ -1509,6 +1509,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-orders/{workOrderId}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the hotel task-platform tasks for a work order
+         * @description Reads the work order's snapshotted platform ID and call ID, then queries the hotel task platform for that call's tasks. Work orders without a platform ID cannot be queried.
+         */
+        get: operations["listWorkOrderTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/work-orders/task-status": {
         parameters: {
             query?: never;
@@ -2299,6 +2319,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model-account-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get recent model account usage
+         * @description Process-local usage samples from the last two hours, oldest first. The history is empty after a restart until new samples arrive.
+         */
+        get: operations["GetModelAccountUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/model-tpm-events": {
         parameters: {
             query?: never;
@@ -2826,7 +2866,7 @@ export interface components {
          * @description Machine-readable, translatable failure identifier. The frontend renders errors.<CODE>; the backend never localizes.
          * @enum {string}
          */
-        ErrorCode: "INVALID_CREDENTIALS" | "SESSION_EXPIRED" | "FORBIDDEN" | "AGENT_REQUIRED" | "AGENT_IMPERSONATION_NOT_ALLOWED" | "INSUFFICIENT_SCOPE" | "VALIDATION_FAILED" | "TERMINAL_ANNOUNCE_REQUIRED" | "USER_DATA_TOO_LARGE" | "NUMBER_ON_DNC" | "DID_CHANNELS_EXHAUSTED" | "DID_NOT_OUTBOUND" | "OUTBOUND_NOT_CONFIGURED" | "CAMPAIGN_FLOW_HAS_TRANSFER" | "CAMPAIGN_DID_NOT_OUTBOUND" | "CAMPAIGN_RING_TIMEOUT_TOO_LONG" | "CAMPAIGN_WINDOW_OUTSIDE_LIMIT" | "CAMPAIGN_FIELD_LOCKED" | "CAMPAIGN_INVALID_TRANSITION" | "TEST_NUMBER_LIMIT_REACHED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "EXTENSION_IN_USE" | "EXTENSION_ASSIGNED_TO_AGENT" | "LAST_ADMIN" | "EXTENSION_POOL_EXHAUSTED" | "AGENT_ALREADY_LOGGED_IN" | "AGENT_NOT_LOGGED_IN" | "AGENT_NOT_IN_WRAP_UP" | "DEVICE_NOT_REGISTERED" | "TRANSCRIPTION_DISABLED" | "CALL_NOT_FOUND" | "NOT_CALL_PARTY" | "OPERATION_NOT_ALLOWED_FOR_CALL_TYPE" | "TRANSFER_IN_PROGRESS" | "USER_SUSPENDED" | "SWITCH_DOWN" | "STORAGE_DOWN" | "RATE_LIMITED" | "INTERNAL";
+        ErrorCode: "INVALID_CREDENTIALS" | "SESSION_EXPIRED" | "FORBIDDEN" | "AGENT_REQUIRED" | "AGENT_IMPERSONATION_NOT_ALLOWED" | "INSUFFICIENT_SCOPE" | "VALIDATION_FAILED" | "TERMINAL_ANNOUNCE_REQUIRED" | "USER_DATA_TOO_LARGE" | "NUMBER_ON_DNC" | "DID_CHANNELS_EXHAUSTED" | "DID_NOT_OUTBOUND" | "OUTBOUND_NOT_CONFIGURED" | "CAMPAIGN_FLOW_HAS_TRANSFER" | "CAMPAIGN_DID_NOT_OUTBOUND" | "CAMPAIGN_RING_TIMEOUT_TOO_LONG" | "CAMPAIGN_WINDOW_OUTSIDE_LIMIT" | "CAMPAIGN_FIELD_LOCKED" | "CAMPAIGN_INVALID_TRANSITION" | "TEST_NUMBER_LIMIT_REACHED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "EXTENSION_IN_USE" | "EXTENSION_ASSIGNED_TO_AGENT" | "LAST_ADMIN" | "EXTENSION_POOL_EXHAUSTED" | "AGENT_ALREADY_LOGGED_IN" | "AGENT_NOT_LOGGED_IN" | "AGENT_NOT_IN_WRAP_UP" | "DEVICE_NOT_REGISTERED" | "TRANSCRIPTION_DISABLED" | "CALL_NOT_FOUND" | "NOT_CALL_PARTY" | "OPERATION_NOT_ALLOWED_FOR_CALL_TYPE" | "TRANSFER_IN_PROGRESS" | "USER_SUSPENDED" | "SWITCH_DOWN" | "STORAGE_DOWN" | "RATE_LIMITED" | "TASK_PLATFORM_UNAVAILABLE" | "INTERNAL";
         /** @description The single error envelope body: an error code plus interpolation params. Message is diagnostic English, never shown to end users. */
         Error: {
             code: components["schemas"]["ErrorCode"];
@@ -3963,6 +4003,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             callId: string;
+            /** @description The call's platform snapshot when this work order was generated. Null for work orders created before the snapshot was stored or for calls with no platform binding. */
+            platformId: string | null;
             /** Format: uuid */
             queueId?: string;
             phoneNumber: string;
@@ -3987,6 +4029,18 @@ export interface components {
             /** Format: date-time */
             lastAttemptAt?: string;
             lastAttemptStatus?: string;
+        };
+        /** @description One task-platform row for the call behind a work order. */
+        WorkOrderTask: {
+            taskId: string;
+            summary: string | null;
+            status: string | null;
+            /** @description The task platform's user names, in the order returned. */
+            users: string[];
+            createTime: string | null;
+        };
+        WorkOrderTaskList: {
+            items: components["schemas"]["WorkOrderTask"][];
         };
         WorkOrderList: {
             items: components["schemas"]["WorkOrder"][];
@@ -5295,6 +5349,26 @@ export interface components {
                 activeSessions: number;
                 sessionStarts: number;
             }[];
+        };
+        ModelAccountUsageAccount: {
+            /** Format: uuid */
+            accountId: string;
+            name: string;
+            keyHint: string;
+            /** Format: int64 */
+            tpmUsed: number;
+            tpmLimit: number;
+            activeSessions: number;
+            sessionStarts: number;
+        };
+        ModelAccountUsageSample: {
+            /** Format: date-time */
+            sampledAt: string;
+            accounts: components["schemas"]["ModelAccountUsageAccount"][];
+        };
+        ModelAccountUsageHistory: {
+            windowSeconds: number;
+            samples: components["schemas"]["ModelAccountUsageSample"][];
         };
         ModelTpmEvent: {
             /** Format: uuid */
@@ -8137,6 +8211,8 @@ export interface operations {
                 category?: components["schemas"]["WorkOrderCategory"];
                 /** @description Omitted or empty returns every task status. */
                 taskStatus?: components["schemas"]["WorkOrderTaskStatus"];
+                /** @description Exact call UUID. Omitted returns every call. */
+                callId?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -8158,6 +8234,42 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    listWorkOrderTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task rows returned by the hotel task platform. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderTaskList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+            /** @description The hotel task platform refused or could not answer the query. The request never reached it when the work order has no platform ID; that case is 409. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     setWorkOrderTaskStatuses: {
@@ -9632,6 +9744,28 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    GetModelAccountUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent usage samples. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccountUsageHistory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     ListModelTpmEvents: {

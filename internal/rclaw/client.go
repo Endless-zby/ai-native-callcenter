@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -64,15 +65,30 @@ const workOrderPrompt = `工单派单规则
 type Config struct {
 	// BaseURL is the complete URL of the chat endpoint.
 	BaseURL string
+	// TaskToken is the bearer token the hotel task list requires. It is never
+	// logged.
+	TaskToken string
 	// Log receives the JSON request bodies sent to the chat API.  Nil uses
 	// the process-wide default logger.
 	Log *slog.Logger
 }
 
 type Client struct {
-	endpoint string
-	http     *http.Client
-	log      *slog.Logger
+	endpoint    string
+	taskListURL string
+	taskToken   string
+	http        *http.Client
+	log         *slog.Logger
+}
+
+// Task is the task-platform row the admin page needs.  Summary, Status and
+// CreateTime are nullable in the upstream contract.
+type Task struct {
+	TaskID     string
+	Summary    *string
+	Status     *string
+	Users      []string
+	CreateTime *string
 }
 
 func NewClient(cfg Config) (*Client, error) {
@@ -81,13 +97,126 @@ func NewClient(cfg Config) (*Client, error) {
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return nil, errors.New("AICC_RCLAW_BASE_URL must be the absolute HTTPS URL of the hotel chat endpoint")
 	}
+	path := strings.TrimRight(u.Path, "/")
+	if !strings.HasSuffix(path, "/chat-messages") {
+		return nil, errors.New("AICC_RCLAW_BASE_URL must end with /chat-messages")
+	}
+	taskList := *u
+	taskList.Path = strings.TrimSuffix(path, "/chat-messages") + "/task/list"
+	taskList.RawPath = ""
 	log := cfg.Log
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Client{endpoint: strings.TrimRight(u.String(), "/"), log: log, http: &http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
+	return &Client{endpoint: strings.TrimRight(u.String(), "/"), taskListURL: taskList.String(),
+		taskToken: strings.TrimSpace(cfg.TaskToken), log: log, http: &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}}, nil
+}
+
+// ListTasks calls the hotel task-platform list endpoint for one call.  It uses
+// the configured chat endpoint's sibling task/list path and relies only on the
+// work order's snapshotted call and platform identifiers.
+func (c *Client) ListTasks(ctx context.Context, workOrderID, callID uuid.UUID, platformID string) ([]Task, error) {
+	if strings.TrimSpace(platformID) == "" {
+		return nil, errors.New("RClaw task list requires a platform id")
+	}
+	if c.taskToken == "" {
+		return nil, errors.New("RClaw task list requires a bearer token")
+	}
+	target, err := url.Parse(c.taskListURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse RClaw task list URL: %w", err)
+	}
+	query := target.Query()
+	query.Set("source", sourceTag)
+	query.Set("sourceId", callID.String())
+	query.Set("channelType", channelType)
+	query.Set("channelCode", platformID)
+	target.RawQuery = query.Encode()
+
+	c.log.Info("RClaw task list request",
+		slog.String("workOrderId", workOrderID.String()),
+		slog.String("method", http.MethodGet),
+		slog.String("url", target.String()),
+		slog.String("source", sourceTag),
+		slog.String("sourceId", callID.String()),
+		slog.String("channelType", channelType),
+		slog.String("channelCode", platformID),
+	)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("build RClaw task list request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.taskToken)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("request RClaw task list: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorResponseBytes+1))
+		isTruncated := len(body) > maxErrorResponseBytes
+		if isTruncated {
+			body = body[:maxErrorResponseBytes]
+		}
+		c.log.Warn("RClaw task list error response",
+			slog.String("workOrderId", workOrderID.String()),
+			slog.String("callId", callID.String()),
+			slog.Int("status", resp.StatusCode),
+			slog.Int("responseBytes", len(body)),
+			slog.Bool("isTruncated", isTruncated),
+			slog.String("body", string(body)),
+		)
+		return nil, fmt.Errorf("RClaw task list returned HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil || len(body) > maxResponseBytes {
+		return nil, errors.New("cannot read RClaw task list response")
+	}
+	var envelope struct {
+		Success bool   `json:"success"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		Data    *struct {
+			Records []struct {
+				TaskID     string  `json:"taskId"`
+				Summary    *string `json:"summary"`
+				Status     *string `json:"status"`
+				CreateTime *string `json:"createTime"`
+				Users      []struct {
+					UserName string `json:"userName"`
+				} `json:"users"`
+			} `json:"records"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return nil, fmt.Errorf("decode RClaw task list response: %w", err)
+	}
+	if !envelope.Success || envelope.Code != "0" {
+		message := strings.TrimSpace(envelope.Message)
+		if message == "" {
+			message = "no message"
+		}
+		return nil, fmt.Errorf("RClaw task list failed: code=%s message=%s", envelope.Code, message)
+	}
+	if envelope.Data == nil {
+		return nil, errors.New("RClaw task list response has no data")
+	}
+	tasks := make([]Task, 0, len(envelope.Data.Records))
+	for _, record := range envelope.Data.Records {
+		users := make([]string, 0, len(record.Users))
+		for _, user := range record.Users {
+			if name := strings.TrimSpace(user.UserName); name != "" {
+				users = append(users, name)
+			}
+		}
+		tasks = append(tasks, Task{
+			TaskID: record.TaskID, Summary: record.Summary, Status: record.Status,
+			Users: users, CreateTime: record.CreateTime,
+		})
+	}
+	return tasks, nil
 }
 
 type chatRequest struct {
@@ -128,10 +257,10 @@ func buildContent(callID uuid.UUID, room, message string) (string, error) {
 // chat API reported as created.  A request that may have reached the API but
 // whose answer cannot be read is UNKNOWN and is never sent again: a second
 // request would create the same work orders twice.
-func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskIDs []string, conversationID, result, reason string) {
+func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskIDs []string, conversationID, result, reason string, httpStatus int) {
 	content, err := buildContent(callID, room, message)
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
 	}
 	body, err := json.Marshal(chatRequest{
 		AgentID: agentID, UserID: userIDPrefix + platformID, ChannelType: channelType,
@@ -139,11 +268,11 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		AdditionalMessages: []chatMessage{{Role: "user", Content: content, ContentType: "text"}},
 	})
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
 	}
 	// Prevent replay of the POST by net/http on a stale reused connection.
 	req.GetBody = nil
@@ -157,7 +286,7 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 	)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, "", "UNKNOWN", "REQUEST"
+		return nil, "", "UNKNOWN", "REQUEST", 0
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -178,15 +307,15 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 			attrs = append(attrs, "readError", readErr.Error())
 		}
 		c.log.Warn("RClaw error response", attrs...)
-		return nil, "", "UNKNOWN", "HTTP " + strconv.Itoa(resp.StatusCode)
+		return nil, "", "UNKNOWN", "HTTP " + strconv.Itoa(resp.StatusCode), resp.StatusCode
 	}
 	reply, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil || len(reply) > maxResponseBytes {
-		return nil, "", "UNKNOWN", "READ_RESPONSE"
+		return nil, "", "UNKNOWN", "READ_RESPONSE", resp.StatusCode
 	}
 	text, conversationID, reason, ok := replyText(resp.Header.Get("Content-Type"), reply)
 	if !ok {
-		return nil, conversationID, "UNKNOWN", reason
+		return nil, conversationID, "UNKNOWN", reason, resp.StatusCode
 	}
 	objects := taskReceipts(text)
 	for _, object := range objects {
@@ -203,14 +332,14 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		}
 	}
 	if len(ids) > 0 {
-		return ids, conversationID, "SUCCEEDED", ""
+		return ids, conversationID, "SUCCEEDED", "", resp.StatusCode
 	}
 	if len(objects) > 0 {
 		// Tasks were named but none was created.
-		return nil, conversationID, "FAILED", "TASK_NOT_CREATED"
+		return nil, conversationID, "FAILED", "TASK_NOT_CREATED", resp.StatusCode
 	}
 	// The API may still have created the tasks; the answer does not say.
-	return nil, conversationID, "UNKNOWN", "NO_TASK_RECEIPT"
+	return nil, conversationID, "UNKNOWN", "NO_TASK_RECEIPT", resp.StatusCode
 }
 
 // replyText returns the text the chat API answered with.

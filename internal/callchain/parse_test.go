@@ -164,6 +164,65 @@ func TestParseLogLineReadsTheFSCauseFromAPartyRelease(t *testing.T) {
 	}
 }
 
+func TestParseLogLineReadsRClawWorkOrderCountAndOldCallbackCount(t *testing.T) {
+	for name, fields := range map[string]string{
+		"new work-order log": `"level":"INFO","msg":"RClaw callback sync","callId":"` + parserTestCallID +
+			`","workOrderCount":3,"taskIdCount":2,"result":"SUCCEEDED"`,
+		"legacy callback log": `"level":"WARN","msg":"RClaw callback sync","callId":"` + parserTestCallID +
+			`","callbackCount":3,"taskIdCount":0,"result":"UNKNOWN","reason":"HTTP 500"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			event, ok := ParseLogLine("aicc-test.log", 10, logLine(t, fields))
+			if !ok {
+				t.Fatal("RClaw log line was dropped")
+			}
+			if event.Code != EventRClawSync || attrInt(event, "workOrderCount") != 3 {
+				t.Fatalf("event = %s, workOrderCount = %d", event.Code, attrInt(event, "workOrderCount"))
+			}
+		})
+	}
+}
+func TestParseLogLineTreatsRClawHTTP200AsSucceeded(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 10, logLine(t,
+		`"level":"INFO","msg":"RClaw callback sync","callId":"`+parserTestCallID+
+			`","workOrderCount":2,"taskIdCount":0,"result":"UNKNOWN","reason":"READ_RESPONSE","httpStatus":200`))
+	if !ok {
+		t.Fatal("RClaw log line was dropped")
+	}
+	if event.Code != EventRClawSync || event.Status != "SUCCEEDED" {
+		t.Fatalf("event = %s/%s, want %s/SUCCEEDED", event.Code, event.Status, EventRClawSync)
+	}
+	if attrInt(event, "httpStatus") != 200 || attrString(event, "result") != "UNKNOWN" {
+		t.Fatalf("httpStatus = %d, result = %q, want 200/UNKNOWN",
+			attrInt(event, "httpStatus"), attrString(event, "result"))
+	}
+}
+
+func TestParseLogLineMapsQwenThrottlingToTPM(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 10, logLine(t,
+		`"level":"ERROR","msg":"ai call could not run","callId":"`+parserTestCallID+
+			`","error":"aicall: start model: session rejected: websocket: close 1007 (invalid payload data): Too many requests. Your requests are being throttled due to system capacity limits. Please try again later."`))
+	if !ok {
+		t.Fatal("quota failure was dropped")
+	}
+	if event.Code != EventAIModelTPMLimit || event.Status != "FAILED" {
+		t.Fatalf("event = %s/%s, want %s/FAILED", event.Code, event.Status, EventAIModelTPMLimit)
+	}
+}
+
+func TestParseLogLineMapsQuotaWarningToTPM(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 10, logLine(t,
+		`"level":"WARN","msg":"provider refused the session: its quota is spent; campaign admission holds for a minute","callId":"`+parserTestCallID+
+			`","provider":"qwen","model":"qwen-audio-3.1-realtime-plus","status":"CLOSE_1007","reason":"QUOTA_EXCEEDED","error":"session rejected: websocket: close 1007 (invalid payload data): Too many requests. Your requests are being throttled due to system capacity limits. Please try again later."`))
+	if !ok {
+		t.Fatal("quota warning was dropped")
+	}
+	if event.Code != EventAIModelTPMLimit || event.Stage != StageAI || event.Status != "FAILED" {
+		t.Fatalf("event = %s/%s/%s, want %s/%s/FAILED",
+			event.Code, event.Stage, event.Status, EventAIModelTPMLimit, StageAI)
+	}
+}
+
 func TestParseLogLineCountsAModelTranscriptLength(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 11, logLine(t,
 		`"level":"INFO","msg":"model interaction content","callId":"`+parserTestCallID+

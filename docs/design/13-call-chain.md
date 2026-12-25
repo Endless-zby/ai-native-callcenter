@@ -119,14 +119,17 @@ The first catalog covers:
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim, and
   `AI_MODEL_TPM_LIMIT` (`模型TPM超过阈值`) when a model session is refused for
-  quota;
+  quota; the provider's quota warning and the start error it becomes are one
+  anomaly for the call;
 - switch/queue: upstream SIP/FS failure, transfer failed or refused, transfer
   never offered, long queue wait; an upstream release cause that did not decide
   the call is an error-level `SIP_UPSTREAM_RELEASE` observation; a queue
   timeout that overflows and is answered by another leg is a human answer, not
   a no-offer;
 - post-call: RClaw sync, callback reconciliation, work-order generation,
-  recording ingestion;
+  recording ingestion; an RClaw sync that received HTTP 200 is successful even
+  when its response did not carry task IDs, while a non-200 sync whose result is
+  `FAILED` or `UNKNOWN` remains the RClaw sync anomaly;
 - call control and system: maximum duration, `SERVICE_RESTART_CALL_INTERRUPTED`
   when stamping the caller channel fails after an ESL restart
   (`重启服务导致通话中断`), unclassified call-scoped WARN/ERROR. Repeated

@@ -65,17 +65,20 @@ func ValidLocation(value string) bool {
 }
 
 type Query struct {
-	City            string      `json:"city,omitempty"`
-	OriginCity      string      `json:"originCity,omitempty"`
-	DestinationCity string      `json:"destinationCity,omitempty"`
-	SearchScope     SearchScope `json:"searchScope,omitempty"`
-	IsDetailed      bool        `json:"isDetailed,omitempty"`
-	Action          string      `json:"action"`
-	Keyword         string      `json:"keyword,omitempty"`
-	Category        string      `json:"category,omitempty"`
-	Origin          string      `json:"origin,omitempty"`
-	Destination     string      `json:"destination,omitempty"`
-	Mode            string      `json:"mode,omitempty"`
+	City               string      `json:"city,omitempty"`
+	OriginCity         string      `json:"originCity,omitempty"`
+	DestinationCity    string      `json:"destinationCity,omitempty"`
+	SearchScope        SearchScope `json:"searchScope,omitempty"`
+	IsDetailed         bool        `json:"isDetailed,omitempty"`
+	Action             string      `json:"action"`
+	Keyword            string      `json:"keyword,omitempty"`
+	Category           string      `json:"category,omitempty"`
+	Origin             string      `json:"origin,omitempty"`
+	Destination        string      `json:"destination,omitempty"`
+	Mode               string      `json:"mode,omitempty"`
+	TransitPreference  string      `json:"transitPreference,omitempty"`
+	RoutePreference    string      `json:"routePreference,omitempty"`
+	ReusePreviousRoute bool        `json:"reusePreviousRoute,omitempty"`
 }
 
 type Place struct {
@@ -95,6 +98,7 @@ type Place struct {
 
 type Step struct {
 	Kind           string `json:"kind"`
+	TransportMode  string `json:"transportMode,omitempty"`
 	Line           string `json:"line,omitempty"`
 	Direction      string `json:"direction,omitempty"`
 	BoardAt        string `json:"boardAt,omitempty"`
@@ -116,21 +120,27 @@ type Route struct {
 }
 
 type Answer struct {
-	Source       string     `json:"source"`
-	QueriedAt    string     `json:"queriedAt"`
-	Status       string     `json:"status"`
-	Stage        QueryStage `json:"stage"`
-	NextAction   NextAction `json:"nextAction"`
-	IsCrossCity  bool       `json:"isCrossCity,omitempty"`
-	Message      string     `json:"message,omitempty"`
-	ErrorCode    string     `json:"errorCode,omitempty"`
-	Mode         string     `json:"mode,omitempty"`
-	DistanceType string     `json:"distanceType,omitempty"`
-	ClarifyField string     `json:"clarifyField,omitempty"`
-	Origin       *Place     `json:"origin,omitempty"`
-	Destination  *Place     `json:"destination,omitempty"`
-	Places       []Place    `json:"places,omitempty"`
-	Routes       []Route    `json:"routes,omitempty"`
+	Source            string     `json:"source"`
+	QueriedAt         string     `json:"queriedAt"`
+	Status            string     `json:"status"`
+	Stage             QueryStage `json:"stage"`
+	NextAction        NextAction `json:"nextAction"`
+	IsCrossCity       bool       `json:"isCrossCity,omitempty"`
+	Message           string     `json:"message,omitempty"`
+	ErrorCode         string     `json:"errorCode,omitempty"`
+	Mode              string     `json:"mode,omitempty"`
+	TransitPreference string     `json:"transitPreference,omitempty"`
+	RoutePreference   string     `json:"routePreference,omitempty"`
+	Query             *Query     `json:"query,omitempty"`
+	CandidateCount    int        `json:"candidateCount,omitempty"`
+	MatchedRouteCount int        `json:"matchedRouteCount,omitempty"`
+	Strategy          string     `json:"strategy,omitempty"`
+	DistanceType      string     `json:"distanceType,omitempty"`
+	ClarifyField      string     `json:"clarifyField,omitempty"`
+	Origin            *Place     `json:"origin,omitempty"`
+	Destination       *Place     `json:"destination,omitempty"`
+	Places            []Place    `json:"places,omitempty"`
+	Routes            []Route    `json:"routes,omitempty"`
 }
 
 // Client uses the caller's policy-controlled transport. base is only replaced
@@ -144,6 +154,14 @@ type Client struct {
 func (c Client) Query(ctx context.Context, cfg Config, q Query) (a Answer) {
 	a = Answer{Source: "AMAP", QueriedAt: time.Now().UTC().Format(time.RFC3339), Status: "INVALID_ARGUMENT", Stage: QueryStageValidation}
 	defer func() { a.finish(q) }()
+	q = normalizeQuery(q)
+	if problem := validateQuery(q); problem != "" {
+		a.ErrorCode = "INVALID_QUERY"
+		a.Message = problem + " No map lookup ran. Correct conflicting arguments using the caller's known request; ask only if their request is ambiguous."
+		return a
+	}
+	a.Query = &q
+	a.Mode, a.TransitPreference, a.RoutePreference = q.Mode, q.TransitPreference, q.RoutePreference
 	q.Keyword = strings.TrimSpace(q.Keyword)
 	q.Origin = strings.TrimSpace(q.Origin)
 	q.Destination = strings.TrimSpace(q.Destination)
@@ -194,6 +212,14 @@ func (c Client) Query(ctx context.Context, cfg Config, q Query) (a Answer) {
 			types = "090100"
 		case "SUBWAY":
 			types = "150500"
+		case "BUS_STOP":
+			types = "150700"
+		case "RAILWAY_STATION":
+			types = "150200"
+		case "AIRPORT":
+			types = "150100"
+		case "PARKING":
+			types = "150900"
 		default:
 			a.Message = "Unknown place category."
 			return a
@@ -287,7 +313,8 @@ func (c Client) Query(ctx context.Context, cfg Config, q Query) (a Answer) {
 			path += "/integrated"
 			params.Set("city", a.Origin.cityCode)
 			params.Set("cityd", a.Destination.cityCode)
-			params.Set("strategy", "0")
+			a.Strategy = transitStrategy(q)
+			params.Set("strategy", a.Strategy)
 			loc, _ := time.LoadLocation("Asia/Shanghai")
 			now := time.Now().In(loc)
 			params.Set("date", now.Format("2006-01-02"))
@@ -296,7 +323,10 @@ func (c Client) Query(ctx context.Context, cfg Config, q Query) (a Answer) {
 		var doc map[string]any
 		doc, err = c.get(ctx, path, params)
 		if err == nil {
-			a.Routes, err = readRoutes(doc, q.Mode)
+			a.Routes, err = readRoutes(doc, q)
+			a.CandidateCount = len(a.Routes)
+			a.Routes = selectRoutes(a.Routes, q)
+			a.MatchedRouteCount = len(a.Routes)
 			a.Status = "OK"
 			a.DistanceType = "ROUTE"
 			if len(a.Routes) == 0 {
