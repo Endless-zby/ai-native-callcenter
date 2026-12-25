@@ -8936,6 +8936,46 @@
         }
       }
     },
+    "/model-account-usage": {
+      "get": {
+        "operationId": "GetModelAccountUsage",
+        "tags": [
+          "model-config"
+        ],
+        "summary": "Get recent model account usage",
+        "description": "Process-local usage samples from the last two hours, oldest first. The history is empty after a restart until new samples arrive.",
+        "security": [
+          {
+            "cookieSession": [
+              "config:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "config:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent usage samples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAccountUsageHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
     "/model-tpm-events": {
       "get": {
         "operationId": "ListModelTpmEvents",
@@ -17763,6 +17803,85 @@
                   "minimum": 0
                 }
               }
+            }
+          }
+        }
+      },
+      "ModelAccountUsageAccount": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "name",
+          "keyHint",
+          "tpmUsed",
+          "tpmLimit",
+          "activeSessions",
+          "sessionStarts"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "keyHint": {
+            "type": "string"
+          },
+          "tpmUsed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tpmLimit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "activeSessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessionStarts": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ModelAccountUsageSample": {
+        "type": "object",
+        "required": [
+          "sampledAt",
+          "accounts"
+        ],
+        "properties": {
+          "sampledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAccountUsageAccount"
+            }
+          }
+        }
+      },
+      "ModelAccountUsageHistory": {
+        "type": "object",
+        "required": [
+          "windowSeconds",
+          "samples"
+        ],
+        "properties": {
+          "windowSeconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAccountUsageSample"
             }
           }
         }

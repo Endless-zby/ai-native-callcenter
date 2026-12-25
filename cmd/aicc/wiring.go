@@ -27,6 +27,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/phonenum"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
@@ -521,6 +522,7 @@ func apiDeps(
 	ledger *store.LedgerStore,
 	flows httpapi.FlowService,
 	modelConfig httpapi.ModelConfigService,
+	modelUsage *modelconfig.UsageHistory,
 	accounts httpapi.AccountService,
 	trunks httpapi.TrunkReader,
 	recordings httpapi.RecordingStreamer,
@@ -551,6 +553,7 @@ func apiDeps(
 		Ledger:         ledger,
 		Flows:          flows,
 		ModelConfig:    modelConfig,
+		ModelUsage:     modelUsage,
 		Accounts:       accounts,
 		Trunks:         trunks,
 		Recordings:     recordings,

@@ -192,7 +192,8 @@ func run() error {
 
 	authSvc := auth.NewService(st.Queries, cfg.SessionTTL)
 	hub := events.NewHub(events.NewSequence(seqReserver{st}, "events"))
-	go modelUsageSampler(ctx, st, hub, 2*time.Second, slog.Default())
+	usageHistory := modelconfig.NewUsageHistory(2*time.Hour, 3600)
+	go modelUsageSampler(ctx, st, usageHistory, hub, 2*time.Second, slog.Default())
 	// A callback learns how its last attempt went when that call's CDR lands;
 	// every screen that can act on one is told the same moment.
 	st.OnCallbackSettled = settledCallback(ctx, hub)
@@ -676,6 +677,7 @@ func run() error {
 				st.Ledger(),
 				st.Flows(),
 				st,
+				usageHistory,
 				st.Accounts(),
 				adapter,
 				recordings,

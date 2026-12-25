@@ -2319,6 +2319,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model-account-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get recent model account usage
+         * @description Process-local usage samples from the last two hours, oldest first. The history is empty after a restart until new samples arrive.
+         */
+        get: operations["GetModelAccountUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/model-tpm-events": {
         parameters: {
             query?: never;
@@ -5350,6 +5370,26 @@ export interface components {
                 activeSessions: number;
                 sessionStarts: number;
             }[];
+        };
+        ModelAccountUsageAccount: {
+            /** Format: uuid */
+            accountId: string;
+            name: string;
+            keyHint: string;
+            /** Format: int64 */
+            tpmUsed: number;
+            tpmLimit: number;
+            activeSessions: number;
+            sessionStarts: number;
+        };
+        ModelAccountUsageSample: {
+            /** Format: date-time */
+            sampledAt: string;
+            accounts: components["schemas"]["ModelAccountUsageAccount"][];
+        };
+        ModelAccountUsageHistory: {
+            windowSeconds: number;
+            samples: components["schemas"]["ModelAccountUsageSample"][];
         };
         ModelTpmEvent: {
             /** Format: uuid */
@@ -9723,6 +9763,28 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    GetModelAccountUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent usage samples. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccountUsageHistory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     ListModelTpmEvents: {

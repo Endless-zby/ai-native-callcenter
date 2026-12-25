@@ -19,7 +19,7 @@ type modelUsageAccounts interface {
 // modelUsageSampler publishes the account pool's current TPM and live
 // connection count. It is a supervision sample, not a call event: the zero
 // scope reaches only identities that see every call.
-func modelUsageSampler(ctx context.Context, accounts modelUsageAccounts, pub interface {
+func modelUsageSampler(ctx context.Context, accounts modelUsageAccounts, history *modelconfig.UsageHistory, pub interface {
 	Publish(context.Context, events.Event, events.Scope) events.Event
 }, every time.Duration, log *slog.Logger) {
 	sample := func() {
@@ -28,6 +28,8 @@ func modelUsageSampler(ctx context.Context, accounts modelUsageAccounts, pub int
 			log.Warn("cannot sample model account usage", "error", err)
 			return
 		}
+		sampledAt := time.Now().UTC()
+		history.Record(rows, sampledAt)
 		out := make([]map[string]any, 0, len(rows))
 		for _, row := range rows {
 			out = append(out, map[string]any{
@@ -39,7 +41,7 @@ func modelUsageSampler(ctx context.Context, accounts modelUsageAccounts, pub int
 		pub.Publish(ctx, events.Event{
 			Type: events.TypeModelAccountUsage,
 			Payload: map[string]any{
-				"sampledAt": time.Now().UTC(),
+				"sampledAt": sampledAt,
 				"accounts":  out,
 			},
 		}, events.Scope{})

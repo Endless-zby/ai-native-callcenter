@@ -381,6 +381,11 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
 	},
+	"GET /model-account-usage": {
+		OperationID:   "GetModelAccountUsage",
+		SessionScopes: []string{"config:read"},
+		KeyScopes:     []string{"config:read"},
+	},
 	"GET /model-accounts": {
 		OperationID:   "ListModelAccounts",
 		SessionScopes: []string{"config:read"},
