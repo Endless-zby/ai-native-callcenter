@@ -182,6 +182,22 @@ func TestParseLogLineReadsRClawWorkOrderCountAndOldCallbackCount(t *testing.T) {
 		})
 	}
 }
+func TestParseLogLineTreatsRClawHTTP200AsSucceeded(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 10, logLine(t,
+		`"level":"INFO","msg":"RClaw callback sync","callId":"`+parserTestCallID+
+			`","workOrderCount":2,"taskIdCount":0,"result":"UNKNOWN","reason":"READ_RESPONSE","httpStatus":200`))
+	if !ok {
+		t.Fatal("RClaw log line was dropped")
+	}
+	if event.Code != EventRClawSync || event.Status != "SUCCEEDED" {
+		t.Fatalf("event = %s/%s, want %s/SUCCEEDED", event.Code, event.Status, EventRClawSync)
+	}
+	if attrInt(event, "httpStatus") != 200 || attrString(event, "result") != "UNKNOWN" {
+		t.Fatalf("httpStatus = %d, result = %q, want 200/UNKNOWN",
+			attrInt(event, "httpStatus"), attrString(event, "result"))
+	}
+}
+
 func TestParseLogLineCountsAModelTranscriptLength(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 11, logLine(t,
 		`"level":"INFO","msg":"model interaction content","callId":"`+parserTestCallID+

@@ -4,6 +4,7 @@ package callchain
 
 import (
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -471,7 +472,8 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 				map[string]any{"claim": attrString(event, "claim"), "turn": attrInt(event, "turn")})
 		case EventRClawSync:
 			result := attrString(event, "result")
-			if result == "FAILED" || result == "UNKNOWN" {
+			httpStatus := attrInt(event, "httpStatus")
+			if httpStatus != http.StatusOK && (result == "FAILED" || result == "UNKNOWN") {
 				count := attrInt(event, "workOrderCount")
 				if count == 0 {
 					count = attrInt(event, "callbackCount")
@@ -480,6 +482,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 					fmt.Sprintf("酒店任务平台同步失败：%s（%s）", result, attrString(event, "reason")),
 					map[string]any{
 						"result": result, "reason": attrString(event, "reason"),
+						"httpStatus":     httpStatus,
 						"workOrderCount": count,
 						"callbackCount":  attrInt(event, "callbackCount"),
 					})

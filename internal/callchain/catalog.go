@@ -61,7 +61,7 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "8"
+	RuleVersion = "9"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has

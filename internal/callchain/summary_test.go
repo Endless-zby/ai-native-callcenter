@@ -444,7 +444,7 @@ func TestBuildSummaryDoesNotRaiseACallVerdictForABackofficeFailure(t *testing.T)
 	cdr := testCDR(testCallID(), base, 20, 0)
 	events := []Event{
 		testEvent(EventRClawSync, StagePostCall, base.Add(1*time.Minute),
-			map[string]any{"result": "UNKNOWN", "reason": "HTTP 500"}),
+			map[string]any{"result": "UNKNOWN", "reason": "HTTP 500", "httpStatus": 500}),
 	}
 	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
 	if summary.PrimaryIssueCode != CodeRClawSyncFailed {
@@ -461,6 +461,26 @@ func TestBuildSummaryDoesNotRaiseACallVerdictForABackofficeFailure(t *testing.T)
 	}
 	if len(anomalies) != 1 {
 		t.Fatalf("anomaly count = %d, want 1", len(anomalies))
+	}
+}
+
+func TestBuildSummaryTreatsAnHTTP200RClawSyncAsSuccessful(t *testing.T) {
+	base := time.Date(2026, 12, 25, 5, 54, 59, 0, time.UTC)
+	cdr := testCDR(testCallID(), base.Add(-5*time.Minute), 20, 0)
+	events := []Event{
+		testEvent(EventRClawSync, StagePostCall, base,
+			map[string]any{
+				"result": "UNKNOWN", "reason": "READ_RESPONSE", "httpStatus": 200,
+				"workOrderCount": 2, "taskIdCount": 0,
+			}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != "" || summary.Verdict != VerdictNormal {
+		t.Fatalf("primary/verdict = %q/%s, want empty/%s",
+			summary.PrimaryIssueCode, summary.Verdict, VerdictNormal)
+	}
+	if len(anomalies) != 0 {
+		t.Fatalf("anomalies = %v, want none", anomalyCodes(anomalies))
 	}
 }
 

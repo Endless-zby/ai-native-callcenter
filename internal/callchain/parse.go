@@ -5,6 +5,7 @@ package callchain
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -326,8 +327,11 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.Stage = StagePostCall
 		event.SourceRole, event.TargetRole = "AICC", "RCLAW"
 		event.Transport = "HTTP"
-		event.Attributes["result"] = valueString(record["result"])
+		result := valueString(record["result"])
+		httpStatus := valueInt(record["httpStatus"])
+		event.Attributes["result"] = result
 		event.Attributes["reason"] = valueString(record["reason"])
+		event.Attributes["httpStatus"] = httpStatus
 		count := record["workOrderCount"]
 		if _, ok := record["workOrderCount"]; !ok {
 			count = record["callbackCount"]
@@ -336,7 +340,11 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.Attributes["callbackCount"] = valueInt(record["callbackCount"])
 		event.Attributes["taskIdCount"] = valueInt(record["taskIdCount"])
 		event.Attributes["taskId"] = valueString(record["taskId"])
-		if valueString(record["result"]) == "FAILED" || valueString(record["result"]) == "UNKNOWN" {
+		if httpStatus == http.StatusOK {
+			// An HTTP 200 is a successful sync, even when the answer did not
+			// carry every task id; result and reason remain in the attributes.
+			event.Status = "SUCCEEDED"
+		} else if result == "FAILED" || result == "UNKNOWN" {
 			event.Status = "FAILED"
 		}
 	case "callback reconciliation failed":
