@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 
+import i18n from '@/lib/i18n'
 import type { WorkOrder } from '@/lib/workorders'
 import { Route } from '@/routes/_app.admin.work-orders'
 import { identityFixture, installBackend, renderWithProviders } from '@/test/harness'
@@ -99,14 +100,43 @@ describe('the reconstructed work order list', () => {
     expect(screen.queryByRole('columnheader', { name: 'Platform ID' })).toBeNull()
 
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Tasks' }))
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
-    expect(await screen.findByText('2136026271590621184')).toBeInTheDocument()
-    expect(screen.getByText('0913房送矿泉水')).toBeInTheDocument()
-    expect(screen.getByText('DONE')).toBeInTheDocument()
-    expect(screen.getByText('前台工作机、方忠菊')).toBeInTheDocument()
-    expect(screen.getByText('2026-12-24 17:08:43')).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('2136026271590621184')).toBeInTheDocument()
+    expect(within(dialog).getByText('0913房送矿泉水')).toBeInTheDocument()
+    expect(within(dialog).getByText('Done')).toBeInTheDocument()
+    expect(within(dialog).getByText('前台工作机、方忠菊')).toBeInTheDocument()
+    expect(within(dialog).getByText('2026-12-24 17:08:43')).toBeInTheDocument()
     expect(api.requests.some((r) =>
       r.path === `/work-orders/${id(1)}/tasks`)).toBe(true)
+  })
+
+  it('shows the remote task statuses in Chinese', async () => {
+    await i18n.changeLanguage('zh')
+    const labels: Array<[string, string]> = [
+      ['PENDING_RECEIPT', '待受理'],
+      ['TODO', '待办'],
+      ['IN_PROGRESS', '进行中'],
+      ['DONE', '已完成'],
+      ['EXCEPTION', '异常'],
+    ]
+    try {
+      render((path) => path.endsWith('/tasks')
+        ? {
+            items: labels.map(([status], index) => ({
+              taskId: `task-${index}`, summary: `task ${index}`, status,
+              users: [], createTime: '2026-12-24 17:08:43',
+            })),
+          }
+        : { items: [order(1)], total: 1 })
+      await screen.findByText('work order 1')
+      fireEvent.click(screen.getByRole('button', { name: '任务' }))
+      const dialog = await screen.findByRole('dialog')
+      for (const [, label] of labels) {
+        expect(await within(dialog).findByText(label)).toBeInTheDocument()
+      }
+    } finally {
+      await i18n.changeLanguage('en')
+    }
   })
 })
 
