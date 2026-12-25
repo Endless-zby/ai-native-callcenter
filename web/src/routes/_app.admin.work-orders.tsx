@@ -68,7 +68,7 @@ function WorkOrdersPage() {
         title={t('nav.workOrders')}
         description={t('workOrders.hint')}
       />
-      <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px_180px]">
+      <div className="mb-3 grid gap-2 sm:grid-cols-[20rem_180px_180px]">
         <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
           <span>{t('workOrders.callId')}</span>
           <Input
