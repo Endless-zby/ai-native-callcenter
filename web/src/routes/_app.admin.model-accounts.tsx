@@ -27,6 +27,12 @@ export const Route = createFileRoute('/_app/admin/model-accounts')({
   component: ModelAccountsPage,
 })
 
+// Usage is sampled by the server every two seconds. Keep two hours of
+// samples, then downsample for the chart so the live page stays responsive.
+const USAGE_WINDOW_MS = 2 * 60 * 60 * 1000
+const MAX_USAGE_SAMPLES = 3600
+const MAX_CHART_POINTS = 360
+
 interface AccountDraft {
   id?: string
   name: string
@@ -93,7 +99,12 @@ function ModelAccountsPage() {
   useEventListener('MODEL_ACCOUNT_USAGE', (event) => {
     const payload = event.payload as UsagePayload | undefined
     if (!payload?.accounts) return
-    setSamples((previous) => [...previous, { at: Date.now(), accounts: payload.accounts ?? [] }].slice(-60))
+    const now = Date.now()
+    setSamples((previous) =>
+      [...previous, { at: now, accounts: payload.accounts ?? [] }]
+        .filter((sample) => sample.at >= now - USAGE_WINDOW_MS)
+        .slice(-MAX_USAGE_SAMPLES),
+    )
   })
 
   const chartAccounts = samples.at(-1)?.accounts ?? []
@@ -566,13 +577,21 @@ function usageFromAccount(account: ModelAccount): UsageAccount {
 
 const USAGE_COLORS = ['#2563eb', '#f97316', '#16a34a', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#b45309', '#475569']
 
+function chartSamples(samples: UsageSample[]): UsageSample[] {
+  if (samples.length <= MAX_CHART_POINTS) return samples
+  const stride = Math.ceil(samples.length / MAX_CHART_POINTS)
+  const sampled = samples.filter((_, index) => index % stride === 0)
+  const last = samples.at(-1)
+  if (last && sampled.at(-1) !== last) sampled.push(last)
+  return sampled
+}
 
 function UsageCharts({ accounts, samples }: { accounts: UsageAccount[]; samples: UsageSample[] }) {
   const { t } = useTranslation()
   if (samples.length === 0) {
     return <p className="mb-4 text-xs text-muted-foreground">{t('modelAccounts.usageEmpty')}</p>
   }
-  const data = samples.map((sample) => {
+  const data = chartSamples(samples).map((sample) => {
     const row: Record<string, number> = { at: sample.at }
     for (const account of sample.accounts) {
       row[account.accountId] = account.tpmUsed
