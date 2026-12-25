@@ -77,11 +77,13 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) cycle(ctx context.Context) {
 	ruleChanged := s.ruleVersionChanged(ctx)
 	if ruleChanged {
-		from := s.now().Add(-s.lookback).UTC().Format(time.RFC3339Nano)
+		cutoff := s.now().Add(-s.lookback).UTC()
+		from := cutoff.Format(time.RFC3339Nano)
 		if err := s.store.SetState(ctx, stateCDR, from); err != nil {
 			s.log.Warn("cannot reset call chain CDR cursor for a rule upgrade", "error", err)
 			ruleChanged = false
 		} else {
+			s.resetLogStates(ctx, cutoff)
 			s.log.Info("call chain rules upgraded; rebuilding the lookback window",
 				"ruleVersion", RuleVersion)
 		}
@@ -131,6 +133,34 @@ func (s *Service) ruleVersionChanged(ctx context.Context) bool {
 		return false
 	}
 	return !ok || strings.TrimSpace(value) != RuleVersion
+}
+
+// resetLogStates makes the next pass re-read the application logs inside the
+// lookback window so events parsed by an older rule set are re-derived;
+// IngestEvents updates an existing event key in place. Older files keep their
+// saved cursor.
+func (s *Service) resetLogStates(ctx context.Context, cutoff time.Time) {
+	if strings.TrimSpace(s.logDir) == "" {
+		return
+	}
+	entries, err := os.ReadDir(s.logDir)
+	if err != nil {
+		s.log.Warn("cannot list application logs for a rule upgrade", "error", err)
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".log") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.ModTime().Before(cutoff) {
+			continue
+		}
+		path := filepath.Join(s.logDir, entry.Name())
+		if err := s.store.SetState(ctx, stateLog+path, "0:1"); err != nil {
+			s.log.Warn("cannot reset application log cursor for a rule upgrade", "file", path, "error", err)
+		}
+	}
 }
 
 func (s *Service) cdrWindow(ctx context.Context) (time.Time, time.Time, error) {
