@@ -2093,6 +2093,7 @@
     },
     "taskStatuses": {
       "PENDING_RECEIPT": "待受理",
+      "TODO": "待办",
       "IN_PROGRESS": "进行中",
       "DONE": "已完成",
       "EXCEPTION": "异常"

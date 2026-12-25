@@ -78,7 +78,11 @@ export function WorkOrderTasksDialog({
                           '—'
                         )}
                       </Td>
-                      <Td className="whitespace-nowrap">{task.status || '—'}</Td>
+                      <Td className="whitespace-nowrap">
+                        {task.status
+                          ? t(`workOrders.taskStatuses.${task.status.trim().toUpperCase()}`, { defaultValue: task.status })
+                          : '—'}
+                      </Td>
                       <Td>
                         {task.users.length > 0 ? (
                           <CellText maxWidth="max-w-48" wrap>{task.users.join('、')}</CellText>
