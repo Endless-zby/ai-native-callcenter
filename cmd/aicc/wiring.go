@@ -533,6 +533,7 @@ func apiDeps(
 	postCall httpapi.PostCallTranscriber,
 	hotelDelivery *keenon.Dispatch,
 	callChain httpapi.CallChainService,
+	workOrderTasks httpapi.WorkOrderTaskSource,
 	spa http.Handler,
 ) httpapi.Deps {
 	return httpapi.Deps{
@@ -562,6 +563,7 @@ func apiDeps(
 		PostCall:       postCall,
 		HotelDelivery:  hotelDelivery,
 		CallChain:      callChain,
+		WorkOrderTasks: workOrderTasks,
 		SPA:            spa,
 	}
 }
@@ -1081,12 +1083,12 @@ func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Ser
 		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log, onDone)
 }
 
-func rclawSyncer(cfg config.Config, st *store.Store, log *slog.Logger) (*rclaw.Syncer, error) {
+func rclawSyncer(cfg config.Config, st *store.Store, log *slog.Logger) (*rclaw.Syncer, *rclaw.Client, error) {
 	client, err := rclaw.NewClient(rclaw.Config{BaseURL: cfg.RClawBaseURL, Log: log})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return rclaw.NewSyncer(st.Ledger(), client, log), nil
+	return rclaw.NewSyncer(st.Ledger(), client, log), client, nil
 }
 
 // removedSettings are AICC_* variables an earlier release read and this one
