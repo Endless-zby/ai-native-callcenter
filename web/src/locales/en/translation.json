@@ -849,15 +849,20 @@
       "anomalies": "Anomalies",
       "events": "Chain events",
       "portFlow": "All link ports",
-      "portFlowHint": "SIP messages come from the existing capture; RTP endpoints come from the FreeSWITCH log and show ports, direction and codec only, not packet counts or SSRC.",
+      "portFlowHint": "SIP messages come from the existing capture; RTP endpoints come from the FreeSWITCH log. Rows show each leg (caller, AI bot, other legs) with the actual source and destination ports, and keep a leg's SIP handshake before its RTP rows; packet counts and SSRC are not shown.",
       "portFlowEmpty": "No SIP/RTP link-port data yet.",
       "portFlowColumns": {
         "time": "Time",
-        "sourcePort": "Source port",
-        "direction": "Direction",
-        "destinationPort": "Destination port",
+        "leg": "Leg",
+        "protocol": "Protocol",
+        "endpoints": "Source → destination",
         "content": "Message",
         "note": "Note"
+      },
+      "portFlowLegs": {
+        "CALLER": "Caller",
+        "AI": "AI bot",
+        "OTHER": "Other leg"
       },
       "noAnomalies": "No anomalies were recorded for this call.",
       "openCdr": "Open CDR, recording and transcript",

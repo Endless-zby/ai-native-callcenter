@@ -23,6 +23,13 @@ const (
 	PortDirectionOut = "OUT"
 	PortDirectionIn  = "IN"
 
+	PortProtocolSIP = "SIP"
+	PortProtocolRTP = "RTP"
+
+	PortLegCaller = "CALLER"
+	PortLegAI     = "AI"
+	PortLegOther  = "OTHER"
+
 	maxPortFlowRows = 2000
 )
 
@@ -35,11 +42,15 @@ type PortFlow struct {
 	Warnings []string
 }
 
-// PortRow is one row of the link-port table. Source and destination are the
-// flow's two endpoints as first observed; Direction says which way this row
-// travelled between them. RTP starts with the local FreeSWITCH endpoint.
+// PortRow is one row of the link-port table. Leg names which call leg the row
+// belongs to (caller, AI bot or another leg such as an agent, queue or
+// outbound leg) and Protocol is SIP or RTP. Source and destination are the
+// actual sender and receiver of this message or RTP direction; Direction is
+// relative to FreeSWITCH (IN toward it, OUT from it).
 type PortRow struct {
 	OccurredAt         time.Time
+	Leg                string
+	Protocol           string
 	SourceAddress      string
 	SourcePort         int
 	Direction          string
@@ -90,15 +101,18 @@ func (p *PortTrace) Load(ctx context.Context, callID uuid.UUID) (PortFlow, error
 }
 
 type capturedTrace struct {
-	Events      []capturedEvent `json:"events"`
-	FSLogs      []capturedFSLog `json:"fsLogs"`
-	Warnings    []string        `json:"warnings"`
-	IsTruncated bool            `json:"isTruncated"`
+	Events      []capturedEvent   `json:"events"`
+	FSLogs      []capturedFSLog   `json:"fsLogs"`
+	ChannelLegs map[string]string `json:"channelLegs"`
+	Warnings    []string          `json:"warnings"`
+	IsTruncated bool              `json:"isTruncated"`
 }
 
 type capturedEvent struct {
 	Event              string `json:"event"`
 	Time               string `json:"time"`
+	Leg                string `json:"leg"`
+	Direction          string `json:"direction"`
 	SourceAddress      string `json:"sourceAddress"`
 	DestinationAddress string `json:"destinationAddress"`
 	Record             struct {
@@ -111,17 +125,43 @@ type capturedEvent struct {
 }
 
 type capturedFSLog struct {
-	Time    string `json:"time"`
-	Message string `json:"message"`
+	Time      string `json:"time"`
+	ChannelID string `json:"channelId"`
+	Message   string `json:"message"`
 }
 
 func buildPortFlow(payload capturedTrace) PortFlow {
+	sipRows, anchors := sipPortRows(payload.Events)
+	rtpRows := rtpPortRows(payload.FSLogs, payload.ChannelLegs)
+	for i := range rtpRows {
+		anchor := anchors[rtpRows[i].Leg]
+		if !anchor.IsZero() && !rtpRows[i].OccurredAt.IsZero() && rtpRows[i].OccurredAt.Before(anchor) {
+			// The capture clock and the switch log clock differ by a few
+			// milliseconds, and FreeSWITCH opens RTP while it handles the
+			// INVITE. Keep each leg's SIP handshake before its media rows.
+			rtpRows[i].OccurredAt = anchor
+		}
+	}
 	flow := PortFlow{
-		Rows:     append(sipPortRows(payload.Events), rtpPortRows(payload.FSLogs)...),
+		Rows:     append(sipRows, rtpRows...),
 		Warnings: append([]string(nil), payload.Warnings...),
 	}
+	missingTime := false
+	for _, row := range flow.Rows {
+		if row.OccurredAt.IsZero() {
+			missingTime = true
+			break
+		}
+	}
+	if missingTime {
+		flow.Warnings = append(flow.Warnings, "部分链路端口记录缺少有效时间，已排在最后。")
+	}
 	sort.SliceStable(flow.Rows, func(i, j int) bool {
-		return flow.Rows[i].OccurredAt.Before(flow.Rows[j].OccurredAt)
+		left, right := flow.Rows[i].OccurredAt, flow.Rows[j].OccurredAt
+		if left.IsZero() != right.IsZero() {
+			return right.IsZero()
+		}
+		return left.Before(right)
 	})
 	if len(flow.Rows) > maxPortFlowRows {
 		flow.Rows = flow.Rows[:maxPortFlowRows]
@@ -147,9 +187,17 @@ type traceFlow struct {
 	right traceEndpoint
 }
 
-func sipPortRows(events []capturedEvent) []PortRow {
+// sipPortRows returns the SIP rows and, per leg, the time its call was
+// established: the first 2xx answer to an INVITE, or the INVITE itself when
+// no answer was captured.
+func sipPortRows(events []capturedEvent) ([]PortRow, map[string]time.Time) {
 	flows := map[string]traceFlow{}
 	rows := make([]PortRow, 0, len(events))
+	type legAnchor struct {
+		invite   time.Time
+		answered time.Time
+	}
+	legs := map[string]*legAnchor{}
 	for _, event := range events {
 		startLine := strings.TrimSpace(event.Record.StartLine)
 		if startLine == "" || event.Event != "SIP_MESSAGE" {
@@ -168,15 +216,21 @@ func sipPortRows(events []capturedEvent) []PortRow {
 		if !sourceOK || !destinationOK {
 			continue
 		}
-		key := tracePairKey(src.addr, dst.addr)
-		pair, ok := flows[key]
-		if !ok {
-			pair = traceFlow{left: src, right: dst}
-			flows[key] = pair
-		}
-		direction := PortDirectionIn
-		if src.addr == pair.left.addr && dst.addr == pair.right.addr {
-			direction = PortDirectionOut
+		leg := normalizePortLeg(event.Leg)
+		direction := event.Direction
+		if direction != PortDirectionIn && direction != PortDirectionOut {
+			// Fall back to the first-seen orientation when the viewer did not
+			// classify the direction.
+			key := tracePairKey(src.addr, dst.addr)
+			pair, ok := flows[key]
+			if !ok {
+				pair = traceFlow{left: src, right: dst}
+				flows[key] = pair
+			}
+			direction = PortDirectionIn
+			if src.addr == pair.left.addr && dst.addr == pair.right.addr {
+				direction = PortDirectionOut
+			}
 		}
 		at := parseTraceTime(event.Record.Time)
 		if at.IsZero() {
@@ -185,19 +239,43 @@ func sipPortRows(events []capturedEvent) []PortRow {
 		content, note := sipRowText(startLine, event.Record.Headers)
 		rows = append(rows, PortRow{
 			OccurredAt:         at,
-			SourceAddress:      pair.left.addr,
-			SourcePort:         pair.left.port,
+			Leg:                leg,
+			Protocol:           PortProtocolSIP,
+			SourceAddress:      src.addr,
+			SourcePort:         src.port,
 			Direction:          direction,
-			DestinationAddress: pair.right.addr,
-			DestinationPort:    pair.right.port,
+			DestinationAddress: dst.addr,
+			DestinationPort:    dst.port,
 			Content:            content,
 			Note:               note,
 		})
+		anchor := legs[leg]
+		if anchor == nil {
+			anchor = &legAnchor{}
+			legs[leg] = anchor
+		}
+		if strings.HasPrefix(startLine, "INVITE ") && !at.IsZero() &&
+			(anchor.invite.IsZero() || at.Before(anchor.invite)) {
+			anchor.invite = at
+		}
+		if status, ok := sipStatus(startLine); ok && status >= 200 && status < 300 &&
+			cseqMethod(event.Record.Headers) == "INVITE" && !at.IsZero() &&
+			(anchor.answered.IsZero() || at.Before(anchor.answered)) {
+			anchor.answered = at
+		}
 	}
-	return rows
+	anchors := make(map[string]time.Time, len(legs))
+	for leg, anchor := range legs {
+		if !anchor.answered.IsZero() {
+			anchors[leg] = anchor.answered
+		} else if !anchor.invite.IsZero() {
+			anchors[leg] = anchor.invite
+		}
+	}
+	return rows, anchors
 }
 
-func rtpPortRows(logs []capturedFSLog) []PortRow {
+func rtpPortRows(logs []capturedFSLog, channelLegs map[string]string) []PortRow {
 	rows := make([]PortRow, 0)
 	seen := map[string]bool{}
 	for _, entry := range logs {
@@ -205,32 +283,35 @@ func rtpPortRows(logs []capturedFSLog) []PortRow {
 		if len(match) == 0 {
 			continue
 		}
-		local, localPort, remote, remotePort := match[1], atoiPort(match[2]), match[3], atoiPort(match[4])
-		codec, _ := strconv.Atoi(match[5])
-		ptime, _ := strconv.Atoi(match[6])
+		channel, local, localPort, remote, remotePort := match[1], match[2], atoiPort(match[3]), match[4], atoiPort(match[5])
+		codec, _ := strconv.Atoi(match[6])
+		ptime, _ := strconv.Atoi(match[7])
 		if localPort == 0 || remotePort == 0 {
 			continue
 		}
-		key := local + ":" + match[2] + "|" + remote + ":" + match[4] + "|" + match[5]
+		key := local + ":" + match[3] + "|" + remote + ":" + match[5] + "|" + match[6]
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
 		at := parseTraceTime(entry.Time)
+		leg := portChannelLeg(channelLegs, entry.ChannelID)
 		content := fmt.Sprintf("RTP (%s, %dms)", rtpCodec(codec), ptime)
-		note := "FreeSWITCH RTP 端点 " + local + ":" + match[2] + " ↔ " + remote + ":" + match[4]
-		localAddr := net.JoinHostPort(strings.Trim(local, "[]"), match[2])
-		remoteAddr := net.JoinHostPort(strings.Trim(remote, "[]"), match[4])
+		note := "FreeSWITCH 通道 " + channel
+		localAddr := strings.Trim(local, "[]")
+		remoteAddr := strings.Trim(remote, "[]")
 		rows = append(rows,
 			PortRow{
-				OccurredAt: at, SourceAddress: localAddr, SourcePort: localPort,
+				OccurredAt: at, Leg: leg, Protocol: PortProtocolRTP,
+				SourceAddress: localAddr, SourcePort: localPort,
 				Direction: PortDirectionOut, DestinationAddress: remoteAddr,
 				DestinationPort: remotePort, Content: content, Note: note,
 			},
 			PortRow{
-				OccurredAt: at, SourceAddress: localAddr, SourcePort: localPort,
-				Direction: PortDirectionIn, DestinationAddress: remoteAddr,
-				DestinationPort: remotePort, Content: content, Note: note,
+				OccurredAt: at, Leg: leg, Protocol: PortProtocolRTP,
+				SourceAddress: remoteAddr, SourcePort: remotePort,
+				Direction: PortDirectionIn, DestinationAddress: localAddr,
+				DestinationPort: localPort, Content: content, Note: note,
 			},
 		)
 	}
@@ -238,11 +319,57 @@ func rtpPortRows(logs []capturedFSLog) []PortRow {
 }
 
 var audioRTPLine = regexp.MustCompile(
-	`AUDIO RTP \[[^\]]+\] (\S+) port (\d+) -> (\S+) port (\d+) codec: (\d+) ms: (\d+)`,
+	`AUDIO RTP \[([^\]]+)\] (\S+) port (\d+) -> (\S+) port (\d+) codec: (\d+) ms: (\d+)`,
 )
 
+func normalizePortLeg(value string) string {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case PortLegCaller:
+		return PortLegCaller
+	case PortLegAI:
+		return PortLegAI
+	default:
+		return PortLegOther
+	}
+}
+
+func portChannelLeg(channelLegs map[string]string, channelID string) string {
+	if leg, ok := channelLegs[channelID]; ok {
+		return normalizePortLeg(leg)
+	}
+	for key, leg := range channelLegs {
+		if strings.EqualFold(key, channelID) {
+			return normalizePortLeg(leg)
+		}
+	}
+	return PortLegOther
+}
+
+func sipStatus(startLine string) (int, bool) {
+	if !strings.HasPrefix(startLine, "SIP/2.0 ") {
+		return 0, false
+	}
+	fields := strings.Fields(startLine)
+	if len(fields) < 2 {
+		return 0, false
+	}
+	status, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return 0, false
+	}
+	return status, true
+}
+
+func cseqMethod(headers map[string]any) string {
+	fields := strings.Fields(traceHeader(headers, "cseq"))
+	if len(fields) == 0 {
+		return ""
+	}
+	return strings.ToUpper(fields[len(fields)-1])
+}
+
 func parseTraceEndpoint(value string) (traceEndpoint, bool) {
-	_, portText, err := net.SplitHostPort(value)
+	host, portText, err := net.SplitHostPort(value)
 	if err != nil {
 		return traceEndpoint{}, false
 	}
@@ -250,7 +377,7 @@ func parseTraceEndpoint(value string) (traceEndpoint, bool) {
 	if err != nil || port <= 0 || port > 65535 {
 		return traceEndpoint{}, false
 	}
-	return traceEndpoint{addr: value, port: port}, true
+	return traceEndpoint{addr: host, port: port}, true
 }
 
 func tracePairKey(a, b string) string {
