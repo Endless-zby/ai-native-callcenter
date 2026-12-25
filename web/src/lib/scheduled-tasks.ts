@@ -8,8 +8,6 @@ export type ScheduledTaskWrite = components['schemas']['ScheduledTaskWrite']
 export type ScheduledTaskChannel = components['schemas']['ScheduledTaskChannel']
 export type ScheduledTaskDelivery = components['schemas']['ScheduledTaskDelivery']
 export type ScheduledTaskWindow = components['schemas']['ScheduledTaskWindow']
-export type ScheduledTaskType = components['schemas']['ScheduledTaskType']
-export type ScheduledTaskDshNotification = components['schemas']['ScheduledTaskDshNotification']
 
 type ScheduledTaskList = components['schemas']['ScheduledTaskList']
 type ScheduledTaskDeliveryList = components['schemas']['ScheduledTaskDeliveryList']

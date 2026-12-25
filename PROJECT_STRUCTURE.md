@@ -98,6 +98,7 @@ docs/
 ├── fs-upgrade-failover.md               FS 升级切换 runbook
 ├── production-upgrade.md                生产升级
 ├── install-verification.md              安装验证
+├── call-chain-monitor.md                通话链路监听任务
 ├── scheduled-task-notifications.md      定时任务通知
 ├── web-sip-phone-protocol.md            浏览器话机协议
 └── phase1-decisions.md                  需求/决策记录
@@ -244,7 +245,8 @@ internal/
 ```text
 internal/
 ├── callbackreconcile/                   回调记录补齐/对账
-├── scheduledtask/                       定时任务
+├── callchainmonitor/                    通话链路监听任务
+├── scheduledtask/                       坐席监听定时任务
 ├── tasknotify/                          定时任务通知（SMS/Webhook/DSH）
 ├── webhook/                             CDR Webhook 投递
 ├── recording/                           FS/S3 录音

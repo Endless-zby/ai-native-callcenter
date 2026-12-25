@@ -113,6 +113,50 @@ type CallChainIngestState struct {
 	UpdatedAt pgtype.Timestamptz `json:"updatedAt"`
 }
 
+type CallChainMonitorDelivery struct {
+	ID                uuid.UUID          `json:"id"`
+	TaskID            uuid.UUID          `json:"taskId"`
+	Channel           string             `json:"channel"`
+	Recipient         string             `json:"recipient"`
+	IsTest            bool               `json:"isTest"`
+	IsRetryCancelled  bool               `json:"isRetryCancelled"`
+	Status            string             `json:"status"`
+	Attempts          int32              `json:"attempts"`
+	CreatedAt         pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt         pgtype.Timestamptz `json:"updatedAt"`
+	NextAttemptAt     pgtype.Timestamptz `json:"nextAttemptAt"`
+	ProviderMessageID string             `json:"providerMessageId"`
+	LastError         string             `json:"lastError"`
+	SmsContent        string             `json:"smsContent"`
+	DshNotification   []byte             `json:"dshNotification"`
+	CallID            *uuid.UUID         `json:"callId"`
+	FromNumber        string             `json:"fromNumber"`
+	ToNumber          string             `json:"toNumber"`
+	AnomalySeverity   string             `json:"anomalySeverity"`
+	AnomalyCode       string             `json:"anomalyCode"`
+	AnomalyTitle      string             `json:"anomalyTitle"`
+	AnomalySummary    string             `json:"anomalySummary"`
+	AnomalyOccurredAt pgtype.Timestamptz `json:"anomalyOccurredAt"`
+}
+
+type CallChainMonitorTask struct {
+	ID              uuid.UUID          `json:"id"`
+	Revision        int64              `json:"revision"`
+	Name            string             `json:"name"`
+	IsEnabled       bool               `json:"isEnabled"`
+	Status          string             `json:"status"`
+	ScanIntervalSec int32              `json:"scanIntervalSec"`
+	Channels        []string           `json:"channels"`
+	SmsRecipients   []string           `json:"smsRecipients"`
+	DshRecipients   []string           `json:"dshRecipients"`
+	DshNotification []byte             `json:"dshNotification"`
+	LastScannedAt   pgtype.Timestamptz `json:"lastScannedAt"`
+	ScanCursorAt    pgtype.Timestamptz `json:"scanCursorAt"`
+	LastTestAt      pgtype.Timestamptz `json:"lastTestAt"`
+	CreatedAt       pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt       pgtype.Timestamptz `json:"updatedAt"`
+}
+
 type CallChainSummary struct {
 	CallID               uuid.UUID          `json:"callId"`
 	StartedAt            pgtype.Timestamptz `json:"startedAt"`
@@ -645,7 +689,7 @@ type ScheduledTask struct {
 	Revision            int64              `json:"revision"`
 	Name                string             `json:"name"`
 	DidID               *uuid.UUID         `json:"didId"`
-	QueueID             *uuid.UUID         `json:"queueId"`
+	QueueID             uuid.UUID          `json:"queueId"`
 	ThresholdSec        int32              `json:"thresholdSec"`
 	IsEnabled           bool               `json:"isEnabled"`
 	Window              []byte             `json:"window"`
@@ -661,11 +705,6 @@ type ScheduledTask struct {
 	QueueIds            []uuid.UUID        `json:"queueIds"`
 	SmsContent          string             `json:"smsContent"`
 	DshNotification     []byte             `json:"dshNotification"`
-	TaskType            string             `json:"taskType"`
-	Channels            []string           `json:"channels"`
-	ScanIntervalSec     *int32             `json:"scanIntervalSec"`
-	ScanCursorAt        pgtype.Timestamptz `json:"scanCursorAt"`
-	DshRecipients       []string           `json:"dshRecipients"`
 }
 
 type ScheduledTaskDelivery struct {
@@ -689,14 +728,6 @@ type ScheduledTaskDelivery struct {
 	LastError          string             `json:"lastError"`
 	SmsContent         string             `json:"smsContent"`
 	DshNotification    []byte             `json:"dshNotification"`
-	CallID             *uuid.UUID         `json:"callId"`
-	FromNumber         string             `json:"fromNumber"`
-	ToNumber           string             `json:"toNumber"`
-	AnomalySeverity    string             `json:"anomalySeverity"`
-	AnomalyCode        string             `json:"anomalyCode"`
-	AnomalyTitle       string             `json:"anomalyTitle"`
-	AnomalySummary     string             `json:"anomalySummary"`
-	AnomalyOccurredAt  pgtype.Timestamptz `json:"anomalyOccurredAt"`
 }
 
 type SeqBlock struct {

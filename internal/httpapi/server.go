@@ -21,6 +21,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
 	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchainmonitor"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
@@ -103,38 +104,39 @@ type WorkOrderTaskSource interface {
 
 // Server owns the HTTP surface: REST, SSE and the embedded SPA.
 type Server struct {
-	systemLogs     *systemLogViewer
-	cfg            config.Config
-	auth           *auth.Service
-	hub            *events.Hub
-	agents         AgentService
-	agentDir       AgentDirectory
-	calls          CallService
-	transcripts    TranscriptStates
-	catalog        CatalogService
-	contacts       ContactService
-	dnc            DNCService
-	testNumbers    TestNumberService
-	campaigns      CampaignService
-	ledger         *store.LedgerStore
-	postCall       PostCallTranscriber
-	flows          FlowService
-	modelConfig    ModelConfigService
-	modelUsage     *modelconfig.UsageHistory
-	accounts       AccountService
-	trunks         TrunkReader
-	recordings     RecordingStreamer
-	auditor        Auditor
-	outbound       OutboundService
-	webhooks       WebhookService
-	alertPrompts   *alertprompts.Store
-	scheduledTasks *scheduledtask.Service
-	hotelDelivery  *keenon.Dispatch
-	callChain      CallChainService
-	workOrderTasks WorkOrderTaskSource
-	keys           KeyService
-	sipSessions    SIPSessionService
-	spa            http.Handler
+	systemLogs        *systemLogViewer
+	cfg               config.Config
+	auth              *auth.Service
+	hub               *events.Hub
+	agents            AgentService
+	agentDir          AgentDirectory
+	calls             CallService
+	transcripts       TranscriptStates
+	catalog           CatalogService
+	contacts          ContactService
+	dnc               DNCService
+	testNumbers       TestNumberService
+	campaigns         CampaignService
+	ledger            *store.LedgerStore
+	postCall          PostCallTranscriber
+	flows             FlowService
+	modelConfig       ModelConfigService
+	modelUsage        *modelconfig.UsageHistory
+	accounts          AccountService
+	trunks            TrunkReader
+	recordings        RecordingStreamer
+	auditor           Auditor
+	outbound          OutboundService
+	webhooks          WebhookService
+	alertPrompts      *alertprompts.Store
+	scheduledTasks    *scheduledtask.Service
+	callChainMonitors *callchainmonitor.Service
+	hotelDelivery     *keenon.Dispatch
+	callChain         CallChainService
+	workOrderTasks    WorkOrderTaskSource
+	keys              KeyService
+	sipSessions       SIPSessionService
+	spa               http.Handler
 
 	// auditTimeout bounds one audit write; zero means auditWriteTimeout.
 	auditTimeout time.Duration
@@ -185,10 +187,11 @@ type Deps struct {
 	Outbound OutboundService
 	// Webhooks tells a customer's own system about finished calls; nil hides
 	// the subscription endpoints.
-	Webhooks       WebhookService
-	ScheduledTasks *scheduledtask.Service
-	HotelDelivery  *keenon.Dispatch
-	CallChain      CallChainService
+	Webhooks          WebhookService
+	ScheduledTasks    *scheduledtask.Service
+	CallChainMonitors *callchainmonitor.Service
+	HotelDelivery     *keenon.Dispatch
+	CallChain         CallChainService
 	// WorkOrderTasks reads the hotel task platform for a work order. Nil makes
 	// the task-list endpoint answer that the dependency is unavailable.
 	WorkOrderTasks WorkOrderTaskSource
@@ -209,38 +212,39 @@ type Deps struct {
 // New builds the server.
 func New(cfg config.Config, deps Deps) *Server {
 	return &Server{
-		systemLogs:     newSystemLogViewer(cfg.SystemLogsPort),
-		cfg:            cfg,
-		auth:           deps.Auth,
-		hub:            deps.Hub,
-		agents:         deps.Agents,
-		agentDir:       deps.AgentDir,
-		calls:          deps.Calls,
-		transcripts:    deps.Transcripts,
-		catalog:        deps.Catalog,
-		contacts:       deps.Contacts,
-		dnc:            deps.DNC,
-		testNumbers:    deps.TestNumbers,
-		campaigns:      deps.Campaigns,
-		ledger:         deps.Ledger,
-		postCall:       deps.PostCall,
-		flows:          deps.Flows,
-		modelConfig:    deps.ModelConfig,
-		modelUsage:     deps.ModelUsage,
-		accounts:       deps.Accounts,
-		trunks:         deps.Trunks,
-		recordings:     deps.Recordings,
-		auditor:        deps.Auditor,
-		outbound:       deps.Outbound,
-		webhooks:       deps.Webhooks,
-		alertPrompts:   alertprompts.New(cfg.AlertPromptsDir),
-		scheduledTasks: deps.ScheduledTasks,
-		hotelDelivery:  deps.HotelDelivery,
-		callChain:      deps.CallChain,
-		workOrderTasks: deps.WorkOrderTasks,
-		keys:           deps.Keys,
-		sipSessions:    deps.SIPSessions,
-		spa:            deps.SPA,
+		systemLogs:        newSystemLogViewer(cfg.SystemLogsPort),
+		cfg:               cfg,
+		auth:              deps.Auth,
+		hub:               deps.Hub,
+		agents:            deps.Agents,
+		agentDir:          deps.AgentDir,
+		calls:             deps.Calls,
+		transcripts:       deps.Transcripts,
+		catalog:           deps.Catalog,
+		contacts:          deps.Contacts,
+		dnc:               deps.DNC,
+		testNumbers:       deps.TestNumbers,
+		campaigns:         deps.Campaigns,
+		ledger:            deps.Ledger,
+		postCall:          deps.PostCall,
+		flows:             deps.Flows,
+		modelConfig:       deps.ModelConfig,
+		modelUsage:        deps.ModelUsage,
+		accounts:          deps.Accounts,
+		trunks:            deps.Trunks,
+		recordings:        deps.Recordings,
+		auditor:           deps.Auditor,
+		outbound:          deps.Outbound,
+		webhooks:          deps.Webhooks,
+		alertPrompts:      alertprompts.New(cfg.AlertPromptsDir),
+		scheduledTasks:    deps.ScheduledTasks,
+		callChainMonitors: deps.CallChainMonitors,
+		hotelDelivery:     deps.HotelDelivery,
+		callChain:         deps.CallChain,
+		workOrderTasks:    deps.WorkOrderTasks,
+		keys:              deps.Keys,
+		sipSessions:       deps.SIPSessions,
+		spa:               deps.SPA,
 	}
 }
 
@@ -527,6 +531,12 @@ func (s *Server) router() chi.Router {
 				private.Delete("/scheduled-tasks/{taskId}", op.DeleteScheduledTask)
 				private.Get("/scheduled-tasks/{taskId}/deliveries", op.ListScheduledTaskDeliveries)
 				private.Post("/scheduled-tasks/{taskId}/test-notification", op.TestScheduledTaskNotification)
+				private.Get("/call-chain-monitor-tasks", op.ListCallChainMonitorTasks)
+				private.Post("/call-chain-monitor-tasks", op.CreateCallChainMonitorTask)
+				private.Put("/call-chain-monitor-tasks/{taskId}", op.UpdateCallChainMonitorTask)
+				private.Delete("/call-chain-monitor-tasks/{taskId}", op.DeleteCallChainMonitorTask)
+				private.Get("/call-chain-monitor-tasks/{taskId}/deliveries", op.ListCallChainMonitorDeliveries)
+				private.Post("/call-chain-monitor-tasks/{taskId}/test-notification", op.TestCallChainMonitorNotification)
 				private.Get("/system-logs/viewer", op.GetSystemLogViewer)
 				private.Get("/system-logs/{asset}", op.GetSystemLogViewerAsset)
 				private.Get("/system-logs/history", op.GetSystemLogHistory)

@@ -76,7 +76,7 @@ func TestDSHValidationAndDeliverySnapshot(t *testing.T) {
 	}
 	for _, code := range []string{"", "hotel_10190", strings.Repeat("1", 41)} {
 		task := Task{DSHNotification: tasknotify.DSHNotification{ChannelCode: code}, Recipients: []string{"2078974"}}
-		if err := validateDSHNotification(&task, task.Recipients, "recipients"); err == nil {
+		if err := validateDSHNotification(&task); err == nil {
 			t.Fatal("missing or invalid channel accepted")
 		}
 	}

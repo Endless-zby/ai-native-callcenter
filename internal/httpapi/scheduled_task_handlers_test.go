@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
-	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/tasknotify"
 )
 
@@ -48,40 +47,5 @@ func TestScheduledTaskDSHRejectsAnInvalidAudienceObject(t *testing.T) {
 		if ok || writer.Code != 400 || !strings.Contains(writer.Body.String(), "INVALID_DSH_NOTIFICATION") {
 			t.Fatalf("invalid DSH audience accepted: %s", writer.Body.String())
 		}
-	}
-}
-
-func TestScheduledTaskCallChainConfigurationCrossesTheAPIBoundary(t *testing.T) {
-	body := `{"name":"Call chain","type":"CALL_CHAIN_MONITOR","channel":"SMS","channels":["SMS","DSH_WORKBENCH"],"recipients":["13800138000"],"dshRecipients":["2078974"],"scanIntervalSec":60,"isEnabled":true,"dshNotification":{"targetType":"USER","channelCode":"10190"}}`
-	writer := httptest.NewRecorder()
-	request := httptest.NewRequest("POST", "/api/v1/scheduled-tasks", strings.NewReader(body))
-	task, ok := decodeScheduledTask(writer, request)
-	if !ok {
-		t.Fatalf("decode failed: %s", writer.Body.String())
-	}
-	if task.Type != scheduledtask.TypeCallChainMonitor || task.ScanIntervalSec != 60 ||
-		task.Channel != scheduledtask.ChannelSMS ||
-		len(task.Channels) != 2 || task.Channels[0] != scheduledtask.ChannelSMS ||
-		task.Channels[1] != scheduledtask.ChannelDSHWorkbench ||
-		task.Recipients[0] != "13800138000" || task.DSHRecipients[0] != "2078974" ||
-		task.DSHNotification.ChannelCode != "10190" {
-		t.Fatalf("decoded call-chain task: %+v", task)
-	}
-	task.ID = uuid.New()
-	response := apiScheduledTask(task)
-	encoded, err := json.Marshal(response)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var roundtrip api.ScheduledTask
-	if err := json.Unmarshal(encoded, &roundtrip); err != nil {
-		t.Fatalf("round-trip call-chain response: %v", err)
-	}
-	if roundtrip.Type != api.ScheduledTaskTypeCALLCHAINMONITOR || roundtrip.ScanIntervalSec == nil ||
-		*roundtrip.ScanIntervalSec != 60 || roundtrip.Channel != api.ScheduledTaskChannelSMS ||
-		roundtrip.QueueID != nil || roundtrip.ThresholdSec != nil ||
-		roundtrip.DSHRecipients == nil || len(*roundtrip.DSHRecipients) != 1 ||
-		len(roundtrip.Channels) != 2 {
-		t.Fatalf("call-chain response = %s", encoded)
 	}
 }

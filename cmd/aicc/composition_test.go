@@ -18,6 +18,7 @@ import (
 
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchainmonitor"
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
@@ -632,6 +633,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&outbound.Service{},
 		&store.WebhookStore{},
 		&scheduledtask.Service{},
+		&callchainmonitor.Service{},
 		httpapi.APIKeys{APIKeyStore: &store.APIKeyStore{}},
 		&sipsession.Service{},
 		&postcall.Service{},

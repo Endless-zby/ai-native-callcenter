@@ -36,26 +36,22 @@ WHERE delivery.id = (
     JOIN scheduled_tasks AS task ON task.id = pending.scheduled_task_id
     WHERE pending.status = 'PENDING' AND pending.next_attempt_at <= $1
       AND (pending.is_test OR (
-          task.is_enabled AND (
-              (task.task_type = 'BOT_QUEUE_UNAVAILABLE'
-                  AND task.id = ANY($3::uuid[]) AND task.status = 'UNAVAILABLE'
-                  AND pending.unavailable_since_at = task.unavailable_since_at
-                  AND task.last_checked_at >= $1 - interval '90 seconds'
-                  AND cardinality(task.queue_ids) > 0
-                  AND task.queue_ids = ARRAY(
-                      SELECT DISTINCT queue.id
-                      FROM dids AS did JOIN queues AS queue ON queue.id = did.fallback_queue_id
-                      WHERE did.flow_id = task.flow_id AND did.is_enabled AND did.allow_inbound AND queue.is_enabled
-                      ORDER BY queue.id
-                  ))
-              OR task.task_type = 'CALL_CHAIN_MONITOR'
+          task.id = ANY($3::uuid[]) AND task.status = 'UNAVAILABLE'
+          AND pending.unavailable_since_at = task.unavailable_since_at
+          AND task.last_checked_at >= $1 - interval '90 seconds'
+          AND cardinality(task.queue_ids) > 0
+          AND task.queue_ids = ARRAY(
+              SELECT DISTINCT queue.id
+              FROM dids AS did JOIN queues AS queue ON queue.id = did.fallback_queue_id
+              WHERE did.flow_id = task.flow_id AND did.is_enabled AND did.allow_inbound AND queue.is_enabled
+              ORDER BY queue.id
           )
       ))
     ORDER BY pending.next_attempt_at, pending.id
     LIMIT 1
     FOR UPDATE OF task, pending SKIP LOCKED
 )
-RETURNING delivery.id, delivery.scheduled_task_id, delivery.channel, delivery.recipient, delivery.task_name, delivery.did_number, delivery.queue_name, delivery.threshold_sec, delivery.unavailable_since_at, delivery.is_test, delivery.is_retry_cancelled, delivery.status, delivery.attempts, delivery.created_at, delivery.updated_at, delivery.next_attempt_at, delivery.provider_message_id, delivery.last_error, delivery.sms_content, delivery.dsh_notification, delivery.call_id, delivery.from_number, delivery.to_number, delivery.anomaly_severity, delivery.anomaly_code, delivery.anomaly_title, delivery.anomaly_summary, delivery.anomaly_occurred_at
+RETURNING delivery.id, delivery.scheduled_task_id, delivery.channel, delivery.recipient, delivery.task_name, delivery.did_number, delivery.queue_name, delivery.threshold_sec, delivery.unavailable_since_at, delivery.is_test, delivery.is_retry_cancelled, delivery.status, delivery.attempts, delivery.created_at, delivery.updated_at, delivery.next_attempt_at, delivery.provider_message_id, delivery.last_error, delivery.sms_content, delivery.dsh_notification
 `
 
 type ClaimScheduledTaskDeliveryParams struct {
@@ -88,14 +84,6 @@ func (q *Queries) ClaimScheduledTaskDelivery(ctx context.Context, arg ClaimSched
 		&i.LastError,
 		&i.SmsContent,
 		&i.DshNotification,
-		&i.CallID,
-		&i.FromNumber,
-		&i.ToNumber,
-		&i.AnomalySeverity,
-		&i.AnomalyCode,
-		&i.AnomalyTitle,
-		&i.AnomalySummary,
-		&i.AnomalyOccurredAt,
 	)
 	return i, err
 }
@@ -161,59 +149,45 @@ func (q *Queries) FinishScheduledTaskDelivery(ctx context.Context, arg FinishSch
 }
 
 const insertScheduledTask = `-- name: InsertScheduledTask :one
-INSERT INTO scheduled_tasks (id, name, task_type, did_id, queue_id, threshold_sec, is_enabled, "window",
-                             channel, channels, recipients, status, flow_id, queue_ids, sms_content,
-                             dsh_notification, dsh_recipients, scan_interval_sec, last_checked_at,
-                             scan_cursor_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification, task_type, channels, scan_interval_sec, scan_cursor_at, dsh_recipients
+INSERT INTO scheduled_tasks (id, name, did_id, queue_id, threshold_sec, is_enabled, "window",
+                             channel, recipients, status, flow_id, queue_ids, sms_content, dsh_notification)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification
 `
 
 type InsertScheduledTaskParams struct {
-	ID              uuid.UUID          `json:"id"`
-	Name            string             `json:"name"`
-	TaskType        string             `json:"taskType"`
-	DidID           *uuid.UUID         `json:"didId"`
-	QueueID         *uuid.UUID         `json:"queueId"`
-	ThresholdSec    int32              `json:"thresholdSec"`
-	IsEnabled       bool               `json:"isEnabled"`
-	Window          []byte             `json:"window"`
-	Channel         string             `json:"channel"`
-	Channels        []string           `json:"channels"`
-	Recipients      []string           `json:"recipients"`
-	Status          string             `json:"status"`
-	FlowID          *uuid.UUID         `json:"flowId"`
-	QueueIds        []uuid.UUID        `json:"queueIds"`
-	SmsContent      string             `json:"smsContent"`
-	DshNotification []byte             `json:"dshNotification"`
-	DshRecipients   []string           `json:"dshRecipients"`
-	ScanIntervalSec *int32             `json:"scanIntervalSec"`
-	LastCheckedAt   pgtype.Timestamptz `json:"lastCheckedAt"`
-	ScanCursorAt    pgtype.Timestamptz `json:"scanCursorAt"`
+	ID              uuid.UUID   `json:"id"`
+	Name            string      `json:"name"`
+	DidID           *uuid.UUID  `json:"didId"`
+	QueueID         uuid.UUID   `json:"queueId"`
+	ThresholdSec    int32       `json:"thresholdSec"`
+	IsEnabled       bool        `json:"isEnabled"`
+	Window          []byte      `json:"window"`
+	Channel         string      `json:"channel"`
+	Recipients      []string    `json:"recipients"`
+	Status          string      `json:"status"`
+	FlowID          *uuid.UUID  `json:"flowId"`
+	QueueIds        []uuid.UUID `json:"queueIds"`
+	SmsContent      string      `json:"smsContent"`
+	DshNotification []byte      `json:"dshNotification"`
 }
 
 func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTaskParams) (ScheduledTask, error) {
 	row := q.db.QueryRow(ctx, insertScheduledTask,
 		arg.ID,
 		arg.Name,
-		arg.TaskType,
 		arg.DidID,
 		arg.QueueID,
 		arg.ThresholdSec,
 		arg.IsEnabled,
 		arg.Window,
 		arg.Channel,
-		arg.Channels,
 		arg.Recipients,
 		arg.Status,
 		arg.FlowID,
 		arg.QueueIds,
 		arg.SmsContent,
 		arg.DshNotification,
-		arg.DshRecipients,
-		arg.ScanIntervalSec,
-		arg.LastCheckedAt,
-		arg.ScanCursorAt,
 	)
 	var i ScheduledTask
 	err := row.Scan(
@@ -237,11 +211,6 @@ func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTa
 		&i.QueueIds,
 		&i.SmsContent,
 		&i.DshNotification,
-		&i.TaskType,
-		&i.Channels,
-		&i.ScanIntervalSec,
-		&i.ScanCursorAt,
-		&i.DshRecipients,
 	)
 	return i, err
 }
@@ -249,11 +218,8 @@ func (q *Queries) InsertScheduledTask(ctx context.Context, arg InsertScheduledTa
 const insertScheduledTaskDelivery = `-- name: InsertScheduledTaskDelivery :exec
 INSERT INTO scheduled_task_deliveries (
     id, scheduled_task_id, channel, recipient, task_name, did_number, queue_name, threshold_sec,
-    unavailable_since_at, is_test, created_at, updated_at, next_attempt_at, sms_content,
-    dsh_notification, call_id, from_number, to_number, anomaly_severity, anomaly_code,
-    anomaly_title, anomaly_summary, anomaly_occurred_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $11, $12, $13, $14, $15, $16,
-        $17, $18, $19, $20, $21)
+    unavailable_since_at, is_test, created_at, updated_at, next_attempt_at, sms_content, dsh_notification)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $11, $12, $13)
 `
 
 type InsertScheduledTaskDeliveryParams struct {
@@ -270,14 +236,6 @@ type InsertScheduledTaskDeliveryParams struct {
 	CreatedAt          pgtype.Timestamptz `json:"createdAt"`
 	SmsContent         string             `json:"smsContent"`
 	DshNotification    []byte             `json:"dshNotification"`
-	CallID             *uuid.UUID         `json:"callId"`
-	FromNumber         string             `json:"fromNumber"`
-	ToNumber           string             `json:"toNumber"`
-	AnomalySeverity    string             `json:"anomalySeverity"`
-	AnomalyCode        string             `json:"anomalyCode"`
-	AnomalyTitle       string             `json:"anomalyTitle"`
-	AnomalySummary     string             `json:"anomalySummary"`
-	AnomalyOccurredAt  pgtype.Timestamptz `json:"anomalyOccurredAt"`
 }
 
 func (q *Queries) InsertScheduledTaskDelivery(ctx context.Context, arg InsertScheduledTaskDeliveryParams) error {
@@ -295,82 +253,12 @@ func (q *Queries) InsertScheduledTaskDelivery(ctx context.Context, arg InsertSch
 		arg.CreatedAt,
 		arg.SmsContent,
 		arg.DshNotification,
-		arg.CallID,
-		arg.FromNumber,
-		arg.ToNumber,
-		arg.AnomalySeverity,
-		arg.AnomalyCode,
-		arg.AnomalyTitle,
-		arg.AnomalySummary,
-		arg.AnomalyOccurredAt,
 	)
 	return err
 }
 
-const listCallChainAnomaliesForTask = `-- name: ListCallChainAnomaliesForTask :many
-SELECT s.call_id, s.from_number, s.to_number, a.code, a.severity, a.title, a.summary, a.occurred_at
-FROM call_chain_summary AS s
-JOIN call_chain_anomalies AS a ON a.call_id = s.call_id
-WHERE s.updated_at > $1 AND s.updated_at <= $2
-  AND a.severity IN ('WARN', 'ERROR', 'CRITICAL')
-  AND NOT EXISTS (
-      SELECT 1 FROM scheduled_task_deliveries AS delivery
-      WHERE delivery.scheduled_task_id = $3
-        AND delivery.call_id = a.call_id
-        AND delivery.anomaly_code = a.code
-        AND delivery.anomaly_occurred_at = a.occurred_at
-  )
-ORDER BY s.updated_at, a.call_id, a.occurred_at, a.code, a.id
-`
-
-type ListCallChainAnomaliesForTaskParams struct {
-	FromAt pgtype.Timestamptz `json:"fromAt"`
-	ToAt   pgtype.Timestamptz `json:"toAt"`
-	TaskID uuid.UUID          `json:"taskId"`
-}
-
-type ListCallChainAnomaliesForTaskRow struct {
-	CallID     uuid.UUID          `json:"callId"`
-	FromNumber string             `json:"fromNumber"`
-	ToNumber   string             `json:"toNumber"`
-	Code       string             `json:"code"`
-	Severity   string             `json:"severity"`
-	Title      string             `json:"title"`
-	Summary    string             `json:"summary"`
-	OccurredAt pgtype.Timestamptz `json:"occurredAt"`
-}
-
-func (q *Queries) ListCallChainAnomaliesForTask(ctx context.Context, arg ListCallChainAnomaliesForTaskParams) ([]ListCallChainAnomaliesForTaskRow, error) {
-	rows, err := q.db.Query(ctx, listCallChainAnomaliesForTask, arg.FromAt, arg.ToAt, arg.TaskID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListCallChainAnomaliesForTaskRow{}
-	for rows.Next() {
-		var i ListCallChainAnomaliesForTaskRow
-		if err := rows.Scan(
-			&i.CallID,
-			&i.FromNumber,
-			&i.ToNumber,
-			&i.Code,
-			&i.Severity,
-			&i.Title,
-			&i.Summary,
-			&i.OccurredAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listScheduledTaskDeliveries = `-- name: ListScheduledTaskDeliveries :many
-SELECT id, scheduled_task_id, channel, recipient, task_name, did_number, queue_name, threshold_sec, unavailable_since_at, is_test, is_retry_cancelled, status, attempts, created_at, updated_at, next_attempt_at, provider_message_id, last_error, sms_content, dsh_notification, call_id, from_number, to_number, anomaly_severity, anomaly_code, anomaly_title, anomaly_summary, anomaly_occurred_at FROM scheduled_task_deliveries
+SELECT id, scheduled_task_id, channel, recipient, task_name, did_number, queue_name, threshold_sec, unavailable_since_at, is_test, is_retry_cancelled, status, attempts, created_at, updated_at, next_attempt_at, provider_message_id, last_error, sms_content, dsh_notification FROM scheduled_task_deliveries
 WHERE scheduled_task_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT 30
@@ -406,14 +294,6 @@ func (q *Queries) ListScheduledTaskDeliveries(ctx context.Context, scheduledTask
 			&i.LastError,
 			&i.SmsContent,
 			&i.DshNotification,
-			&i.CallID,
-			&i.FromNumber,
-			&i.ToNumber,
-			&i.AnomalySeverity,
-			&i.AnomalyCode,
-			&i.AnomalyTitle,
-			&i.AnomalySummary,
-			&i.AnomalyOccurredAt,
 		); err != nil {
 			return nil, err
 		}
@@ -427,7 +307,7 @@ func (q *Queries) ListScheduledTaskDeliveries(ctx context.Context, scheduledTask
 
 const listScheduledTasks = `-- name: ListScheduledTasks :many
 
-SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification, task_type, channels, scan_interval_sec, scan_cursor_at, dsh_recipients FROM scheduled_tasks ORDER BY name, id
+SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification FROM scheduled_tasks ORDER BY name, id
 `
 
 // SPDX-License-Identifier: Apache-2.0
@@ -461,11 +341,6 @@ func (q *Queries) ListScheduledTasks(ctx context.Context) ([]ScheduledTask, erro
 			&i.QueueIds,
 			&i.SmsContent,
 			&i.DshNotification,
-			&i.TaskType,
-			&i.Channels,
-			&i.ScanIntervalSec,
-			&i.ScanCursorAt,
-			&i.DshRecipients,
 		); err != nil {
 			return nil, err
 		}
@@ -478,7 +353,7 @@ func (q *Queries) ListScheduledTasks(ctx context.Context) ([]ScheduledTask, erro
 }
 
 const lockScheduledTask = `-- name: LockScheduledTask :one
-SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification, task_type, channels, scan_interval_sec, scan_cursor_at, dsh_recipients FROM scheduled_tasks WHERE id = $1 FOR UPDATE
+SELECT id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification FROM scheduled_tasks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockScheduledTask(ctx context.Context, id uuid.UUID) (ScheduledTask, error) {
@@ -505,11 +380,6 @@ func (q *Queries) LockScheduledTask(ctx context.Context, id uuid.UUID) (Schedule
 		&i.QueueIds,
 		&i.SmsContent,
 		&i.DshNotification,
-		&i.TaskType,
-		&i.Channels,
-		&i.ScanIntervalSec,
-		&i.ScanCursorAt,
-		&i.DshRecipients,
 	)
 	return i, err
 }
@@ -530,7 +400,7 @@ type ObserveScheduledTaskParams struct {
 	UnavailableSinceAt  pgtype.Timestamptz `json:"unavailableSinceAt"`
 	LastCheckedAt       pgtype.Timestamptz `json:"lastCheckedAt"`
 	HasAlerted          bool               `json:"hasAlerted"`
-	QueueID             *uuid.UUID         `json:"queueId"`
+	QueueID             uuid.UUID          `json:"queueId"`
 	QueueIds            []uuid.UUID        `json:"queueIds"`
 	PreviousCheckedAt   pgtype.Timestamptz `json:"previousCheckedAt"`
 }
@@ -557,7 +427,7 @@ func (q *Queries) ObserveScheduledTask(ctx context.Context, arg ObserveScheduled
 const renameScheduledTask = `-- name: RenameScheduledTask :one
 UPDATE scheduled_tasks SET name = $2, revision = revision + 1
 WHERE id = $1
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification, task_type, channels, scan_interval_sec, scan_cursor_at, dsh_recipients
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification
 `
 
 type RenameScheduledTaskParams struct {
@@ -589,11 +459,6 @@ func (q *Queries) RenameScheduledTask(ctx context.Context, arg RenameScheduledTa
 		&i.QueueIds,
 		&i.SmsContent,
 		&i.DshNotification,
-		&i.TaskType,
-		&i.Channels,
-		&i.ScanIntervalSec,
-		&i.ScanCursorAt,
-		&i.DshRecipients,
 	)
 	return i, err
 }
@@ -607,34 +472,6 @@ func (q *Queries) ScheduledTaskExists(ctx context.Context, id uuid.UUID) (bool, 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const setScheduledTaskScan = `-- name: SetScheduledTaskScan :execrows
-UPDATE scheduled_tasks
-SET status = 'ACTIVE', last_checked_at = $1,
-    scan_cursor_at = $2
-WHERE id = $3 AND revision = $4
-  AND task_type = 'CALL_CHAIN_MONITOR' AND is_enabled
-`
-
-type SetScheduledTaskScanParams struct {
-	CheckedAt pgtype.Timestamptz `json:"checkedAt"`
-	CursorAt  pgtype.Timestamptz `json:"cursorAt"`
-	ID        uuid.UUID          `json:"id"`
-	Revision  int64              `json:"revision"`
-}
-
-func (q *Queries) SetScheduledTaskScan(ctx context.Context, arg SetScheduledTaskScanParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setScheduledTaskScan,
-		arg.CheckedAt,
-		arg.CursorAt,
-		arg.ID,
-		arg.Revision,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const setScheduledTaskTestAt = `-- name: SetScheduledTaskTestAt :exec
@@ -653,60 +490,47 @@ func (q *Queries) SetScheduledTaskTestAt(ctx context.Context, arg SetScheduledTa
 
 const updateScheduledTask = `-- name: UpdateScheduledTask :one
 UPDATE scheduled_tasks
-SET name = $2, task_type = $3, did_id = $4, queue_id = $5, threshold_sec = $6, is_enabled = $7,
-    "window" = $8, channel = $9, channels = $10, recipients = $11, status = $12, revision = revision + 1,
-    flow_id = $13, queue_ids = $14, sms_content = $15, dsh_notification = $16,
-    dsh_recipients = $17, scan_interval_sec = $18, last_checked_at = $19, scan_cursor_at = $20,
-    available_agent_count = NULL, unavailable_since_at = NULL, has_alerted = false
+SET name = $2, did_id = $3, queue_id = $4, threshold_sec = $5, is_enabled = $6,
+    "window" = $7, channel = $8, recipients = $9, status = $10, revision = revision + 1,
+    flow_id = $11, queue_ids = $12, sms_content = $13, dsh_notification = $14,
+    available_agent_count = NULL, unavailable_since_at = NULL, last_checked_at = NULL, has_alerted = false
 WHERE id = $1
-RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification, task_type, channels, scan_interval_sec, scan_cursor_at, dsh_recipients
+RETURNING id, revision, name, did_id, queue_id, threshold_sec, is_enabled, "window", channel, recipients, status, available_agent_count, unavailable_since_at, last_checked_at, has_alerted, last_test_at, flow_id, queue_ids, sms_content, dsh_notification
 `
 
 type UpdateScheduledTaskParams struct {
-	ID              uuid.UUID          `json:"id"`
-	Name            string             `json:"name"`
-	TaskType        string             `json:"taskType"`
-	DidID           *uuid.UUID         `json:"didId"`
-	QueueID         *uuid.UUID         `json:"queueId"`
-	ThresholdSec    int32              `json:"thresholdSec"`
-	IsEnabled       bool               `json:"isEnabled"`
-	Window          []byte             `json:"window"`
-	Channel         string             `json:"channel"`
-	Channels        []string           `json:"channels"`
-	Recipients      []string           `json:"recipients"`
-	Status          string             `json:"status"`
-	FlowID          *uuid.UUID         `json:"flowId"`
-	QueueIds        []uuid.UUID        `json:"queueIds"`
-	SmsContent      string             `json:"smsContent"`
-	DshNotification []byte             `json:"dshNotification"`
-	DshRecipients   []string           `json:"dshRecipients"`
-	ScanIntervalSec *int32             `json:"scanIntervalSec"`
-	LastCheckedAt   pgtype.Timestamptz `json:"lastCheckedAt"`
-	ScanCursorAt    pgtype.Timestamptz `json:"scanCursorAt"`
+	ID              uuid.UUID   `json:"id"`
+	Name            string      `json:"name"`
+	DidID           *uuid.UUID  `json:"didId"`
+	QueueID         uuid.UUID   `json:"queueId"`
+	ThresholdSec    int32       `json:"thresholdSec"`
+	IsEnabled       bool        `json:"isEnabled"`
+	Window          []byte      `json:"window"`
+	Channel         string      `json:"channel"`
+	Recipients      []string    `json:"recipients"`
+	Status          string      `json:"status"`
+	FlowID          *uuid.UUID  `json:"flowId"`
+	QueueIds        []uuid.UUID `json:"queueIds"`
+	SmsContent      string      `json:"smsContent"`
+	DshNotification []byte      `json:"dshNotification"`
 }
 
 func (q *Queries) UpdateScheduledTask(ctx context.Context, arg UpdateScheduledTaskParams) (ScheduledTask, error) {
 	row := q.db.QueryRow(ctx, updateScheduledTask,
 		arg.ID,
 		arg.Name,
-		arg.TaskType,
 		arg.DidID,
 		arg.QueueID,
 		arg.ThresholdSec,
 		arg.IsEnabled,
 		arg.Window,
 		arg.Channel,
-		arg.Channels,
 		arg.Recipients,
 		arg.Status,
 		arg.FlowID,
 		arg.QueueIds,
 		arg.SmsContent,
 		arg.DshNotification,
-		arg.DshRecipients,
-		arg.ScanIntervalSec,
-		arg.LastCheckedAt,
-		arg.ScanCursorAt,
 	)
 	var i ScheduledTask
 	err := row.Scan(
@@ -730,11 +554,6 @@ func (q *Queries) UpdateScheduledTask(ctx context.Context, arg UpdateScheduledTa
 		&i.QueueIds,
 		&i.SmsContent,
 		&i.DshNotification,
-		&i.TaskType,
-		&i.Channels,
-		&i.ScanIntervalSec,
-		&i.ScanCursorAt,
-		&i.DshRecipients,
 	)
 	return i, err
 }

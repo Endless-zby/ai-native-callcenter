@@ -127,6 +127,93 @@ func (e CDRStatus) Valid() bool {
 	}
 }
 
+// Defines values for CallChainMonitorChannel.
+const (
+	CallChainMonitorChannelDSHWORKBENCH CallChainMonitorChannel = "DSH_WORKBENCH"
+	CallChainMonitorChannelSMS          CallChainMonitorChannel = "SMS"
+)
+
+// Valid indicates whether the value is a known member of the CallChainMonitorChannel enum.
+func (e CallChainMonitorChannel) Valid() bool {
+	switch e {
+	case CallChainMonitorChannelDSHWORKBENCH:
+		return true
+	case CallChainMonitorChannelSMS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CallChainMonitorDeliveryStatus.
+const (
+	CallChainMonitorDeliveryStatusACCEPTED  CallChainMonitorDeliveryStatus = "ACCEPTED"
+	CallChainMonitorDeliveryStatusCANCELLED CallChainMonitorDeliveryStatus = "CANCELLED"
+	CallChainMonitorDeliveryStatusFAILED    CallChainMonitorDeliveryStatus = "FAILED"
+	CallChainMonitorDeliveryStatusPENDING   CallChainMonitorDeliveryStatus = "PENDING"
+	CallChainMonitorDeliveryStatusSENDING   CallChainMonitorDeliveryStatus = "SENDING"
+	CallChainMonitorDeliveryStatusUNKNOWN   CallChainMonitorDeliveryStatus = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the CallChainMonitorDeliveryStatus enum.
+func (e CallChainMonitorDeliveryStatus) Valid() bool {
+	switch e {
+	case CallChainMonitorDeliveryStatusACCEPTED:
+		return true
+	case CallChainMonitorDeliveryStatusCANCELLED:
+		return true
+	case CallChainMonitorDeliveryStatusFAILED:
+		return true
+	case CallChainMonitorDeliveryStatusPENDING:
+		return true
+	case CallChainMonitorDeliveryStatusSENDING:
+		return true
+	case CallChainMonitorDeliveryStatusUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CallChainMonitorDSHNotificationTargetType.
+const (
+	CallChainMonitorDSHNotificationTargetTypeALL        CallChainMonitorDSHNotificationTargetType = "ALL"
+	CallChainMonitorDSHNotificationTargetTypeDEPARTMENT CallChainMonitorDSHNotificationTargetType = "DEPARTMENT"
+	CallChainMonitorDSHNotificationTargetTypeUSER       CallChainMonitorDSHNotificationTargetType = "USER"
+)
+
+// Valid indicates whether the value is a known member of the CallChainMonitorDSHNotificationTargetType enum.
+func (e CallChainMonitorDSHNotificationTargetType) Valid() bool {
+	switch e {
+	case CallChainMonitorDSHNotificationTargetTypeALL:
+		return true
+	case CallChainMonitorDSHNotificationTargetTypeDEPARTMENT:
+		return true
+	case CallChainMonitorDSHNotificationTargetTypeUSER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CallChainMonitorTaskStatus.
+const (
+	CallChainMonitorTaskStatusACTIVE   CallChainMonitorTaskStatus = "ACTIVE"
+	CallChainMonitorTaskStatusDISABLED CallChainMonitorTaskStatus = "DISABLED"
+)
+
+// Valid indicates whether the value is a known member of the CallChainMonitorTaskStatus enum.
+func (e CallChainMonitorTaskStatus) Valid() bool {
+	switch e {
+	case CallChainMonitorTaskStatusACTIVE:
+		return true
+	case CallChainMonitorTaskStatusDISABLED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CallState.
 const (
 	CallStateCREATED CallState = "CREATED"
@@ -1167,7 +1254,6 @@ func (e ScheduledTaskDSHNotificationTargetType) Valid() bool {
 
 // Defines values for ScheduledTaskStatus.
 const (
-	ScheduledTaskStatusACTIVE       ScheduledTaskStatus = "ACTIVE"
 	ScheduledTaskStatusAVAILABLE    ScheduledTaskStatus = "AVAILABLE"
 	ScheduledTaskStatusDISABLED     ScheduledTaskStatus = "DISABLED"
 	ScheduledTaskStatusOUTSIDEHOURS ScheduledTaskStatus = "OUTSIDE_HOURS"
@@ -1178,8 +1264,6 @@ const (
 // Valid indicates whether the value is a known member of the ScheduledTaskStatus enum.
 func (e ScheduledTaskStatus) Valid() bool {
 	switch e {
-	case ScheduledTaskStatusACTIVE:
-		return true
 	case ScheduledTaskStatusAVAILABLE:
 		return true
 	case ScheduledTaskStatusDISABLED:
@@ -1198,15 +1282,12 @@ func (e ScheduledTaskStatus) Valid() bool {
 // Defines values for ScheduledTaskType.
 const (
 	ScheduledTaskTypeBOTQUEUEUNAVAILABLE ScheduledTaskType = "BOT_QUEUE_UNAVAILABLE"
-	ScheduledTaskTypeCALLCHAINMONITOR    ScheduledTaskType = "CALL_CHAIN_MONITOR"
 )
 
 // Valid indicates whether the value is a known member of the ScheduledTaskType enum.
 func (e ScheduledTaskType) Valid() bool {
 	switch e {
 	case ScheduledTaskTypeBOTQUEUEUNAVAILABLE:
-		return true
-	case ScheduledTaskTypeCALLCHAINMONITOR:
 		return true
 	default:
 		return false
@@ -2197,6 +2278,156 @@ type CallChainEvent struct {
 type CallChainList struct {
 	Items []CallChainSummary `json:"items"`
 	Total int                `json:"total"`
+}
+
+// CallChainMonitorChannel A call-chain monitor sends only through SMS and the DSH workbench.
+type CallChainMonitorChannel string
+
+// CallChainMonitorDelivery One notification delivery for a call-chain finding.
+type CallChainMonitorDelivery struct {
+	// AnomalyCode The stable anomaly code.
+	AnomalyCode *string `json:"anomalyCode,omitempty"`
+
+	// AnomalyOccurredAt When the anomaly occurred.
+	AnomalyOccurredAt *time.Time `json:"anomalyOccurredAt,omitempty"`
+
+	// AnomalySeverity The anomaly severity (WARN, ERROR, or CRITICAL).
+	AnomalySeverity *string `json:"anomalySeverity,omitempty"`
+
+	// AnomalySummary The anomaly reason.
+	AnomalySummary *string `json:"anomalySummary,omitempty"`
+
+	// AnomalyTitle The human-readable anomaly type.
+	AnomalyTitle *string `json:"anomalyTitle,omitempty"`
+
+	// Attempts Number of send attempts.
+	Attempts int `json:"attempts"`
+
+	// CallID The call whose anomaly caused the notification.
+	CallID *openapi_types.UUID `json:"callId,omitempty"`
+
+	// Channel A call-chain monitor sends only through SMS and the DSH workbench.
+	Channel CallChainMonitorChannel `json:"channel"`
+
+	// CreatedAt When the delivery was enqueued.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// DeliveryID Delivery identifier.
+	DeliveryID openapi_types.UUID `json:"deliveryId"`
+
+	// FromNumber The caller number.
+	FromNumber *string `json:"fromNumber,omitempty"`
+
+	// IsTest Whether this delivery was requested as a test.
+	IsTest bool `json:"isTest"`
+
+	// LastError A stable failure code with an optional provider return code.
+	LastError *string `json:"lastError,omitempty"`
+
+	// ProviderMessageID Gateway record identifier when available.
+	ProviderMessageID *string `json:"providerMessageId,omitempty"`
+
+	// Recipient SMS number, raw employee UID, department name, or ALL.
+	Recipient string `json:"recipient"`
+
+	// Status The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+	Status CallChainMonitorDeliveryStatus `json:"status"`
+
+	// ToNumber The callee number.
+	ToNumber *string `json:"toNumber,omitempty"`
+
+	// UpdatedAt When the delivery was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// CallChainMonitorDeliveryList Recent monitor deliveries, newest first.
+type CallChainMonitorDeliveryList struct {
+	// Items Notification deliveries.
+	Items []CallChainMonitorDelivery `json:"items"`
+}
+
+// CallChainMonitorDeliveryStatus The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+type CallChainMonitorDeliveryStatus string
+
+// CallChainMonitorDSHNotification DSH workbench destination for a call-chain monitor. The notification title and body are generated from the anomaly; only the target type and hotel channel code are configuration.
+type CallChainMonitorDSHNotification struct {
+	// ChannelCode Hotel channel number supplied by the caller.
+	ChannelCode string `json:"channelCode"`
+
+	// TargetType USER sends to raw numeric employee UIDs, DEPARTMENT sends to exact department names including descendants, and ALL sends to everyone in the channel and requires dshRecipients to be exactly [ALL].
+	TargetType CallChainMonitorDSHNotificationTargetType `json:"targetType"`
+}
+
+// CallChainMonitorDSHNotificationTargetType USER sends to raw numeric employee UIDs, DEPARTMENT sends to exact department names including descendants, and ALL sends to everyone in the channel and requires dshRecipients to be exactly [ALL].
+type CallChainMonitorDSHNotificationTargetType string
+
+// CallChainMonitorTask A standalone call-chain monitor.
+type CallChainMonitorTask struct {
+	// Channels Selected channels.
+	Channels []CallChainMonitorChannel `json:"channels"`
+
+	// DSHNotification DSH workbench destination for a call-chain monitor. The notification title and body are generated from the anomaly; only the target type and hotel channel code are configuration.
+	DSHNotification *CallChainMonitorDSHNotification `json:"dshNotification,omitempty"`
+
+	// DSHRecipients DSH audience; empty when DSH_WORKBENCH is not selected.
+	DSHRecipients []string `json:"dshRecipients"`
+
+	// IsEnabled Whether the monitor scans and sends notifications.
+	IsEnabled bool `json:"isEnabled"`
+
+	// LastScannedAt When the monitor last completed a scan.
+	LastScannedAt *time.Time `json:"lastScannedAt,omitempty"`
+
+	// Name Monitor name.
+	Name string `json:"name"`
+
+	// ScanIntervalSec Seconds between incremental scans of the call chain.
+	ScanIntervalSec int `json:"scanIntervalSec"`
+
+	// SMSRecipients SMS audience; empty when SMS is not selected.
+	SMSRecipients []string `json:"smsRecipients"`
+
+	// Status Whether the monitor is active.
+	Status CallChainMonitorTaskStatus `json:"status"`
+
+	// TaskID Monitor identifier.
+	TaskID openapi_types.UUID `json:"taskId"`
+}
+
+// CallChainMonitorTaskList Call-chain monitor tasks and the channels this deployment can send with.
+type CallChainMonitorTaskList struct {
+	// AvailableChannels Channels configured for sending.
+	AvailableChannels []CallChainMonitorChannel `json:"availableChannels"`
+
+	// Items Call-chain monitor tasks.
+	Items []CallChainMonitorTask `json:"items"`
+}
+
+// CallChainMonitorTaskStatus Whether the monitor is active.
+type CallChainMonitorTaskStatus string
+
+// CallChainMonitorTaskWrite A standalone call-chain monitor. It has no bot, flow, queue, threshold or daily window.
+type CallChainMonitorTaskWrite struct {
+	// Channels Selected channels. SMS and DSH_WORKBENCH may be selected together.
+	Channels []CallChainMonitorChannel `json:"channels"`
+
+	// DSHNotification DSH workbench destination for a call-chain monitor. The notification title and body are generated from the anomaly; only the target type and hotel channel code are configuration.
+	DSHNotification *CallChainMonitorDSHNotification `json:"dshNotification,omitempty"`
+
+	// DSHRecipients DSH audience: raw numeric employee UIDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). Required when DSH_WORKBENCH is selected; empty otherwise.
+	DSHRecipients *[]string `json:"dshRecipients,omitempty"`
+
+	// IsEnabled Whether the monitor scans and sends notifications. Omit to create a disabled monitor.
+	IsEnabled *bool `json:"isEnabled,omitempty"`
+
+	// Name Monitor name.
+	Name string `json:"name"`
+
+	// ScanIntervalSec Seconds between incremental scans of the call chain. Omit to use 300 seconds.
+	ScanIntervalSec *int `json:"scanIntervalSec,omitempty"`
+
+	// SMSRecipients Mainland China mobile numbers for SMS. Required when SMS is selected; empty otherwise.
+	SMSRecipients *[]string `json:"smsRecipients,omitempty"`
 }
 
 // CallChainStats defines model for CallChainStats.
@@ -4014,21 +4245,15 @@ type ScheduledTask struct {
 	// AvailableAgentCount Number of currently available agents, when known.
 	AvailableAgentCount *int `json:"availableAgentCount,omitempty"`
 
-	// Channel Legacy single-channel selector; for CALL_CHAIN_MONITOR, the first selected channel.
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
 	Channel ScheduledTaskChannel `json:"channel"`
-
-	// Channels Channels selected by this task. A legacy task reports [channel].
-	Channels []ScheduledTaskChannel `json:"channels"`
 
 	// DIDID The entry number used by an older client to configure this task, when present.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	DIDID *openapi_types.UUID `json:"didId,omitempty"`
 
-	// DSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. For CALL_CHAIN_MONITOR, the notification title and body are generated from the call-chain anomaly, so title and text are ignored. The MCP credential stays on the server.
+	// DSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
 	DSHNotification *ScheduledTaskDSHNotification `json:"dshNotification,omitempty"`
-
-	// DSHRecipients CALL_CHAIN_MONITOR DSH_WORKBENCH audience. Empty for legacy tasks.
-	DSHRecipients *[]string `json:"dshRecipients,omitempty"`
 
 	// FlowID The bot flow monitored by this task. Absent if a legacy task's number could not be mapped to a bot.
 	FlowID *openapi_types.UUID `json:"flowId,omitempty"`
@@ -4036,24 +4261,21 @@ type ScheduledTask struct {
 	// IsEnabled Whether monitoring is enabled.
 	IsEnabled bool `json:"isEnabled"`
 
-	// LastCheckedAt When the task was last checked, or last scanned for CALL_CHAIN_MONITOR.
+	// LastCheckedAt When the task was last checked.
 	LastCheckedAt *time.Time `json:"lastCheckedAt,omitempty"`
 
 	// Name Task name.
 	Name string `json:"name"`
 
-	// QueueID The first queue in the monitored set, retained for older clients. Absent for CALL_CHAIN_MONITOR.
+	// QueueID The first queue in the monitored set, retained for older clients.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	QueueID *openapi_types.UUID `json:"queueId,omitempty"`
+	QueueID openapi_types.UUID `json:"queueId"`
 
 	// QueueIDs Distinct fallback queue IDs in the task's latest stored observation or configuration.
 	QueueIDs []openapi_types.UUID `json:"queueIds"`
 
-	// Recipients For BOT_QUEUE_UNAVAILABLE, SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType. For CALL_CHAIN_MONITOR, the SMS audience, empty when SMS is not selected.
+	// Recipients SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.
 	Recipients []string `json:"recipients"`
-
-	// ScanIntervalSec CALL_CHAIN_MONITOR: seconds between incremental scans.
-	ScanIntervalSec *int `json:"scanIntervalSec,omitempty"`
 
 	// SMSContent The custom SMS body, when configured.
 	SMSContent *string `json:"smsContent,omitempty"`
@@ -4064,10 +4286,10 @@ type ScheduledTask struct {
 	// TaskID Scheduled task identifier.
 	TaskID openapi_types.UUID `json:"taskId"`
 
-	// ThresholdSec Seconds without available agents required before alerting. Absent for CALL_CHAIN_MONITOR.
-	ThresholdSec *int `json:"thresholdSec,omitempty"`
+	// ThresholdSec Seconds without available agents required before alerting.
+	ThresholdSec int `json:"thresholdSec"`
 
-	// Type The condition the task monitors. BOT_QUEUE_UNAVAILABLE watches agents in a bot flow's fallback queues. CALL_CHAIN_MONITOR incrementally scans call-chain warnings and errors.
+	// Type The condition the task monitors.
 	Type ScheduledTaskType `json:"type"`
 
 	// UnavailableSinceAt Start of the current confirmed period without available agents.
@@ -4082,26 +4304,8 @@ type ScheduledTaskChannel string
 
 // ScheduledTaskDelivery The latest outcome for one recipient of a scheduled notification.
 type ScheduledTaskDelivery struct {
-	// AnomalyCode CALL_CHAIN_MONITOR: the stable anomaly code.
-	AnomalyCode *string `json:"anomalyCode,omitempty"`
-
-	// AnomalyOccurredAt CALL_CHAIN_MONITOR: when the anomaly occurred.
-	AnomalyOccurredAt *time.Time `json:"anomalyOccurredAt,omitempty"`
-
-	// AnomalySeverity CALL_CHAIN_MONITOR: the anomaly severity (WARN, ERROR, or CRITICAL).
-	AnomalySeverity *string `json:"anomalySeverity,omitempty"`
-
-	// AnomalySummary CALL_CHAIN_MONITOR: the anomaly reason.
-	AnomalySummary *string `json:"anomalySummary,omitempty"`
-
-	// AnomalyTitle CALL_CHAIN_MONITOR: the human-readable anomaly type.
-	AnomalyTitle *string `json:"anomalyTitle,omitempty"`
-
 	// Attempts Number of send attempts.
 	Attempts int `json:"attempts"`
-
-	// CallID CALL_CHAIN_MONITOR: the call whose anomaly caused the notification.
-	CallID *openapi_types.UUID `json:"callId,omitempty"`
 
 	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
 	Channel ScheduledTaskChannel `json:"channel"`
@@ -4111,9 +4315,6 @@ type ScheduledTaskDelivery struct {
 
 	// DeliveryID Delivery identifier.
 	DeliveryID openapi_types.UUID `json:"deliveryId"`
-
-	// FromNumber CALL_CHAIN_MONITOR: the caller number.
-	FromNumber *string `json:"fromNumber,omitempty"`
 
 	// IsTest Whether the delivery was requested as a test.
 	IsTest bool `json:"isTest"`
@@ -4130,9 +4331,6 @@ type ScheduledTaskDelivery struct {
 	// Status The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
 	Status ScheduledTaskDeliveryStatus `json:"status"`
 
-	// ToNumber CALL_CHAIN_MONITOR: the callee number.
-	ToNumber *string `json:"toNumber,omitempty"`
-
 	// UpdatedAt When delivery was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -4146,7 +4344,7 @@ type ScheduledTaskDeliveryList struct {
 // ScheduledTaskDeliveryStatus The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
 type ScheduledTaskDeliveryStatus string
 
-// ScheduledTaskDSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. For CALL_CHAIN_MONITOR, the notification title and body are generated from the call-chain anomaly, so title and text are ignored. The MCP credential stays on the server.
+// ScheduledTaskDSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
 type ScheduledTaskDSHNotification struct {
 	// ChannelCode Hotel channel number supplied by the caller, for example 10190. Required to save or test DSH tasks. Kept as a string to preserve leading zeros. Missing on legacy tasks that need configuration.
 	ChannelCode *string `json:"channelCode,omitempty"`
@@ -4176,7 +4374,7 @@ type ScheduledTaskList struct {
 // ScheduledTaskStatus The latest observation of a scheduled task.
 type ScheduledTaskStatus string
 
-// ScheduledTaskType The condition the task monitors. BOT_QUEUE_UNAVAILABLE watches agents in a bot flow's fallback queues. CALL_CHAIN_MONITOR incrementally scans call-chain warnings and errors.
+// ScheduledTaskType The condition the task monitors.
 type ScheduledTaskType string
 
 // ScheduledTaskWindow An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.
@@ -4191,23 +4389,17 @@ type ScheduledTaskWindow struct {
 	Timezone string `json:"timezone"`
 }
 
-// ScheduledTaskWrite Create or update a scheduled monitor. BOT_QUEUE_UNAVAILABLE watches the union of eligible agents in the bot flow's enabled inbound fallback queues; provide flowId, or didId for compatibility with older clients. CALL_CHAIN_MONITOR scans call-chain anomalies incrementally using scanIntervalSec and sends through one or both of SMS and DSH_WORKBENCH.
+// ScheduledTaskWrite Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients.
 type ScheduledTaskWrite struct {
-	// Channel Legacy single-channel selector. A CALL_CHAIN_MONITOR task uses channels; set channel to the first selected channel for compatibility.
+	// Channel SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
 	Channel ScheduledTaskChannel `json:"channel"`
-
-	// Channels Notification channels selected for a CALL_CHAIN_MONITOR task. SMS and DSH_WORKBENCH may be selected together. A legacy task uses [channel]; omit this field there.
-	Channels *[]ScheduledTaskChannel `json:"channels,omitempty"`
 
 	// DIDID Legacy bot selector. The task still monitors all eligible queues of the DID's flow.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	DIDID *openapi_types.UUID `json:"didId,omitempty"`
 
-	// DSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. For CALL_CHAIN_MONITOR, the notification title and body are generated from the call-chain anomaly, so title and text are ignored. The MCP credential stays on the server.
+	// DSHNotification DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.
 	DSHNotification *ScheduledTaskDSHNotification `json:"dshNotification,omitempty"`
-
-	// DSHRecipients CALL_CHAIN_MONITOR DSH_WORKBENCH audience: raw numeric employee UIDs up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). Required when DSH_WORKBENCH is selected; unused by legacy tasks, which keep their audience in recipients.
-	DSHRecipients *[]string `json:"dshRecipients,omitempty"`
 
 	// FlowID The bot flow to monitor across all enabled inbound numbers.
 	FlowID *openapi_types.UUID `json:"flowId,omitempty"`
@@ -4222,19 +4414,16 @@ type ScheduledTaskWrite struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	QueueID *openapi_types.UUID `json:"queueId,omitempty"`
 
-	// Recipients For BOT_QUEUE_UNAVAILABLE, SMS recipients are mainland China mobile numbers, webhook recipients are destination identifiers, and DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). For CALL_CHAIN_MONITOR, recipients are the SMS audience and must be empty when SMS is not selected; the DSH audience is dshRecipients. DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool.
+	// Recipients SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool.
 	Recipients []string `json:"recipients"`
-
-	// ScanIntervalSec CALL_CHAIN_MONITOR only: seconds between incremental scans of the call chain. Omit to use 300 seconds.
-	ScanIntervalSec *int `json:"scanIntervalSec,omitempty"`
 
 	// SMSContent Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters.
 	SMSContent *string `json:"smsContent,omitempty"`
 
-	// ThresholdSec BOT_QUEUE_UNAVAILABLE only: how long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
+	// ThresholdSec How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
 	ThresholdSec *int `json:"thresholdSec,omitempty"`
 
-	// Type The condition the task monitors. BOT_QUEUE_UNAVAILABLE watches agents in a bot flow's fallback queues. CALL_CHAIN_MONITOR incrementally scans call-chain warnings and errors.
+	// Type The condition the task monitors.
 	Type ScheduledTaskType `json:"type"`
 
 	// Window An optional daily window. A start later than the end crosses midnight. Omit the window for continuous coverage.
@@ -5451,6 +5640,12 @@ type UpdateAPIKeyJSONRequestBody = APIKeyUpdate
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
+// CreateCallChainMonitorTaskJSONRequestBody defines body for CreateCallChainMonitorTask for application/json ContentType.
+type CreateCallChainMonitorTaskJSONRequestBody = CallChainMonitorTaskWrite
+
+// UpdateCallChainMonitorTaskJSONRequestBody defines body for UpdateCallChainMonitorTask for application/json ContentType.
+type UpdateCallChainMonitorTaskJSONRequestBody = CallChainMonitorTaskWrite
+
 // CompleteCallbackJSONRequestBody defines body for CompleteCallback for application/json ContentType.
 type CompleteCallbackJSONRequestBody = CompleteCallbackRequest
 
@@ -5654,6 +5849,24 @@ type ServerInterface interface {
 	// ListCallChain Search call chains
 	// (GET /call-chain)
 	ListCallChain(w http.ResponseWriter, r *http.Request, params ListCallChainParams)
+	// ListCallChainMonitorTasks List call-chain monitor tasks
+	// (GET /call-chain-monitor-tasks)
+	ListCallChainMonitorTasks(w http.ResponseWriter, r *http.Request)
+	// CreateCallChainMonitorTask Create a call-chain monitor task
+	// (POST /call-chain-monitor-tasks)
+	CreateCallChainMonitorTask(w http.ResponseWriter, r *http.Request)
+	// DeleteCallChainMonitorTask Delete a call-chain monitor task
+	// (DELETE /call-chain-monitor-tasks/{taskId})
+	DeleteCallChainMonitorTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// UpdateCallChainMonitorTask Update a call-chain monitor task
+	// (PUT /call-chain-monitor-tasks/{taskId})
+	UpdateCallChainMonitorTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// ListCallChainMonitorDeliveries List recent call-chain monitor deliveries
+	// (GET /call-chain-monitor-tasks/{taskId}/deliveries)
+	ListCallChainMonitorDeliveries(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// TestCallChainMonitorNotification Enqueue a test notification
+	// (POST /call-chain-monitor-tasks/{taskId}/test-notification)
+	TestCallChainMonitorNotification(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
 	// GetCallChainStats Call-chain distribution and latency aggregates
 	// (GET /call-chain/stats)
 	GetCallChainStats(w http.ResponseWriter, r *http.Request, params GetCallChainStatsParams)
@@ -6221,6 +6434,42 @@ func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 // ListCallChain Search call chains
 // (GET /call-chain)
 func (_ Unimplemented) ListCallChain(w http.ResponseWriter, r *http.Request, params ListCallChainParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCallChainMonitorTasks List call-chain monitor tasks
+// (GET /call-chain-monitor-tasks)
+func (_ Unimplemented) ListCallChainMonitorTasks(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateCallChainMonitorTask Create a call-chain monitor task
+// (POST /call-chain-monitor-tasks)
+func (_ Unimplemented) CreateCallChainMonitorTask(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteCallChainMonitorTask Delete a call-chain monitor task
+// (DELETE /call-chain-monitor-tasks/{taskId})
+func (_ Unimplemented) DeleteCallChainMonitorTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateCallChainMonitorTask Update a call-chain monitor task
+// (PUT /call-chain-monitor-tasks/{taskId})
+func (_ Unimplemented) UpdateCallChainMonitorTask(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCallChainMonitorDeliveries List recent call-chain monitor deliveries
+// (GET /call-chain-monitor-tasks/{taskId}/deliveries)
+func (_ Unimplemented) ListCallChainMonitorDeliveries(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestCallChainMonitorNotification Enqueue a test notification
+// (POST /call-chain-monitor-tasks/{taskId}/test-notification)
+func (_ Unimplemented) TestCallChainMonitorNotification(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7956,6 +8205,138 @@ func (siw *ServerInterfaceWrapper) ListCallChain(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCallChain(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCallChainMonitorTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListCallChainMonitorTasks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCallChainMonitorTasks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCallChainMonitorTask operation middleware
+func (siw *ServerInterfaceWrapper) CreateCallChainMonitorTask(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCallChainMonitorTask(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCallChainMonitorTask operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCallChainMonitorTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCallChainMonitorTask(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateCallChainMonitorTask operation middleware
+func (siw *ServerInterfaceWrapper) UpdateCallChainMonitorTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateCallChainMonitorTask(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCallChainMonitorDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListCallChainMonitorDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCallChainMonitorDeliveries(w, r, taskID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestCallChainMonitorNotification operation middleware
+func (siw *ServerInterfaceWrapper) TestCallChainMonitorNotification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "taskId" -------------
+	var taskID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", chi.URLParam(r, "taskId"), &taskID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestCallChainMonitorNotification(w, r, taskID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12521,6 +12902,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/call-chain", wrapper.ListCallChain)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/call-chain-monitor-tasks", wrapper.ListCallChainMonitorTasks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/call-chain-monitor-tasks", wrapper.CreateCallChainMonitorTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/call-chain-monitor-tasks/{taskId}", wrapper.DeleteCallChainMonitorTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/call-chain-monitor-tasks/{taskId}", wrapper.UpdateCallChainMonitorTask)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/call-chain-monitor-tasks/{taskId}/deliveries", wrapper.ListCallChainMonitorDeliveries)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/call-chain-monitor-tasks/{taskId}/test-notification", wrapper.TestCallChainMonitorNotification)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/call-chain/stats", wrapper.GetCallChainStats)

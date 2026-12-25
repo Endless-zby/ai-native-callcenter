@@ -650,6 +650,8 @@ func run() error {
 	campaignService.Store(campaignSvc)
 	scheduledTasks := newScheduledTasks(cfg, st, catalogSvc, agentSvc, taskReadyHistory, slog.Default())
 	go scheduledTasks.Run(ctx, taskSwitch.epoch, slog.Default())
+	callChainMonitors := newCallChainMonitors(cfg, st, slog.Default())
+	go callChainMonitors.Run(ctx, slog.Default())
 
 	var spa http.Handler
 	if dist, err := web.Dist(); err == nil {
@@ -685,6 +687,7 @@ func run() error {
 				outboundSvc,
 				st.Webhooks(),
 				scheduledTasks,
+				callChainMonitors,
 				httpapi.APIKeys{APIKeyStore: st.APIKeys()},
 				sipSessions,
 				postCallAPI,
