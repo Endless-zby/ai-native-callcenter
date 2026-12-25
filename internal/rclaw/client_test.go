@@ -368,7 +368,7 @@ func TestTaskListUsesTheEnvironmentEndpointAndQuery(t *testing.T) {
 		{"test", "https://jjstest.gzlex.com:20002/api/chat-messages", "/api/task/list", "/api/chat-messages"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			client, err := NewClient(Config{BaseURL: tc.baseURL})
+			client, err := NewClient(Config{BaseURL: tc.baseURL, TaskToken: "test-task-token"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -382,6 +382,7 @@ func TestTaskListUsesTheEnvironmentEndpointAndQuery(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got == nil || got.Method != http.MethodGet || got.URL.Path != tc.wantPath ||
+				got.Header.Get("Authorization") != "Bearer test-task-token" ||
 				got.URL.Query().Get("source") != sourceTag ||
 				got.URL.Query().Get("sourceId") != callID.String() ||
 				got.URL.Query().Get("channelType") != "hotel" ||
@@ -406,8 +407,9 @@ func TestTaskListLogsTheCompleteInput(t *testing.T) {
 	callID := uuid.MustParse("01a2a74c-ece9-7dbc-8887-81082dac4ba0")
 	var output bytes.Buffer
 	client, err := NewClient(Config{
-		BaseURL: "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
-		Log:     slog.New(slog.NewJSONHandler(&output, nil)),
+		BaseURL:   "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+		TaskToken: "test-task-token",
+		Log:       slog.New(slog.NewJSONHandler(&output, nil)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -437,10 +439,14 @@ func TestTaskListLogsTheCompleteInput(t *testing.T) {
 		!strings.Contains(record.URL, "channelCode=711") {
 		t.Fatalf("log = %+v", record)
 	}
+	if strings.Contains(output.String(), "test-task-token") {
+		t.Fatalf("log leaks the bearer token: %s", output.String())
+	}
 }
 
 func TestTaskListErrorsOnFailedEnvelopeAndHTTPError(t *testing.T) {
-	client, err := NewClient(Config{BaseURL: "https://jjstest.gzlex.com:20002/api/chat-messages"})
+	client, err := NewClient(Config{BaseURL: "https://jjstest.gzlex.com:20002/api/chat-messages",
+		TaskToken: "test-task-token"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,5 +462,20 @@ func TestTaskListErrorsOnFailedEnvelopeAndHTTPError(t *testing.T) {
 				t.Fatal("expected an error")
 			}
 		})
+	}
+}
+
+func TestTaskListRequiresABearerToken(t *testing.T) {
+	client, err := NewClient(Config{BaseURL: "https://jjstest.gzlex.com:20002/api/chat-messages"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		called = true
+		return jsonResponse(200, `{}`), nil
+	})
+	if _, err := client.ListTasks(t.Context(), uuid.New(), uuid.New(), "711"); err == nil || called {
+		t.Fatalf("ListTasks error = %v, called = %t", err, called)
 	}
 }
