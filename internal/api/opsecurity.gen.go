@@ -70,6 +70,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"config:write"},
 		NeedsCSRF:     true,
 	},
+	"DELETE /call-chain-monitor-tasks/{taskId}": {
+		OperationID:   "deleteCallChainMonitorTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
 	"DELETE /campaigns/{campaignId}": {
 		OperationID:   "deleteCampaign",
 		SessionScopes: []string{"campaigns:write"},
@@ -180,6 +186,16 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "listCallChain",
 		SessionScopes: []string{"history:read:all"},
 		KeyScopes:     []string{"history:read:all"},
+	},
+	"GET /call-chain-monitor-tasks": {
+		OperationID:   "listCallChainMonitorTasks",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
+	},
+	"GET /call-chain-monitor-tasks/{taskId}/deliveries": {
+		OperationID:   "listCallChainMonitorDeliveries",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
 	},
 	"GET /call-chain/stats": {
 		OperationID:   "getCallChainStats",
@@ -623,6 +639,18 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     nil,
 		NeedsCSRF:     true,
 	},
+	"POST /call-chain-monitor-tasks": {
+		OperationID:   "createCallChainMonitorTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
+	"POST /call-chain-monitor-tasks/{taskId}/test-notification": {
+		OperationID:   "testCallChainMonitorNotification",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
 	"POST /callbacks/{callbackId}/claim": {
 		OperationID:   "claimCallback",
 		SessionScopes: []string{"calls:control"},
@@ -879,6 +907,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "saveAlertPrompt",
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"PUT /call-chain-monitor-tasks/{taskId}": {
+		OperationID:   "updateCallChainMonitorTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
 		NeedsCSRF:     true,
 	},
 	"PUT /contacts/{contactId}": {

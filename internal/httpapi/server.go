@@ -21,6 +21,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
 	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchainmonitor"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
@@ -136,6 +137,7 @@ type Server struct {
 	webhooks          WebhookService
 	alertPrompts      *alertprompts.Store
 	scheduledTasks    *scheduledtask.Service
+	callChainMonitors *callchainmonitor.Service
 	hotelDelivery     *keenon.Dispatch
 	callChain         CallChainService
 	workOrderTasks    WorkOrderTaskSource
@@ -195,6 +197,7 @@ type Deps struct {
 	// the subscription endpoints.
 	Webhooks       WebhookService
 	ScheduledTasks *scheduledtask.Service
+	CallChainMonitors *callchainmonitor.Service
 	HotelDelivery  *keenon.Dispatch
 	CallChain      CallChainService
 	// WorkOrderTasks reads the hotel task platform for a work order. Nil makes
@@ -246,6 +249,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		webhooks:          deps.Webhooks,
 		alertPrompts:      alertprompts.New(cfg.AlertPromptsDir),
 		scheduledTasks:    deps.ScheduledTasks,
+		callChainMonitors: deps.CallChainMonitors,
 		hotelDelivery:     deps.HotelDelivery,
 		callChain:         deps.CallChain,
 		workOrderTasks:    deps.WorkOrderTasks,
@@ -539,6 +543,12 @@ func (s *Server) router() chi.Router {
 				private.Delete("/scheduled-tasks/{taskId}", op.DeleteScheduledTask)
 				private.Get("/scheduled-tasks/{taskId}/deliveries", op.ListScheduledTaskDeliveries)
 				private.Post("/scheduled-tasks/{taskId}/test-notification", op.TestScheduledTaskNotification)
+				private.Get("/call-chain-monitor-tasks", op.ListCallChainMonitorTasks)
+				private.Post("/call-chain-monitor-tasks", op.CreateCallChainMonitorTask)
+				private.Put("/call-chain-monitor-tasks/{taskId}", op.UpdateCallChainMonitorTask)
+				private.Delete("/call-chain-monitor-tasks/{taskId}", op.DeleteCallChainMonitorTask)
+				private.Get("/call-chain-monitor-tasks/{taskId}/deliveries", op.ListCallChainMonitorDeliveries)
+				private.Post("/call-chain-monitor-tasks/{taskId}/test-notification", op.TestCallChainMonitorNotification)
 				private.Get("/system-logs/viewer", op.GetSystemLogViewer)
 				private.Get("/system-logs/{asset}", op.GetSystemLogViewerAsset)
 				private.Get("/system-logs/history", op.GetSystemLogHistory)

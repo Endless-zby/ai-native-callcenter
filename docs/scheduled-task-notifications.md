@@ -4,6 +4,9 @@ Queue availability tasks use a durable delivery queue. Each task selects one
 channel: `SMS`, `WEBHOOK`, or `DSH_WORKBENCH`. Existing SMS tasks keep their
 configuration and history when the application migrates the database.
 
+Call-chain monitors are a separate task category with their own tables, API
+and form. See [call-chain-monitor.md](call-chain-monitor.md).
+
 ## DSH workbench
 
 Configure the backend environment, then restart the application:

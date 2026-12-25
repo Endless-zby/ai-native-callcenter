@@ -1275,7 +1275,8 @@
     "deviceNone": "—"
   },
   "scheduledTasks": {
-    "description": "Monitor a bot's fallback queues and send a notification when none have available agents.",
+    "description": "Configure agent-listening notification and call-chain monitoring tasks.",
+    "agentTitle": "Agent-listening notification tasks",
     "add": "Add task",
     "edit": "Edit scheduled task",
     "name": "Task name",
@@ -1364,6 +1365,81 @@
       "DISABLED": "Disabled",
       "OUTSIDE_HOURS": "Outside hours"
     },
+    "deliveryStatus": {
+      "PENDING": "Queued",
+      "SENDING": "Sending",
+      "ACCEPTED": "Gateway accepted",
+      "FAILED": "Failed",
+      "UNKNOWN": "Unconfirmed",
+      "CANCELLED": "Cancelled"
+    }
+  },
+  "callChainMonitor": {
+    "title": "Call-chain monitoring tasks",
+    "description": "Incrementally scan call-chain anomalies at a configured interval and send notifications.",
+    "add": "Add call-chain monitor",
+    "edit": "Edit call-chain monitor",
+    "name": "Task name",
+    "scanInterval": "Scan every (minutes)",
+    "scanIntervalHint": "Incrementally scan the call chain at this interval and notify when warnings or errors appear.",
+    "channel": "Channels",
+    "channelUnavailable": "One of the selected notification channels is not configured for this deployment.",
+    "channels": {
+      "SMS": "SMS",
+      "DSH_WORKBENCH": "DSH workbench"
+    },
+    "recipients": "Recipients",
+    "smsRecipients": "SMS recipients",
+    "smsHint": "Enter up to 10 mainland China mobile numbers, separated by commas.",
+    "dshChannelCode": "Hotel channel number",
+    "dshChannelHint": "Enter the destination hotel's channel number, for example 10190. Notifications are sent by SYSTEM.",
+    "dshTargetType": "Notification audience",
+    "dshTargets": {
+      "USER": "Selected employees",
+      "DEPARTMENT": "Selected departments",
+      "ALL": "Everyone in the channel"
+    },
+    "dshUserUids": "Recipient UIDs",
+    "dshDepartments": "Departments",
+    "dshUserHint": "Up to 10 raw employee UIDs, separated by commas.",
+    "dshDepartmentHint": "Up to 10 exact department names, separated by commas.",
+    "dshAllHint": "Sends to everyone in the selected hotel channel.",
+    "contentHint": "The notification is generated from the call-chain anomaly and includes the caller, callee, call ID, issue type, and reason.",
+    "enable": "Enable monitoring notifications",
+    "enableHint": "Scan the call chain for warnings and errors at the configured interval and send notifications. Leave off to save the configuration only.",
+    "requiredFields": "Enter a task name and recipients for the selected channels.",
+    "invalidInterval": "Set the scan interval between 1 and 1440 minutes.",
+    "channelsRequired": "Select at least one notification channel.",
+    "noTasks": "No call-chain monitor tasks yet.",
+    "confirmDelete": "Delete the call-chain monitor task \"{{name}}\" and its delivery history?",
+    "smsCount": "SMS {{total}}",
+    "dshCount": "DSH {{total}}",
+    "dshAll": "DSH everyone",
+    "status": {
+      "ACTIVE": "Monitoring",
+      "DISABLED": "Disabled"
+    },
+    "lastScanned": "Last scanned {{at}}",
+    "history": "Call-chain delivery history",
+    "historyFor": "Delivery history for {{name}}",
+    "test": "Send test notification",
+    "testQueued": "Test notification queued. Check its status below.",
+    "testBadge": "Test",
+    "dshChannelRequired": "Edit this task to add its hotel channel number before sending notifications.",
+    "sentAt": "Updated at",
+    "noDeliveries": "No notification deliveries yet.",
+    "attempts_one": "{{count}} attempt",
+    "attempts_other": "{{count}} attempts",
+    "call": "Call",
+    "issue": "Issue",
+    "callDirection": "{{caller}} → {{callee}}",
+    "severity": {
+      "WARN": "Warning",
+      "ERROR": "Error",
+      "CRITICAL": "Critical",
+      "UNKNOWN": "Unknown"
+    },
+    "state": "Status",
     "deliveryStatus": {
       "PENDING": "Queued",
       "SENDING": "Sending",

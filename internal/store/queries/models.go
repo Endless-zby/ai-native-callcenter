@@ -113,6 +113,50 @@ type CallChainIngestState struct {
 	UpdatedAt pgtype.Timestamptz `json:"updatedAt"`
 }
 
+type CallChainMonitorDelivery struct {
+	ID                uuid.UUID          `json:"id"`
+	TaskID            uuid.UUID          `json:"taskId"`
+	Channel           string             `json:"channel"`
+	Recipient         string             `json:"recipient"`
+	IsTest            bool               `json:"isTest"`
+	IsRetryCancelled  bool               `json:"isRetryCancelled"`
+	Status            string             `json:"status"`
+	Attempts          int32              `json:"attempts"`
+	CreatedAt         pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt         pgtype.Timestamptz `json:"updatedAt"`
+	NextAttemptAt     pgtype.Timestamptz `json:"nextAttemptAt"`
+	ProviderMessageID string             `json:"providerMessageId"`
+	LastError         string             `json:"lastError"`
+	SmsContent        string             `json:"smsContent"`
+	DshNotification   []byte             `json:"dshNotification"`
+	CallID            *uuid.UUID         `json:"callId"`
+	FromNumber        string             `json:"fromNumber"`
+	ToNumber          string             `json:"toNumber"`
+	AnomalySeverity   string             `json:"anomalySeverity"`
+	AnomalyCode       string             `json:"anomalyCode"`
+	AnomalyTitle      string             `json:"anomalyTitle"`
+	AnomalySummary    string             `json:"anomalySummary"`
+	AnomalyOccurredAt pgtype.Timestamptz `json:"anomalyOccurredAt"`
+}
+
+type CallChainMonitorTask struct {
+	ID              uuid.UUID          `json:"id"`
+	Revision        int64              `json:"revision"`
+	Name            string             `json:"name"`
+	IsEnabled       bool               `json:"isEnabled"`
+	Status          string             `json:"status"`
+	ScanIntervalSec int32              `json:"scanIntervalSec"`
+	Channels        []string           `json:"channels"`
+	SmsRecipients   []string           `json:"smsRecipients"`
+	DshRecipients   []string           `json:"dshRecipients"`
+	DshNotification []byte             `json:"dshNotification"`
+	LastScannedAt   pgtype.Timestamptz `json:"lastScannedAt"`
+	ScanCursorAt    pgtype.Timestamptz `json:"scanCursorAt"`
+	LastTestAt      pgtype.Timestamptz `json:"lastTestAt"`
+	CreatedAt       pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt       pgtype.Timestamptz `json:"updatedAt"`
+}
+
 type CallChainSummary struct {
 	CallID               uuid.UUID          `json:"callId"`
 	StartedAt            pgtype.Timestamptz `json:"startedAt"`

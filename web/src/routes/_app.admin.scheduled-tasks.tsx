@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PageHeader } from '@/components/page-header'
+import { CallChainMonitorSection } from '@/components/call-chain-monitor-tasks'
 import { Field, Input, RecordDialog, Select, useRecordForm } from '@/components/record-dialog'
 import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
 import { Badge } from '@/components/ui/badge'
@@ -159,17 +160,19 @@ function ScheduledTasksPage() {
       <PageHeader
         title={t('nav.scheduledTasks')}
         description={t('scheduledTasks.description')}
-        actions={
+      />
+      <section className="mb-8 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-medium">{t('scheduledTasks.agentTitle')}</h2>
           <Button size="sm" disabled={!canCreate} onClick={() => edit(taskDraft(undefined, availableChannels[0]))}>
             <Plus />
             {t('scheduledTasks.add')}
           </Button>
-        }
-      />
-      {(catalogError || remove.error) && (
-        <p role="alert" className="mb-3 text-sm text-destructive">{describeError(catalogError ?? remove.error, t)}</p>
-      )}
-      <DataTable>
+        </div>
+        {(catalogError || remove.error) && (
+          <p role="alert" className="text-sm text-destructive">{describeError(catalogError ?? remove.error, t)}</p>
+        )}
+        <DataTable>
         <THead>
           <Th>{t('scheduledTasks.name')}</Th>
           <Th>{t('scheduledTasks.fallbackQueues')}</Th>
@@ -254,28 +257,30 @@ function ScheduledTasksPage() {
             )
           })}
         </TBody>
-      </DataTable>
-      {selected && (
-        <TaskDeliveries
-          key={selected.taskId}
-          task={selected}
-          isChannelAvailable={availableChannels.includes(selected.channel)}
-        />
-      )}
-      {editing && (
-        <TaskDialog
-          draft={editing}
-          eligibleTargets={eligibleTargets}
-          currentFlow={flows.data?.items.find((flow) => flow.flowId === editing.flowId)}
-          availableChannels={availableChannels}
-          error={save.error}
-          formError={formError}
-          isSaving={save.isPending}
-          onChange={setEditing}
-          onClose={() => edit(null)}
-          onSubmit={() => submit(editing)}
-        />
-      )}
+        </DataTable>
+        {selected && (
+          <TaskDeliveries
+            key={selected.taskId}
+            task={selected}
+            isChannelAvailable={availableChannels.includes(selected.channel)}
+          />
+        )}
+        {editing && (
+          <TaskDialog
+            draft={editing}
+            eligibleTargets={eligibleTargets}
+            currentFlow={flows.data?.items.find((flow) => flow.flowId === editing.flowId)}
+            availableChannels={availableChannels}
+            error={save.error}
+            formError={formError}
+            isSaving={save.isPending}
+            onChange={setEditing}
+            onClose={() => edit(null)}
+            onSubmit={() => submit(editing)}
+          />
+        )}
+      </section>
+      <CallChainMonitorSection />
     </>
   )
 }

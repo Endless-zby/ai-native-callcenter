@@ -9,6 +9,13 @@ carries the one-line installer's files.
 
 ### Added
 
+- Call-chain monitors are a standalone scheduled-task feature, separate from
+  agent-listening queue alerts. A monitor scans `WARN`, `ERROR`, and
+  `CRITICAL` call-chain anomalies at its own interval, sends through SMS and
+  the DSH workbench (selectable together), and records one delivery per
+  selected channel and recipient with the caller, callee, call ID, issue type,
+  and reason. Its model, API and form carry no bot, flow, queue, threshold or
+  daily window. Configuration is in `docs/call-chain-monitor.md`.
 - Finished AI calls are reconciled against their callback records by a durable
   background job. It reads the published flow and final transcript, uses
   `qwen-plus` with the first enabled Qwen model account to identify missing
