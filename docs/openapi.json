@@ -5602,6 +5602,15 @@
             }
           },
           {
+            "name": "callId",
+            "in": "query",
+            "description": "Exact call UUID. Omitted returns every call.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {

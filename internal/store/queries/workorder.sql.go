@@ -71,15 +71,17 @@ SELECT count(*)
 FROM work_orders
 WHERE ($1::text = '' OR category = $1)
   AND ($2::text = '' OR task_status = $2)
+  AND ($3::uuid IS NULL OR call_id = $3)
 `
 
 type CountWorkOrdersParams struct {
-	Category   string `json:"category"`
-	TaskStatus string `json:"taskStatus"`
+	Category   string     `json:"category"`
+	TaskStatus string     `json:"taskStatus"`
+	CallID     *uuid.UUID `json:"callId"`
 }
 
 func (q *Queries) CountWorkOrders(ctx context.Context, arg CountWorkOrdersParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countWorkOrders, arg.Category, arg.TaskStatus)
+	row := q.db.QueryRow(ctx, countWorkOrders, arg.Category, arg.TaskStatus, arg.CallID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -323,21 +325,24 @@ SELECT id, call_id, queue_id, phone_number, message, category, status, task_stat
 FROM work_orders
 WHERE ($1::text = '' OR category = $1)
   AND ($2::text = '' OR task_status = $2)
+  AND ($3::uuid IS NULL OR call_id = $3)
 ORDER BY created_at DESC, id DESC
-LIMIT $4 OFFSET $3
+LIMIT $5 OFFSET $4
 `
 
 type ListWorkOrdersParams struct {
-	Category   string `json:"category"`
-	TaskStatus string `json:"taskStatus"`
-	PageOffset int32  `json:"pageOffset"`
-	PageLimit  int32  `json:"pageLimit"`
+	Category   string     `json:"category"`
+	TaskStatus string     `json:"taskStatus"`
+	CallID     *uuid.UUID `json:"callId"`
+	PageOffset int32      `json:"pageOffset"`
+	PageLimit  int32      `json:"pageLimit"`
 }
 
 func (q *Queries) ListWorkOrders(ctx context.Context, arg ListWorkOrdersParams) ([]WorkOrder, error) {
 	rows, err := q.db.Query(ctx, listWorkOrders,
 		arg.Category,
 		arg.TaskStatus,
+		arg.CallID,
 		arg.PageOffset,
 		arg.PageLimit,
 	)

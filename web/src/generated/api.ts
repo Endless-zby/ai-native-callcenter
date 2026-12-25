@@ -8193,6 +8193,8 @@ export interface operations {
                 category?: components["schemas"]["WorkOrderCategory"];
                 /** @description Omitted or empty returns every task status. */
                 taskStatus?: components["schemas"]["WorkOrderTaskStatus"];
+                /** @description Exact call UUID. Omitted returns every call. */
+                callId?: string;
                 limit?: number;
                 offset?: number;
             };

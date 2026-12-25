@@ -5366,8 +5366,11 @@ type ListWorkOrdersParams struct {
 
 	// TaskStatus Omitted or empty returns every task status.
 	TaskStatus *WorkOrderTaskStatus `form:"taskStatus,omitempty" json:"taskStatus,omitempty"`
-	Limit      *int                 `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset     *int                 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// CallID Exact call UUID. Omitted returns every call.
+	CallID *openapi_types.UUID `form:"callId,omitempty" json:"callId,omitempty"`
+	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // CDRDeliveryParams defines parameters for CDRDelivery.
@@ -12199,6 +12202,19 @@ func (siw *ServerInterfaceWrapper) ListWorkOrders(w http.ResponseWriter, r *http
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "taskStatus"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "taskStatus", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
 		}
 		return
 	}

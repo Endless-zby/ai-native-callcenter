@@ -2072,6 +2072,9 @@
   "workOrders": {
     "hint": "Work orders reconstructed from callbacks by customer need after a call ends. Shows category, task status and the robot delivery status.",
     "empty": "No work orders yet. New ones appear after a call ends and its callbacks are final.",
+    "callId": "Call ID",
+    "filterCallId": "Enter a full call ID",
+    "invalidCallId": "Enter a complete, valid call ID.",
     "createdAt": "Created",
     "number": "Number",
     "message": "Work order",

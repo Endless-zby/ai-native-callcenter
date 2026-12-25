@@ -50,7 +50,7 @@ func (s *Server) ListWorkOrders(w http.ResponseWriter, r *http.Request, params a
 		}
 		taskStatus = string(*params.TaskStatus)
 	}
-	rows, total, err := s.ledger.ListWorkOrders(r.Context(), category, taskStatus,
+	rows, total, err := s.ledger.ListWorkOrders(r.Context(), category, taskStatus, params.CallID,
 		intOr(params.Limit, 50), intOr(params.Offset, 0))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot list work orders", nil)

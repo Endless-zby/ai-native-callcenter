@@ -113,6 +113,7 @@ SELECT *
 FROM work_orders
 WHERE (sqlc.arg('category')::text = '' OR category = sqlc.arg('category'))
   AND (sqlc.arg('task_status')::text = '' OR task_status = sqlc.arg('task_status'))
+  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg('page_limit') OFFSET sqlc.arg('page_offset');
 
@@ -131,4 +132,5 @@ ORDER BY created_at, id;
 SELECT count(*)
 FROM work_orders
 WHERE (sqlc.arg('category')::text = '' OR category = sqlc.arg('category'))
-  AND (sqlc.arg('task_status')::text = '' OR task_status = sqlc.arg('task_status'));
+  AND (sqlc.arg('task_status')::text = '' OR task_status = sqlc.arg('task_status'))
+  AND (sqlc.narg('call_id')::uuid IS NULL OR call_id = sqlc.narg('call_id'));
