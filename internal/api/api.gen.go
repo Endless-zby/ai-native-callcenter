@@ -127,6 +127,24 @@ func (e CDRStatus) Valid() bool {
 	}
 }
 
+// Defines values for CallChainPortRowDirection.
+const (
+	CallChainPortRowDirectionIN  CallChainPortRowDirection = "IN"
+	CallChainPortRowDirectionOUT CallChainPortRowDirection = "OUT"
+)
+
+// Valid indicates whether the value is a known member of the CallChainPortRowDirection enum.
+func (e CallChainPortRowDirection) Valid() bool {
+	switch e {
+	case CallChainPortRowDirectionIN:
+		return true
+	case CallChainPortRowDirectionOUT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CallState.
 const (
 	CallStateCREATED CallState = "CREATED"
@@ -2160,6 +2178,7 @@ type CallChainAnomaly struct {
 type CallChainDetail struct {
 	Anomalies []CallChainAnomaly `json:"anomalies"`
 	Events    []CallChainEvent   `json:"events"`
+	PortFlow  *CallChainPortFlow `json:"portFlow,omitempty"`
 
 	// Summary One call's persisted diagnosis row. Optional fields are omitted when the evidence is unavailable; primaryIssueText is the human-readable conclusion.
 	Summary CallChainSummary `json:"summary"`
@@ -2192,6 +2211,27 @@ type CallChainList struct {
 	Items []CallChainSummary `json:"items"`
 	Total int                `json:"total"`
 }
+
+// CallChainPortFlow defines model for CallChainPortFlow.
+type CallChainPortFlow struct {
+	Rows     []CallChainPortRow `json:"rows"`
+	Warnings []string           `json:"warnings"`
+}
+
+// CallChainPortRow One captured SIP or RTP link-port row. Source and destination are the flow's two endpoints as first observed; direction says which way this row travelled between them.
+type CallChainPortRow struct {
+	Content            string                    `json:"content"`
+	DestinationAddress string                    `json:"destinationAddress"`
+	DestinationPort    int                       `json:"destinationPort"`
+	Direction          CallChainPortRowDirection `json:"direction"`
+	Note               string                    `json:"note"`
+	OccurredAt         time.Time                 `json:"occurredAt"`
+	SourceAddress      string                    `json:"sourceAddress"`
+	SourcePort         int                       `json:"sourcePort"`
+}
+
+// CallChainPortRowDirection defines model for CallChainPortRow.Direction.
+type CallChainPortRowDirection string
 
 // CallChainStats defines model for CallChainStats.
 type CallChainStats struct {

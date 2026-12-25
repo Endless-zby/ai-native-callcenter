@@ -100,40 +100,49 @@ type CallChainService interface {
 type WorkOrderTaskSource interface {
 	ListTasks(ctx context.Context, workOrderID, callID uuid.UUID, platformID string) ([]rclaw.Task, error)
 }
+
+// CallChainPortFlowService reads the optional SIP/RTP link-port view from the
+// independent capture viewer. Nil leaves the port table with an explicit
+// warning while the persisted call-chain view keeps working.
+type CallChainPortFlowService interface {
+	Load(context.Context, uuid.UUID) (callchain.PortFlow, error)
+}
+
 // Server owns the HTTP surface: REST, SSE and the embedded SPA.
 type Server struct {
-	systemLogs     *systemLogViewer
-	cfg            config.Config
-	auth           *auth.Service
-	hub            *events.Hub
-	agents         AgentService
-	agentDir       AgentDirectory
-	calls          CallService
-	transcripts    TranscriptStates
-	catalog        CatalogService
-	contacts       ContactService
-	dnc            DNCService
-	testNumbers    TestNumberService
-	campaigns      CampaignService
-	ledger         *store.LedgerStore
-	postCall       PostCallTranscriber
-	flows          FlowService
-	modelConfig    ModelConfigService
-	modelUsage     *modelconfig.UsageHistory
-	accounts       AccountService
-	trunks         TrunkReader
-	recordings     RecordingStreamer
-	auditor        Auditor
-	outbound       OutboundService
-	webhooks       WebhookService
-	alertPrompts   *alertprompts.Store
-	scheduledTasks *scheduledtask.Service
-	hotelDelivery  *keenon.Dispatch
-	callChain      CallChainService
-	workOrderTasks WorkOrderTaskSource
-	keys           KeyService
-	sipSessions    SIPSessionService
-	spa            http.Handler
+	systemLogs        *systemLogViewer
+	cfg               config.Config
+	auth              *auth.Service
+	hub               *events.Hub
+	agents            AgentService
+	agentDir          AgentDirectory
+	calls             CallService
+	transcripts       TranscriptStates
+	catalog           CatalogService
+	contacts          ContactService
+	dnc               DNCService
+	testNumbers       TestNumberService
+	campaigns         CampaignService
+	ledger            *store.LedgerStore
+	postCall          PostCallTranscriber
+	flows             FlowService
+	modelConfig       ModelConfigService
+	modelUsage        *modelconfig.UsageHistory
+	accounts          AccountService
+	trunks            TrunkReader
+	recordings        RecordingStreamer
+	auditor           Auditor
+	outbound          OutboundService
+	webhooks          WebhookService
+	alertPrompts      *alertprompts.Store
+	scheduledTasks    *scheduledtask.Service
+	hotelDelivery     *keenon.Dispatch
+	callChain         CallChainService
+	workOrderTasks    WorkOrderTaskSource
+	callChainPortFlow CallChainPortFlowService
+	keys              KeyService
+	sipSessions       SIPSessionService
+	spa               http.Handler
 
 	// auditTimeout bounds one audit write; zero means auditWriteTimeout.
 	auditTimeout time.Duration
@@ -191,6 +200,9 @@ type Deps struct {
 	// WorkOrderTasks reads the hotel task platform for a work order. Nil makes
 	// the task-list endpoint answer that the dependency is unavailable.
 	WorkOrderTasks WorkOrderTaskSource
+	// CallChainPortFlow supplies the optional link-port table in a call-chain
+	// detail. Nil disables only that table; the persisted detail remains.
+	CallChainPortFlow CallChainPortFlowService
 	// Keys authenticates bearer API keys and owns the key management
 	// endpoints. Nil means the deployment issues none, every bearer is
 	// answered with the same 401, and the /api-keys operations are not
@@ -208,38 +220,39 @@ type Deps struct {
 // New builds the server.
 func New(cfg config.Config, deps Deps) *Server {
 	return &Server{
-		systemLogs:     newSystemLogViewer(cfg.SystemLogsPort),
-		cfg:            cfg,
-		auth:           deps.Auth,
-		hub:            deps.Hub,
-		agents:         deps.Agents,
-		agentDir:       deps.AgentDir,
-		calls:          deps.Calls,
-		transcripts:    deps.Transcripts,
-		catalog:        deps.Catalog,
-		contacts:       deps.Contacts,
-		dnc:            deps.DNC,
-		testNumbers:    deps.TestNumbers,
-		campaigns:      deps.Campaigns,
-		ledger:         deps.Ledger,
-		postCall:       deps.PostCall,
-		flows:          deps.Flows,
-		modelConfig:    deps.ModelConfig,
-		modelUsage:     deps.ModelUsage,
-		accounts:       deps.Accounts,
-		trunks:         deps.Trunks,
-		recordings:     deps.Recordings,
-		auditor:        deps.Auditor,
-		outbound:       deps.Outbound,
-		webhooks:       deps.Webhooks,
-		alertPrompts:   alertprompts.New(cfg.AlertPromptsDir),
-		scheduledTasks: deps.ScheduledTasks,
-		hotelDelivery:  deps.HotelDelivery,
-		callChain:      deps.CallChain,
-		workOrderTasks: deps.WorkOrderTasks,
-		keys:           deps.Keys,
-		sipSessions:    deps.SIPSessions,
-		spa:            deps.SPA,
+		systemLogs:        newSystemLogViewer(cfg.SystemLogsPort),
+		cfg:               cfg,
+		auth:              deps.Auth,
+		hub:               deps.Hub,
+		agents:            deps.Agents,
+		agentDir:          deps.AgentDir,
+		calls:             deps.Calls,
+		transcripts:       deps.Transcripts,
+		catalog:           deps.Catalog,
+		contacts:          deps.Contacts,
+		dnc:               deps.DNC,
+		testNumbers:       deps.TestNumbers,
+		campaigns:         deps.Campaigns,
+		ledger:            deps.Ledger,
+		postCall:          deps.PostCall,
+		flows:             deps.Flows,
+		modelConfig:       deps.ModelConfig,
+		modelUsage:        deps.ModelUsage,
+		accounts:          deps.Accounts,
+		trunks:            deps.Trunks,
+		recordings:        deps.Recordings,
+		auditor:           deps.Auditor,
+		outbound:          deps.Outbound,
+		webhooks:          deps.Webhooks,
+		alertPrompts:      alertprompts.New(cfg.AlertPromptsDir),
+		scheduledTasks:    deps.ScheduledTasks,
+		hotelDelivery:     deps.HotelDelivery,
+		callChain:         deps.CallChain,
+		workOrderTasks:    deps.WorkOrderTasks,
+		callChainPortFlow: deps.CallChainPortFlow,
+		keys:              deps.Keys,
+		sipSessions:       deps.SIPSessions,
+		spa:               deps.SPA,
 	}
 }
 
