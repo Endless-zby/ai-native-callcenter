@@ -303,6 +303,55 @@ func TestBuildSummaryDoesNotCallAnAnswerAfterTheCallerLeftAHumanAnswer(t *testin
 	}
 }
 
+func TestBuildSummaryAttributesAHumanAnsweredHangupFromTheReleaseSide(t *testing.T) {
+	base := time.Date(2026, 12, 25, 3, 1, 42, 0, time.UTC)
+	for _, tc := range []struct {
+		name          string
+		callerEndedBy string
+		agentEndedBy  string
+		want          string
+	}{
+		{name: "the answering side hangs up", callerEndedBy: "PLATFORM", agentEndedBy: "PEER", want: HangupAgent},
+		{name: "the caller hangs up", callerEndedBy: "PEER", agentEndedBy: "PLATFORM", want: HangupCaller},
+		{name: "the platform tears both sides down", callerEndedBy: "PLATFORM", agentEndedBy: "PLATFORM", want: HangupUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			callID := testCallID()
+			cdr := testCDR(callID, base, 12, 1)
+			queueEvents := []QueueEvent{
+				{OccurredAt: base.Add(12 * time.Second), QueueID: uuid.New(), Event: "JOINED"},
+				{OccurredAt: base.Add(13 * time.Second), QueueID: uuid.New(), Event: "LEFT", WaitMs: 1000},
+			}
+			invited := testEvent(EventCallInvited, StageCall, base,
+				map[string]any{"ani": "2123", "did": "8003"})
+			invited.ChannelID = "caller-chan"
+			answered := testEvent(EventPartyStateChanged, StageCall, base.Add(15*time.Second),
+				map[string]any{"state": "TALKING", "fromState": "RINGING", "trigger": "ANSWER"})
+			answered.ChannelID = "agent-chan"
+			agentReleased := testEvent(EventPartyStateChanged, StageHangup, base.Add(20*time.Second),
+				map[string]any{
+					"state": "RELEASED", "fromState": "TALKING", "trigger": "RELEASE",
+					"cause": "NORMAL_CLEARING", "endedBy": tc.agentEndedBy, "sipStatus": 200,
+				})
+			agentReleased.ChannelID = "agent-chan"
+			callerReleased := testEvent(EventPartyStateChanged, StageHangup, base.Add(20*time.Second+20*time.Millisecond),
+				map[string]any{
+					"state": "RELEASED", "fromState": "TALKING", "trigger": "RELEASE",
+					"cause": "NORMAL_CLEARING", "endedBy": tc.callerEndedBy,
+				})
+			callerReleased.ChannelID = "caller-chan"
+			summary, _ := BuildSummary(callID,
+				[]Event{invited, answered, agentReleased, callerReleased}, cdr, queueEvents)
+			if !summary.HumanAnswered {
+				t.Fatal("human answered = false, want true")
+			}
+			if summary.HangupParty != tc.want {
+				t.Fatalf("hangup party = %q, want %q", summary.HangupParty, tc.want)
+			}
+		})
+	}
+}
+
 func TestBuildSummaryAggregatesDroppedModelAudio(t *testing.T) {
 	base := time.Date(2026, 12, 22, 6, 20, 14, 0, time.UTC)
 	cdr := testCDR(testCallID(), base, 300, 0)

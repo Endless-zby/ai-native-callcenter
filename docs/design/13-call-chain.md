@@ -74,8 +74,10 @@ them.
 - `HangupParty` is `CALLER` for a queue abandonment, `AI` for an AI leg's final
   BYE, `UPSTREAM` for an upstream cause (for example
   `NORMAL_TEMPORARY_FAILURE`), and otherwise the strongest available evidence,
-  never a guess based on a channel name. A human-answered call whose CDR has no
-  party-level evidence is left `UNKNOWN`.
+  never a guess based on a channel name. For a human-answered call, a `PEER`
+  release on the caller channel is `CALLER`; a `PEER` release on the answering
+  side is `AGENT`; a `PLATFORM` release is only the switch's reaction. Without
+  either side's `PEER` evidence the call stays `UNKNOWN`.
 
 Current slow thresholds are 1000 ms for first media, 2000 ms for first model
 audio and 30 seconds for queue wait. They are implementation constants in this
@@ -166,5 +168,3 @@ reads raw provider payloads.
   deployment currently has global constants.
 - Event retention/partitioning and configurable retention windows. The first
   slice keeps summaries and events indefinitely.
-- Exact hangup-party attribution for a human-answered call when neither the
-  queue journey nor the switch release gives a role.
