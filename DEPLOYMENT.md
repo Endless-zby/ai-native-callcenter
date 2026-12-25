@@ -294,6 +294,17 @@ chmod 600 .env
 
 ### 4.2 `deploy/.env` 必填/常用项
 
+地图工具（流程中的 `kind: "amap"`）使用高德 Web 服务 Key。若工具配置
+`keySecret: "AMAP_KEY"`，在本机 `deploy/.env` 设置
+`AICC_TOOL_SECRET_AMAP_KEY`，并将 `restapi.amap.com` 加入
+`AICC_TOOL_ALLOWED_HOSTS`（保留已有主机）。Compose 已通过 `env_file` 透传，
+修改后仅重建应用容器即可。Key 不写入流程 JSON。各酒店在工具的 `amap`
+对象中分别维护 `hotelName`、`city` 和 GCJ-02 `location`；无需数据库迁移。
+同一工具支持 `NEARBY`、`PLACE`、`ROUTE`，路线支持 `TRANSIT`、`DRIVING`、
+`WALKING`。起终点可用地名、`HOTEL` 或上次返回的 `POI:<id>`；多候选结果
+需由住客确认，查询失败不推断线路。结果只保留最多两个路线摘要，
+`distanceType` 区分直线和路线距离；预计耗时、票价及运营情况以出行时为准。
+
 | 变量 | 必填 | 说明 |
 |---|---|---|
 | `FS_EXTERNAL_IP` | 是 | 话机访问的地址；写入 SDP/Contact |
@@ -340,6 +351,8 @@ AICC_SEED=
 
 Work order sync has no switch and starts with the server. `AICC_RCLAW_BASE_URL` is required and must be the complete HTTPS URL of the environment's hotel chat endpoint; the server does not start without it. Production uses `https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages` and the test environment uses `https://jjstest.gzlex.com:20002/api/chat-messages`. Every other request value is fixed in the code: agent, user ID, channel, role, source and the dispatch instruction. The endpoint has no authentication and its certificate is verified, so a private CA must be in the server's trust store.
 
+The admin work-order Tasks button reads the hotel task platform's `/task/list` endpoint, derived from the same base URL by replacing `/chat-messages` with `/task/list`. That endpoint requires the deployment's `AICC_RCLAW_TASK_TOKEN`, sent as `Authorization: Bearer`. The token is never logged; without it the task lookup fails without making a request.
+
 The worker sends one request per finished call that has reconciled callbacks and belongs to a hotel, and logs one result per attempt. The room number is the caller's number, so only inbound calls from a room phone are sent; the hotel switch must publish the room extension as ANI, and a call this platform placed is skipped with `NO_ROOM`. A reply that names at least one task with status `created` is `SUCCEEDED` and logs the task numbers and the conversation id. A reply that names no such task is `FAILED` (`TASK_NOT_CREATED`) when it names tasks in another state and `UNKNOWN` otherwise; a transport error, timeout, HTTP error or broken stream is also `UNKNOWN`. `UNKNOWN` is never retried, because the tasks may already exist: check the hotel's task system. A `SUCCEEDED` result whose task count differs from the number of requests in the message is logged as a warning and is not repaired. The endpoint's answer carries no assignee, so AICC does not verify executors. The queue is in memory and is discarded on restart.
 
 ### Keenon hotel delivery
@@ -361,8 +374,13 @@ Hotel delivery starts disabled. The hotel editor displays the plaintext client s
 | AI | `AICC_PROVIDER`、`AICC_PROVIDER_ENDPOINT`、`AICC_PROVIDER_MODEL`、provider key |
 | 录音 | `AICC_RECORDING_BACKEND`、`AICC_S3_*`、`AICC_RECORDING_DIR` |
 | 外呼 | `AICC_OUTBOUND_ENDPOINT`、`AICC_OUTBOUND_DIAL_FORM` |
+| 日志/链路看板 | `AICC_LOG_DIR`、`AICC_CALL_CHAIN_ENABLED`、`AICC_CALL_CHAIN_LOOKBACK`、`AICC_CALL_CHAIN_INTERVAL`、`AICC_CALL_TRACE_URL` |
 | 升级提醒 | `/data/aicc/alert-prompts`（不是环境变量） |
 | 演示数据 | `AICC_SEED` |
+
+通话链路看板由独立的后台导入器维护：它读取 `AICC_LOG_DIR` 下的 AICC JSON 日志，以及数据库中的 CDR 和队列事件，写入 `call_chain_*` 表；不接入呼叫路径，也不需要新增端口或挂载。默认开启，首次回看 168 小时，之后每 30 秒增量导入；设为 `AICC_CALL_CHAIN_ENABLED=false` 可停止导入但保留已导入数据。`AICC_LOG_DIR` 为空时仍会导入 CDR 和队列事实。
+
+通话链路详情里的“所有链路端口”是可选面板：它通过 `AICC_CALL_TRACE_URL` 读取现有独立日志查看器的 `/call-trace`，显示保留的 SIP 报文和 FreeSWITCH 的 `AUDIO RTP` 端点（端口、方向、编解码），不新增 RTP 包统计，也不会把原始报文写入 `call_chain_*` 表。未配置或查看器不可用时，该面板显示警告，详情页其余数据不受影响；生产/测试部署把该地址设为查看器的回环代理 `http://127.0.0.1:9081`。
 
 完整应用配置见 [.env.example](.env.example)；Compose 启动配置见
 [deploy/.env.example](deploy/.env.example)。

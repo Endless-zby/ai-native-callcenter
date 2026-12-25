@@ -1,0 +1,177 @@
+# Call-chain read model
+
+Date: 2026-12-24. Status: implemented for the first operational slice.
+
+This is the read model behind **Admin / System / Call chain**. It does not replace
+the CDR ledger or the log viewer. It joins their best facts into one row per call
+so an operator can see whether something went wrong, where, and whether the
+caller was affected before opening the raw log.
+
+## 1. Data source and constraints
+
+- The importer is a separate background service (`internal/callchain`). It is
+  started by `cmd/aicc` and never runs inside the SIP, RTP, model or queue path.
+- It reads the application JSON logs from `AICC_LOG_DIR`, finished CDRs from
+  `cdrs`, and queue movements from `queue_events`. The call id is the join key;
+  phone numbers, SIP Call-ID and channel ids are never used as a join key.
+- It writes only its own `call_chain_*` tables. It never updates a CDR, queue
+  event, recording, transcript or callback.
+- First pass scans `AICC_CALL_CHAIN_LOOKBACK` (default 168 hours); later passes
+  continue from persisted cursors. The importer is on by default and can be
+  disabled with `AICC_CALL_CHAIN_ENABLED=false` without deleting its history.
+- `call_chain_events` keeps high-signal facts only: SIP/FS state and cause,
+  caller media, opening audio, model responses, tool calls, queue movements,
+  transfer, hangup, post-call workers and call-scoped warnings/errors. Routine
+  DEBUG and full provider payloads are not copied.
+
+The v1 importer reads the switch facts the application already logs
+(`party state changed` with `ReleaseCause`, the final SIP status and ended-by,
+queue journey and CDR causes) and does not ingest raw SIP messages or RTP
+packets. The call-chain detail's optional link-port table reads the independent
+call-trace viewer at `AICC_CALL_TRACE_URL`; it shows retained SIP observations
+and the FreeSWITCH `AUDIO RTP` log's endpoints, direction and codec for every
+leg. RTP packet counts, duration and SSRC are not captured. That panel is a
+live read, not a new importer table; without a configured viewer the detail
+still renders and the panel carries a warning.
+
+## 2. Tables
+
+`call_chain_events` is append-only and keyed by a stable `event_key` (source file
+and line, or a queue-event identity). Attributes and raw references are JSONB.
+
+`call_chain_summary` is the one-row-per-call projection. It holds the ledger
+facts, computed metrics, data quality, hangup party, outcome, verdict, primary
+issue and compact anomaly-code arrays. It is rebuilt idempotently whenever a
+call's events or CDR change.
+
+`call_chain_anomalies` is replaced as a set for one call on every rebuild. Each
+row names its code, category, stage, source, severity, user impact, evidence and
+rule version.
+
+`call_chain_ingest_state` holds log-file byte/line cursors, the CDR ended-at
+cursor and the importer rule version. A rule-version change resets the CDR
+cursor to the lookback so existing summaries are rebuilt under the new rules.
+cursor. The importer uses stable event keys to keep log ingestion idempotent
+after a restart.
+
+## 3. Metrics and definitions
+
+Duration fields come from the CDR unchanged: `botSec`, `queueWaitSec`,
+`talkSec`, `totalSec`, `ringSec`. The read model does not re-bill or reinterpret
+them.
+
+- `firstMediaMs`: the first inbound caller RTP observed by the application,
+  with its delay from answer.
+- `openingAudioMs`: the first bot greeting audio, and the warning variant when
+  it was queued before any inbound media.
+- `firstCallerSpeechAt`: the first non-empty caller transcript. Transcript
+  timing can trail the audio itself; it is kept separate from `firstMediaMs`.
+- `firstModelResponseAt`: the first model response after the opening turn. A
+  turn above one is preferred; flows without an opening can use the first
+  response after the caller's first words.
+- `firstModelReplyAt` / `firstModelReplyMs`: the first caller-turn latency's
+  first audio and total latency. The opening is not reported as the caller's
+  first model reply.
+- `transferAttempted`: a transfer tool or a queue join. `humanAnswered`: a
+  queue bridge or a CDR talk time above zero.
+- `HangupParty` is `CALLER` for a queue abandonment, `AI` for an AI leg's final
+  BYE, `UPSTREAM` for an upstream cause (for example
+  `NORMAL_TEMPORARY_FAILURE`), and otherwise the strongest available evidence,
+  never a guess based on a channel name. For a human-answered call, a `PEER`
+  release on the caller channel is `CALLER`; a `PEER` release on the answering
+  side is `AGENT`; a `PLATFORM` release is only the switch's reaction. Without
+  either side's `PEER` evidence the call stays `UNKNOWN`.
+
+Current slow thresholds are 1000 ms for first media, 2000 ms for first model
+audio and 30 seconds for queue wait. They are implementation constants in this
+slice; per-flow and per-queue overrides are future work.
+
+## 4. Diagnosis
+
+Anomalies are separated by **who paid for the failure**:
+
+- `OUTAGE`: caller got no service, for example an upstream SIP/FS failure or a
+  transfer that was never offered.
+- `DEGRADED` / `EXPERIENCE`: the caller heard a delivered call with worse
+  media, model or flow behaviour.
+- `BACKOFFICE`: RClaw sync, callback reconciliation, work-order generation or
+  recording ingestion failed after the call; this alone never makes the call
+  `NO_SERVICE`.
+- `INFO` / `NONE`: an observation only. These do not become the primary issue.
+
+`SelectPrimary` orders by user impact, then severity, then earliest occurrence,
+then code, so a rebuild is deterministic. `verdict` is derived from that
+selection: `NO_SERVICE`, `DEGRADED`, `BACKOFFICE_ONLY`, `NORMAL`,
+`IN_PROGRESS` or `DATA_INCOMPLETE`. A call with a CDR but no chain events is
+`DATA_INCOMPLETE`, never `NORMAL`; a call still being imported is
+`IN_PROGRESS`.
+
+The primary label is stored as a stable code, and the UI localizes it. The
+stored `primaryIssueText` / anomaly `summary` remains the server's evidence
+prose for API consumers and failure diagnosis.
+
+The first catalog covers:
+
+- media: opening before inbound media, first-media delay, RTP loss, and
+  `MEDIA_NEVER_STARTED` when no inbound call media arrives within the UAS's
+  first-media timeout (`AI 30秒听不到话机声音`), and `MODEL_AUDIO_DROPPED` when
+  the model-audio send queue dropped frames (`客户听到缺字、断句`);
+- model: no response, recoverable error, interrupted response, high first-audio
+  latency, tool failure, guard refusal, unbacked claim, and
+  `AI_MODEL_TPM_LIMIT` (`模型TPM超过阈值`) when a model session is refused for
+  quota; the provider's quota warning and the start error it becomes are one
+  anomaly for the call;
+- switch/queue: upstream SIP/FS failure, transfer failed or refused, transfer
+  never offered, long queue wait; an upstream release cause that did not decide
+  the call is an error-level `SIP_UPSTREAM_RELEASE` observation; a queue
+  timeout that overflows and is answered by another leg is a human answer, not
+  a no-offer;
+- post-call: RClaw sync, callback reconciliation, work-order generation,
+  recording ingestion; an RClaw sync that received HTTP 200 is successful even
+  when its response did not carry task IDs, while a non-200 sync whose result is
+  `FAILED` or `UNKNOWN` remains the RClaw sync anomaly;
+- call control and system: maximum duration, `SERVICE_RESTART_CALL_INTERRUPTED`
+  when stamping the caller channel fails after an ESL restart
+  (`重启服务导致通话中断`), unclassified call-scoped WARN/ERROR. Repeated
+  per-frame audio drops and repeated stamp failures are one anomaly per call
+  with the occurrence count in evidence.
+
+Unrecognised call-scoped WARN/ERROR lines become `UNCLASSIFIED_WARNING` or
+`UNCLASSIFIED_ERROR`; they are not silently discarded.
+
+## 5. API and UI
+
+The additive read API is:
+
+- `GET /call-chain`: filtered summary page, with `history:read:all`.
+  `primaryIssueCodes` may repeat to select several primary issues; the
+  singular `primaryIssueCode` remains a compatibility alias.
+- `GET /call-chain/stats`: verdict, outcome, hangup, issue, category, code and
+  severity distributions plus average/p95 latency metrics for a start window.
+- `GET /call-chain/{callId}`: summary, ordered events, anomalies and an
+  optional `portFlow` table read from the configured call-trace viewer.
+
+The generated types are the wire contract. The admin screen is one row per call
+with the call id under its time, the verdict, primary issue, metrics, transfer
+state and hangup party, plus separate warning and error counts, and a details
+page with the facts, anomalies/evidence, the optional all-link-ports table,
+interpreted chain events and a link to the original CDR/recording/transcript.
+The primary-issue share rows are drill-down controls: selecting one toggles that
+issue in the multi-select filter and scrolls to the list. The list exports the
+rows under its current filters as CSV (paging through the same API). Share rows show the
+within-card percentage first and its count with a unit second; the
+primary-issue card's denominator is the calls with a primary issue, while the
+anomaly-category card's denominator is the anomaly rows. The screen never
+reads raw provider payloads.
+
+## 6. Deferred work
+
+- Raw FreeSWITCH/SIP message ingestion.
+- Semantic/business quality such as wrong plate, incorrect recommendation or a
+  false registration claim that needs a human judgement.
+- System-wide events that have no call id (for example an ESL disconnect) and a
+  separate global banner.
+- Per-flow, per-queue and per-tenant quality thresholds; this single-tenant
+  deployment currently has global constants.
+- Event retention/partitioning and configurable retention windows. The first
+  slice keeps summaries and events indefinitely.

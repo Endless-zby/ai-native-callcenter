@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/rasonyang/ai-native-callcenter/internal/amap"
 )
 
 // SpecVersion is the dialect this package reads.
@@ -122,6 +124,9 @@ const (
 	EventTypeToolResult EventType = "TOOL_RESULT"
 	// EventTypeNoInput is the caller having said nothing.
 	EventTypeNoInput EventType = "NO_INPUT"
+	// EventTypeCallerSpoke is a finished caller utterance, before the model's
+	// reply to it is allowed to reach the caller.
+	EventTypeCallerSpoke EventType = "CALLER_SPOKE"
 )
 
 // Operator is a condition test.
@@ -180,6 +185,25 @@ type Transition struct {
 	Condition *Condition `json:"condition,omitempty"`
 	Target    string     `json:"target"`
 	Priority  int        `json:"priority,omitempty"`
+	// Announce is an optional exact line the application speaks after a
+	// CALLER_SPOKE transition. It preempts the model's free-form answer, which
+	// is useful when the transition itself makes the next question unambiguous.
+	Announce Text `json:"announce,omitempty"`
+}
+
+// BlockedHandling is the deterministic backstop for a call whose model keeps
+// asking or answering without resolving one issue. The model remains free to
+// handle ordinary turns; these signals move the call to the existing fallback
+// phase before it can ask another round of the same stuck question.
+type BlockedHandling struct {
+	Target             string   `json:"target"`
+	Announce           Text     `json:"announce,omitempty"`
+	SubjectSlot        string   `json:"subjectSlot,omitempty"`
+	CorrectionMarkers  []string `json:"correctionMarkers,omitempty"`
+	CorrectionLimit    int      `json:"correctionLimit,omitempty"`
+	RepeatMarkers      []string `json:"repeatMarkers,omitempty"`
+	StalledReplyLimit  int      `json:"stalledReplyLimit,omitempty"`
+	FrustrationMarkers []string `json:"frustrationMarkers,omitempty"`
 }
 
 // Node is one phase of a conversation.
@@ -426,6 +450,9 @@ const (
 	// outlives the model's own context and can be rendered back into a phase
 	// instruction, an announce, an HTTP body or a transition condition.
 	ToolKindSlot ToolKind = "slot"
+	// ToolKindAMap resolves places and plans routes through AMap, using the
+	// same outbound policy and wait-line lifecycle as HTTP tools.
+	ToolKindAMap ToolKind = "amap"
 )
 
 // MaxSlotValueLen bounds one recorded value, in characters. A slot tool
@@ -437,13 +464,14 @@ const MaxSlotValueLen = 256
 
 // Tool is a function the model may call.
 type Tool struct {
-	// Kind is "http" (the default) or "slot".
+	// Kind is "http" (the default), "slot" or "amap".
 	Kind        ToolKind `json:"kind,omitempty"`
 	Description Text     `json:"description"`
 	// Parameters is a JSON Schema object, passed to the model unchanged. A
 	// slot tool takes none of its own: its one argument is "value".
 	Parameters json.RawMessage `json:"parameters,omitempty"`
 	HTTP       *HTTPCall       `json:"http,omitempty"`
+	AMap       *amap.Config    `json:"amap,omitempty"`
 	// Slot is the slot a ToolKindSlot tool writes (slots.<Slot>).
 	Slot string `json:"slot,omitempty"`
 	// Enum, when set on a slot tool, is the only values it accepts, and is
@@ -603,6 +631,9 @@ type Global struct {
 	APIBaseEnv string `json:"apiBaseEnv,omitempty"`
 	// Transitions apply in every non-terminal phase, after the node's own.
 	Transitions []Transition `json:"transitions,omitempty"`
+	// BlockedHandling is an optional call-local, deterministic escalation
+	// policy. It targets an existing non-terminal human-follow-up phase.
+	BlockedHandling *BlockedHandling `json:"blockedHandling,omitempty"`
 }
 
 // ToolWaitLineAfter is how long an HTTP tool may run before the caller hears

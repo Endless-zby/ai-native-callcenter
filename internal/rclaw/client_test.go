@@ -41,6 +41,7 @@ func TestNewClientRequiresTheEndpointURL(t *testing.T) {
 		{"http://jjstest.gzlex.com:20002/api/chat-messages", false},
 		{"https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages", true},
 		{"https://jjstest.gzlex.com:20002/api/chat-messages", true},
+		{"https://jjstest.gzlex.com:20002/api/task/list", false},
 		{"https://airouter.ymtcloud.com/chat?x=1", false},
 		{"https://user:pass@airouter.ymtcloud.com/chat", false},
 		{"airouter.ymtcloud.com/chat", false},
@@ -139,7 +140,7 @@ func TestChatRequestAndTaskReceipts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, sent, header := chatClient(t, func(*http.Request) (*http.Response, error) { return tc.reply, nil })
-			ids, conversationID, result, reason := client.submit(t.Context(), testCallID, testPlatform, testRoom, testMessage)
+			ids, conversationID, result, reason, _ := client.submit(t.Context(), testCallID, testPlatform, testRoom, testMessage)
 			if result != "SUCCEEDED" || reason != "" || !reflect.DeepEqual(ids, tc.wantID) || conversationID == "" {
 				t.Fatalf("submit = %q %q %q %q", ids, conversationID, result, reason)
 			}
@@ -190,35 +191,37 @@ func jsonQuote(s string) string {
 func TestChatOutcomes(t *testing.T) {
 	for _, tc := range []struct {
 		name, result, reason string
+		wantStatus           int
 		reply                func(*http.Request) (*http.Response, error)
 	}{
-		{"http error", "UNKNOWN", "HTTP 500", func(*http.Request) (*http.Response, error) {
+		{"http error", "UNKNOWN", "HTTP 500", 500, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(500, `{"error":"boom"}`), nil
 		}},
-		{"transport error", "UNKNOWN", "REQUEST", func(*http.Request) (*http.Response, error) {
+		{"transport error", "UNKNOWN", "REQUEST", 0, func(*http.Request) (*http.Response, error) {
 			return nil, context.DeadlineExceeded
 		}},
-		{"answer without a task", "UNKNOWN", "NO_TASK_RECEIPT", func(*http.Request) (*http.Response, error) {
+		{"answer without a task", "UNKNOWN", "NO_TASK_RECEIPT", 200, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(200, `{"answer":"已为您登记"}`), nil
 		}},
-		{"task not created", "FAILED", "TASK_NOT_CREATED", func(*http.Request) (*http.Response, error) {
+		{"task not created", "FAILED", "TASK_NOT_CREATED", 200, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(200, `{"id":"1","status":"failed"}`), nil
 		}},
-		{"one of two created", "SUCCEEDED", "", func(*http.Request) (*http.Response, error) {
+		{"one of two created", "SUCCEEDED", "", 200, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(200, `[{"id":"1","status":"created"},{"id":"2","status":"failed"}]`), nil
 		}},
-		{"stream without message_end", "UNKNOWN", "STREAM_INCOMPLETE", func(*http.Request) (*http.Response, error) {
+		{"stream without message_end", "UNKNOWN", "STREAM_INCOMPLETE", 200, func(*http.Request) (*http.Response, error) {
 			return sseResponse(`{"event":"message","answer":"{\"id\":\"1\",\"status\":\"created\"}"}`), nil
 		}},
-		{"stream error", "UNKNOWN", "STREAM_ERROR", func(*http.Request) (*http.Response, error) {
+		{"stream error", "UNKNOWN", "STREAM_ERROR", 200, func(*http.Request) (*http.Response, error) {
 			return sseResponse("event: error", `{"event":"error","message":"boom"}`), nil
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, _, _ := chatClient(t, tc.reply)
-			ids, _, result, reason := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
-			if result != tc.result || reason != tc.reason {
-				t.Fatalf("submit = %q %q %q, want %q %q", ids, result, reason, tc.result, tc.reason)
+			ids, _, result, reason, status := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+			if result != tc.result || reason != tc.reason || status != tc.wantStatus {
+				t.Fatalf("submit = %q %q %q status %d, want %q %q status %d",
+					ids, result, reason, status, tc.result, tc.reason, tc.wantStatus)
 			}
 			if (len(ids) > 0) != (result == "SUCCEEDED") {
 				t.Fatalf("task ids = %q with result %s", ids, result)
@@ -236,7 +239,7 @@ func TestChatTimeoutNeverResends(t *testing.T) {
 		}
 		return nil, context.DeadlineExceeded
 	})
-	_, _, result, reason := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+	_, _, result, reason, _ := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
 	if result != "UNKNOWN" || reason != "REQUEST" || calls != 1 {
 		t.Fatalf("timeout = %s, %s, %d requests", result, reason, calls)
 	}
@@ -255,7 +258,7 @@ func TestRequestLogsTheCompleteJSONBody(t *testing.T) {
 		return jsonResponse(200, `{"id":"1","status":"created"}`), nil
 	})
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
-	if _, _, result, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "SUCCEEDED" {
+	if _, _, result, _, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "SUCCEEDED" {
 		t.Fatal("submit did not succeed")
 	}
 	var record struct {
@@ -294,7 +297,7 @@ func TestHTTPErrorLogsTheResponseBody(t *testing.T) {
 		return jsonResponse(500, `{"code":"-500","message":"上游工作流异常"}`), nil
 	})
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
-	if _, _, result, reason := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "UNKNOWN" || reason != "HTTP 500" {
+	if _, _, result, reason, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "UNKNOWN" || reason != "HTTP 500" {
 		t.Fatalf("submit = %s, %s", result, reason)
 	}
 	var record struct {
@@ -352,5 +355,128 @@ func TestHTTPErrorLogIsBounded(t *testing.T) {
 	}
 	if record.Msg != "RClaw error response" || !record.IsTruncated || len(record.Body) != maxErrorResponseBytes {
 		t.Fatalf("bounded log = %+v", record)
+	}
+}
+func TestTaskListUsesTheEnvironmentEndpointAndQuery(t *testing.T) {
+	workOrderID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+	callID := uuid.MustParse("01a2a74c-ece9-7dbc-8887-81082dac4ba0")
+	const response = `{"success":true,"code":"0","message":"","data":{"records":[{"taskId":"2136026271590621184","summary":"送水","status":"DONE","users":[{"userName":"前台工作机"},{"userName":"方忠菊"}],"createTime":"2026-12-24 17:08:43"}],"total":1}}`
+	for _, tc := range []struct {
+		name, baseURL, wantPath, wantChat string
+	}{
+		{"production", "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+			"/hotelAi/dify/hotel/v2/task/list", "/hotelAi/dify/hotel/v2/chat-messages"},
+		{"test", "https://jjstest.gzlex.com:20002/api/chat-messages", "/api/task/list", "/api/chat-messages"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := NewClient(Config{BaseURL: tc.baseURL, TaskToken: "test-task-token"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got *http.Request
+			client.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+				got = r.Clone(r.Context())
+				return jsonResponse(200, response), nil
+			})
+			tasks, err := client.ListTasks(t.Context(), workOrderID, callID, "711")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got == nil || got.Method != http.MethodGet || got.URL.Path != tc.wantPath ||
+				got.Header.Get("Authorization") != "Bearer test-task-token" ||
+				got.URL.Query().Get("source") != sourceTag ||
+				got.URL.Query().Get("sourceId") != callID.String() ||
+				got.URL.Query().Get("channelType") != "hotel" ||
+				got.URL.Query().Get("channelCode") != "711" {
+				t.Fatalf("request = %#v", got)
+			}
+			if len(tasks) != 1 || tasks[0].TaskID != "2136026271590621184" ||
+				!reflect.DeepEqual(tasks[0].Users, []string{"前台工作机", "方忠菊"}) ||
+				tasks[0].CreateTime == nil || *tasks[0].CreateTime != "2026-12-24 17:08:43" {
+				t.Fatalf("tasks = %#v", tasks)
+			}
+			// The chat endpoint itself is unchanged by adding task list support.
+			if client.endpoint != tc.baseURL {
+				t.Fatalf("chat endpoint = %q, want %q", client.endpoint, tc.baseURL)
+			}
+		})
+	}
+}
+
+func TestTaskListLogsTheCompleteInput(t *testing.T) {
+	workOrderID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+	callID := uuid.MustParse("01a2a74c-ece9-7dbc-8887-81082dac4ba0")
+	var output bytes.Buffer
+	client, err := NewClient(Config{
+		BaseURL:   "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+		TaskToken: "test-task-token",
+		Log:       slog.New(slog.NewJSONHandler(&output, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		return jsonResponse(200, `{"success":true,"code":"0","data":{"records":[]}}`), nil
+	})
+	if _, err := client.ListTasks(t.Context(), workOrderID, callID, "711"); err != nil {
+		t.Fatal(err)
+	}
+	var record struct {
+		Msg         string `json:"msg"`
+		WorkOrderID string `json:"workOrderId"`
+		URL         string `json:"url"`
+		Source      string `json:"source"`
+		SourceID    string `json:"sourceId"`
+		ChannelType string `json:"channelType"`
+		ChannelCode string `json:"channelCode"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
+		t.Fatalf("decode log: %v (%s)", err, output.String())
+	}
+	if record.Msg != "RClaw task list request" || record.WorkOrderID != workOrderID.String() ||
+		record.SourceID != callID.String() || record.Source != sourceTag ||
+		record.ChannelType != "hotel" || record.ChannelCode != "711" ||
+		!strings.Contains(record.URL, "sourceId="+callID.String()) ||
+		!strings.Contains(record.URL, "channelCode=711") {
+		t.Fatalf("log = %+v", record)
+	}
+	if strings.Contains(output.String(), "test-task-token") {
+		t.Fatalf("log leaks the bearer token: %s", output.String())
+	}
+}
+
+func TestTaskListErrorsOnFailedEnvelopeAndHTTPError(t *testing.T) {
+	client, err := NewClient(Config{BaseURL: "https://jjstest.gzlex.com:20002/api/chat-messages",
+		TaskToken: "test-task-token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, response := range map[string]*http.Response{
+		"failed envelope": jsonResponse(200, `{"success":false,"code":"-500","message":"bad"}`),
+		"http 500":        jsonResponse(500, `{"message":"boom"}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+				return response, nil
+			})
+			if _, err := client.ListTasks(t.Context(), uuid.New(), uuid.New(), "711"); err == nil {
+				t.Fatal("expected an error")
+			}
+		})
+	}
+}
+
+func TestTaskListRequiresABearerToken(t *testing.T) {
+	client, err := NewClient(Config{BaseURL: "https://jjstest.gzlex.com:20002/api/chat-messages"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		called = true
+		return jsonResponse(200, `{}`), nil
+	})
+	if _, err := client.ListTasks(t.Context(), uuid.New(), uuid.New(), "711"); err == nil || called {
+		t.Fatalf("ListTasks error = %v, called = %t", err, called)
 	}
 }

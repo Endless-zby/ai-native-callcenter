@@ -1,0 +1,437 @@
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { useMemo, useRef, useState } from 'react'
+import { Download, RefreshCw } from 'lucide-react'
+
+import { CallChainDiagnosis, DistributionCard, IssueMultiSelect } from '@/components/call-chain-parts'
+import { KpiCard } from '@/components/kpi-card'
+import { PageHeader } from '@/components/page-header'
+import { Pager } from '@/components/pager'
+import { Select } from '@/components/record-dialog'
+import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  CALL_CHAIN_KEY, callChainWindowRange, distributionRows, formatMs,
+  callChainApi, useCallChainList, useCallChainStats,
+  type CallChainFilter, type CallChainSummary, type CallChainWindow,
+} from '@/lib/call-chain'
+import { describeError } from '@/lib/errors'
+import { requireRole } from '@/lib/guards'
+import { formatDuration } from '@/lib/ledger'
+
+/** One diagnosis per call, filterable, newest first. */
+export const Route = createFileRoute('/_app/admin/call-chain/')({
+  beforeLoad: ({ context }) => requireRole(context.user, 'ADMIN', 'SUPERVISOR'),
+  component: CallChainList,
+})
+
+const PAGE_SIZE = 50
+const WINDOWS: CallChainWindow[] = ['today', '24h', '7d', '30d']
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function CallChainList() {
+  const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
+  const [window, setWindow] = useState<CallChainWindow>('7d')
+  const [verdict, setVerdict] = useState('')
+  const [issues, setIssues] = useState<string[]>([])
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<unknown>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const { from, to } = useMemo(() => callChainWindowRange(window), [window])
+  const searchText = search.trim()
+
+  const filter = useMemo<CallChainFilter>(() => {
+    const next: CallChainFilter = { from, to, limit: PAGE_SIZE, offset: page * PAGE_SIZE }
+    if (verdict === '__impact') next.hasUserImpact = true
+    else if (verdict) next.verdict = verdict
+    if (issues.length > 0) next.primaryIssueCodes = issues
+    if (searchText) {
+      if (UUID.test(searchText)) next.callId = searchText
+      else next.number = searchText
+    }
+    return next
+  }, [from, to, verdict, issues, searchText, page])
+
+  const list = useCallChainList(filter)
+  const stats = useCallChainStats(from, to)
+  const rows = list.data?.items ?? []
+  const total = list.data?.total ?? 0
+  const statsData = stats.data
+  const verdicts = statsData?.verdicts ?? {}
+  const noService = verdicts.NO_SERVICE ?? 0
+  const degraded = verdicts.DEGRADED ?? 0
+  const userImpact = noService + degraded
+  const calls = statsData?.total ?? 0
+  const issueRows = useMemo(
+    () => distributionRows(statsData?.primaryIssues),
+    [statsData?.primaryIssues],
+  )
+  const categoryRows = useMemo(
+    () => distributionRows(statsData?.anomalyCategories),
+    [statsData?.anomalyCategories],
+  )
+  const issueOptions = useMemo(() => {
+    const codes = new Set(issueRows.map(([code]) => code))
+    for (const code of issues) codes.add(code)
+    return [...codes].map((code) => ({
+      value: code,
+      label: t(`callChain.codes.${code}`, { defaultValue: code }),
+    }))
+  }, [issueRows, issues, t])
+  const verdictOptions = [
+    { value: '', label: t('callChain.allVerdicts') },
+    { value: '__impact', label: t('callChain.userImpactFilter') },
+    ...['NORMAL', 'DEGRADED', 'NO_SERVICE', 'BACKOFFICE_ONLY', 'DATA_INCOMPLETE', 'IN_PROGRESS'].map(
+      (value) => ({
+        value,
+        label: t(`callChain.verdicts.${value}`, { defaultValue: value }),
+      }),
+    ),
+  ]
+  const timeFormat = new Intl.DateTimeFormat(i18n.language, {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  })
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: CALL_CHAIN_KEY })
+
+  const exportCsv = async () => {
+    setExporting(true)
+    setExportError(null)
+    try {
+      const all: CallChainSummary[] = []
+      let offset = 0
+      while (true) {
+        // The next offset depends on the page just returned, so this cursor is
+        // intentionally sequential; running pages in parallel would skip or
+        // duplicate rows when the result set changes underneath the export.
+        // oxlint-disable-next-line no-await-in-loop
+        const next = await callChainApi.list({ ...filter, limit: 200, offset })
+        all.push(...next.items)
+        offset += next.items.length
+        if (next.items.length === 0 || all.length >= next.total) break
+      }
+      const headers = [
+        'time', 'caller', 'callee', 'callId', 'sipCallId', 'verdict', 'primaryIssue',
+        'primaryIssueCode', 'problemStage', 'hangupParty', 'hangupCause', 'transfer',
+        'humanAnswered', 'aiSec', 'humanSec', 'queueWaitSec', 'firstMediaMs',
+        'firstModelMs', 'anomalies', 'highestSeverity', 'dataQuality', 'anomalyCodes',
+        'eventCount',
+      ].map((key) => t(`callChain.csv.${key}`))
+      const lines = all.map((row) => [
+        row.startedAt ?? '',
+        row.fromNumber ?? '',
+        row.toNumber ?? '',
+        row.callId,
+        row.sipCallId ?? '',
+        t(`callChain.verdicts.${row.verdict}`, { defaultValue: row.verdict }),
+        row.primaryIssueCode
+          ? t(`callChain.codes.${row.primaryIssueCode}`, { defaultValue: row.primaryIssueCode })
+          : '',
+        row.primaryIssueCode ?? '',
+        row.primaryProblemStage
+          ? t(`callChain.stages.${row.primaryProblemStage}`, { defaultValue: row.primaryProblemStage })
+          : '',
+        row.hangupParty
+          ? t(`callChain.hangupParties.${row.hangupParty}`, { defaultValue: row.hangupParty })
+          : '',
+        row.hangupCause ?? '',
+        row.transferAttempted
+          ? `${t('callChain.flow.transfer')} / ${row.humanAnswered ? t('callChain.flow.answered') : t('callChain.flow.missed')}`
+          : t('callChain.flow.none'),
+        row.humanAnswered ? t('common.yes') : t('common.no'),
+        String(row.botSec ?? 0),
+        String(row.talkSec ?? 0),
+        String(row.queueWaitSec ?? 0),
+        row.firstMediaMs == null ? '' : String(row.firstMediaMs),
+        row.firstModelReplyMs == null ? '' : String(row.firstModelReplyMs),
+        String(row.abnormalCount ?? 0),
+        row.highestSeverity
+          ? t(`callChain.severity.${row.highestSeverity}`, { defaultValue: row.highestSeverity })
+          : '',
+        t(`callChain.dataQualities.${row.dataQuality}`, { defaultValue: row.dataQuality }),
+        row.abnormalCodes?.join(';') ?? '',
+        String(row.eventCount ?? 0),
+      ])
+      const csv = '\ufeff' + [headers, ...lines]
+        .map((row) => row.map(csvCell).join(','))
+        .join('\r\n')
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `aicc-call-chain-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      setExportError(error)
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const changeVerdict = (next: string) => {
+    setVerdict(next)
+    setPage(0)
+  }
+  const changeIssues = (next: string[]) => {
+    setIssues(next)
+    setPage(0)
+  }
+  const toggleIssue = (code: string) => {
+    setIssues((current) => (
+      current.includes(code)
+        ? current.filter((item) => item !== code)
+        : [...current, code]
+    ))
+    setVerdict('')
+    setSearch('')
+    setPage(0)
+    requestAnimationFrame(() => {
+      const target = listRef.current
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    })
+  }
+  const changeWindow = (next: string) => {
+    setWindow(next as CallChainWindow)
+    setPage(0)
+  }
+  const changeSearch = (next: string) => {
+    setSearch(next)
+    setPage(0)
+  }
+
+  const transferLabel = (row: (typeof rows)[number]) => {
+    if (!row.transferAttempted) return t('callChain.flow.none')
+    const state = row.humanAnswered ? t('callChain.flow.answered') : t('callChain.flow.missed')
+    const base = `${t('callChain.flow.transfer')} · ${state}`
+    if ((row.queueWaitSec ?? 0) > 0) {
+      return `${base} · ${t('callChain.flow.queue', { wait: formatDuration(row.queueWaitSec ?? 0) })}`
+    }
+    return base
+  }
+
+  return (
+    <>
+      <PageHeader title={t('nav.callChain')} description={t('callChain.hint')} />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="w-40">
+          <Select
+            value={window}
+            onChange={changeWindow}
+            ariaLabel={t('callChain.window')}
+            options={WINDOWS.map((value) => ({ value, label: t(`callChain.${value === 'today' ? 'today' : value === '24h' ? 'last24h' : value === '7d' ? 'last7d' : 'last30d'}`) }))}
+          />
+        </div>
+        <div className="w-44">
+          <Select
+            value={verdict}
+            onChange={changeVerdict}
+            ariaLabel={t('callChain.verdictFilter')}
+            options={verdictOptions}
+          />
+        </div>
+        <div className="w-60">
+          <IssueMultiSelect options={issueOptions} selected={issues} onChange={changeIssues} />
+        </div>
+        <Input
+          className="h-8 w-64"
+          placeholder={t('callChain.searchPlaceholder')}
+          value={search}
+          onChange={(event) => changeSearch(event.target.value)}
+          aria-label={t('callChain.searchPlaceholder')}
+        />
+        <Button size="sm" variant="ghost" onClick={refresh}>
+          <RefreshCw className="size-4" />
+          {t('common.refresh')}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => void exportCsv()}
+          disabled={exporting || total === 0}
+        >
+          <Download className="size-4" />
+          {exporting ? t('callChain.exporting') : t('callChain.exportCsv')}
+        </Button>
+      </div>
+
+      {(stats.isError || list.isError || exportError != null) && (
+        <p className="mb-4 text-xs text-muted-foreground">
+          {describeError(stats.error ?? list.error ?? exportError, t)}
+        </p>
+      )}
+
+      <div className="mb-4 grid grid-cols-4 gap-4">
+        <KpiCard
+          label={t('callChain.totalCalls')}
+          value={statsData ? calls : '—'}
+          note={t('callChain.inWindow')}
+        />
+        <KpiCard
+          label={t('callChain.userImpact')}
+          value={calls > 0 ? `${Math.round((userImpact / calls) * 100)}%` : '—'}
+          note={t('callChain.userImpactNote', { noService, degraded })}
+          tone={userImpact > 0 ? '--state-breach' : undefined}
+        />
+        <KpiCard
+          label={t('callChain.firstMediaP95')}
+          value={formatMs(statsData?.p95FirstMediaMs)}
+          note={
+            statsData?.avgFirstMediaMs != null
+              ? t('callChain.firstMediaNote', { value: formatMs(statsData.avgFirstMediaMs) })
+              : undefined
+          }
+        />
+        <KpiCard
+          label={t('callChain.firstModelP95')}
+          value={formatMs(statsData?.p95FirstModelMs)}
+          note={
+            statsData?.avgFirstModelMs != null
+              ? t('callChain.firstModelNote', { value: formatMs(statsData.avgFirstModelMs) })
+              : undefined
+          }
+        />
+      </div>
+
+      <div className="mb-4 grid grid-cols-2 items-start gap-4">
+        <DistributionCard
+          title={t('callChain.primaryIssues')}
+          rows={issueRows}
+          labelFor={(code) => t(`callChain.codes.${code}`, { defaultValue: code })}
+          unitKey="calls"
+          onSelect={toggleIssue}
+          selectedKeys={issues}
+        />
+        <DistributionCard
+          title={t('callChain.anomalyCategories')}
+          rows={categoryRows}
+          labelFor={(category) =>
+            t(`callChain.categories.${category}`, { defaultValue: category })
+          }
+          unitKey="anomalies"
+        />
+      </div>
+
+      {/* Six cells: the table is allowed to scroll horizontally inside its own
+          card at 1024px; the page itself never scrolls sideways. */}
+      <div ref={listRef} className="scroll-mt-4">
+        <DataTable>
+        <THead>
+          <Th>{t('callChain.table.timeCallId')}</Th>
+          <Th>{t('callChain.table.parties')}</Th>
+          <Th>{t('callChain.table.diagnosis')}</Th>
+          <Th>{t('callChain.table.flow')}</Th>
+          <Th>{t('callChain.table.metrics')}</Th>
+          <Th>{t('callChain.table.hangup')}</Th>
+        </THead>
+        <TBody>
+          {list.isPending && <TableMessage colSpan={6}>{t('common.loading')}</TableMessage>}
+          {list.isError && <TableMessage colSpan={6}>{describeError(list.error, t)}</TableMessage>}
+          {!list.isPending && !list.isError && rows.length === 0 && (
+            <TableMessage colSpan={6}>{t('callChain.noCalls')}</TableMessage>
+          )}
+          {rows.map((row) => {
+            const started = row.startedAt ? new Date(row.startedAt) : null
+            return (
+              <Tr key={row.callId}>
+                <Td className="tabular">
+                  <Link
+                    to="/admin/call-chain/$callId"
+                    params={{ callId: row.callId }}
+                    className="text-foreground hover:text-primary"
+                    title={row.callId}
+                  >
+                    {started ? timeFormat.format(started) : '—'}
+                  </Link>
+                  <CellText
+                    maxWidth="max-w-40"
+                    wrap
+                    className="mt-0.5 text-xs text-muted-foreground"
+                  >
+                    {row.callId}
+                  </CellText>
+                </Td>
+                <Td>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <CellText maxWidth="max-w-40" minWidth="min-w-upto-24">
+                      {row.fromNumber || '—'}
+                    </CellText>
+                    <span className="text-muted-foreground/50">→</span>
+                    <CellText maxWidth="max-w-40" minWidth="min-w-upto-24">
+                      {row.toNumber || '—'}
+                    </CellText>
+                  </div>
+                </Td>
+                <Td>
+                  <div className="min-w-0 max-w-72">
+                    <CallChainDiagnosis summary={row} />
+                  </div>
+                </Td>
+                <Td>
+                  <div className="space-y-0.5 text-xs">
+                    <div className="tabular">
+                      {t('callChain.flow.durations', {
+                        ai: formatDuration(row.botSec ?? 0),
+                        human: formatDuration(row.talkSec ?? 0),
+                      })}
+                    </div>
+                    <div className="text-muted-foreground">{transferLabel(row)}</div>
+                  </div>
+                </Td>
+                <Td>
+                  <div className="space-y-0.5 tabular text-xs">
+                    <div>
+                      {t('callChain.metrics.firstMedia', {
+                        value: formatMs(row.firstMediaMs),
+                      })}
+                    </div>
+                    <div>
+                      {t('callChain.metrics.firstModel', {
+                        value: formatMs(row.firstModelReplyMs),
+                      })}
+                    </div>
+                  </div>
+                </Td>
+                <Td>
+                  <div className="space-y-0.5 text-xs">
+                    <div>
+                      {row.hangupParty
+                        ? t(`callChain.hangupParties.${row.hangupParty}`, {
+                            defaultValue: row.hangupParty,
+                          })
+                        : '—'}
+                    </div>
+                    {row.hangupCause && (
+                      <CellText maxWidth="max-w-40" minWidth="min-w-upto-16">
+                        {row.hangupCause}
+                      </CellText>
+                    )}
+                    {row.hangupSipStatus != null && row.hangupSipStatus > 0 && (
+                      <div className="text-muted-foreground tabular">
+                        {t('callChain.sipStatus', { status: row.hangupSipStatus })}
+                      </div>
+                    )}
+                  </div>
+                </Td>
+              </Tr>
+            )
+          })}
+        </TBody>
+        </DataTable>
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />
+      </div>
+    </>
+  )
+}
+
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}

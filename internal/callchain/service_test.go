@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package callchain
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type fakeChainStore struct {
+	events    map[string]Event
+	summaries map[uuid.UUID]Summary
+	anomalies map[uuid.UUID][]Anomaly
+	states    map[string]string
+}
+
+func newFakeChainStore() *fakeChainStore {
+	return &fakeChainStore{
+		events: map[string]Event{}, summaries: map[uuid.UUID]Summary{},
+		anomalies: map[uuid.UUID][]Anomaly{}, states: map[string]string{},
+	}
+}
+
+func (f *fakeChainStore) IngestEvents(_ context.Context, events []Event) error {
+	for _, event := range events {
+		if _, exists := f.events[event.Key]; !exists {
+			f.events[event.Key] = event
+		}
+	}
+	return nil
+}
+
+func (f *fakeChainStore) LoadEvents(_ context.Context, callID uuid.UUID) ([]Event, error) {
+	var out []Event
+	for _, event := range f.events {
+		if event.CallID == callID {
+			out = append(out, event)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].OccurredAt.Before(out[j].OccurredAt) })
+	return out, nil
+}
+
+func (f *fakeChainStore) SaveResult(_ context.Context, summary Summary, anomalies []Anomaly) error {
+	f.summaries[summary.CallID] = summary
+	f.anomalies[summary.CallID] = append([]Anomaly(nil), anomalies...)
+	return nil
+}
+
+func (f *fakeChainStore) GetState(_ context.Context, key string) (string, bool, error) {
+	value, ok := f.states[key]
+	return value, ok, nil
+}
+
+func (f *fakeChainStore) SetState(_ context.Context, key, value string) error {
+	f.states[key] = value
+	return nil
+}
+
+type fakeChainLedger struct {
+	cdrs map[uuid.UUID]CDR
+}
+
+func (f *fakeChainLedger) CallChainCDR(_ context.Context, callID uuid.UUID) (CDR, bool, error) {
+	cdr, ok := f.cdrs[callID]
+	return cdr, ok, nil
+}
+
+func (f *fakeChainLedger) CallChainCDRIDsSince(_ context.Context, from, to time.Time) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for id, cdr := range f.cdrs {
+		if cdr.EndedAt.After(from) && !cdr.EndedAt.After(to) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeChainLedger) CallChainQueueEvents(_ context.Context, _ uuid.UUID) ([]QueueEvent, error) {
+	return nil, nil
+}
+
+func TestServiceImportsLogsIncrementally(t *testing.T) {
+	dir := t.TempDir()
+	callID := uuid.Must(uuid.NewV7())
+	base := time.Date(2026, 12, 23, 9, 5, 53, 0, time.UTC)
+	cdr := CDR{
+		CallID: callID, StartedAt: base, AnsweredAt: base, EndedAt: base.Add(35 * time.Second),
+		CallType: "INBOUND", FromNumber: "2123", ToNumber: "8003", Status: "ANSWERED",
+		HangupCause: "NORMAL_CLEARING", BotSec: 30, TotalSec: 30,
+	}
+	store := newFakeChainStore()
+	ledger := &fakeChainLedger{cdrs: map[uuid.UUID]CDR{callID: cdr}}
+	svc := NewService(store, ledger, dir, time.Hour, time.Second,
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.now = func() time.Time { return base.Add(time.Hour) }
+
+	line1 := fmt.Sprintf(`{"time":%q,"level":"INFO","msg":"first media","callId":%q,"answerToFirstMediaMs":7204}`+"\n",
+		base.Add(time.Second).Format(time.RFC3339Nano), callID)
+	line2 := fmt.Sprintf(`{"time":%q,"level":"INFO","msg":"first bot audio","callId":%q,"answerToFirstAudioMs":1346}`,
+		base.Add(2*time.Second).Format(time.RFC3339Nano), callID)
+	if err := os.WriteFile(filepath.Join(dir, "aicc-test.log"), []byte(line1+line2), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	svc.cycle(context.Background())
+	if got := len(store.events); got != 1 {
+		t.Fatalf("after first cycle events = %d, want only the complete line", got)
+	}
+	if summary, ok := store.summaries[callID]; !ok || summary.EventCount != 1 {
+		t.Fatalf("summary = %+v, exists %v; want one imported event", summary, ok)
+	}
+
+	file, err := os.OpenFile(filepath.Join(dir, "aicc-test.log"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString("\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+
+	svc.cycle(context.Background())
+	if got := len(store.events); got != 2 {
+		t.Fatalf("after completing the second line events = %d, want 2", got)
+	}
+	summary := store.summaries[callID]
+	if summary.FirstMediaMs == nil || *summary.FirstMediaMs != 7204 ||
+		summary.OpeningAudioMs == nil || *summary.OpeningAudioMs != 1346 {
+		t.Fatalf("summary metrics = %+v", summary)
+	}
+}
+
+func TestServiceRebuildsTheLookbackWhenTheRuleVersionChanges(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 5, 53, 0, time.UTC)
+	callID := uuid.Must(uuid.NewV7())
+	store := newFakeChainStore()
+	ledger := &fakeChainLedger{cdrs: map[uuid.UUID]CDR{
+		callID: {
+			CallID: callID, StartedAt: base, AnsweredAt: base, EndedAt: base.Add(30 * time.Second),
+			CallType: "INBOUND", FromNumber: "2123", ToNumber: "8003", Status: "ANSWERED",
+			HangupCause: "NORMAL_CLEARING", TotalSec: 30,
+		},
+	}}
+	store.states[stateCDR] = base.Add(time.Hour).Format(time.RFC3339Nano)
+	svc := NewService(store, ledger, "", time.Hour, time.Second,
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.now = func() time.Time { return base.Add(time.Hour) }
+
+	svc.cycle(context.Background())
+
+	if _, ok := store.summaries[callID]; !ok {
+		t.Fatal("the stale CDR cursor was not reset for the rule upgrade")
+	}
+	if got := store.states[stateRule]; got != RuleVersion {
+		t.Fatalf("rule state = %q, want %q", got, RuleVersion)
+	}
+}

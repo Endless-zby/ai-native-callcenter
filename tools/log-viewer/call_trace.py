@@ -13,7 +13,10 @@ MAX_SCAN_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 256 * 1024
 MAX_EVENTS = 10000
 MAX_TRACE_BYTES = 8 * 1024 * 1024
+MAX_FS_LOG_LINES = 3000
+MAX_FS_LOG_BYTES = 2 * 1024 * 1024
 SWITCH_LINE = re.compile(r"^(?P<channel>[0-9a-fA-F-]{36})\s+(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+.*?\[(?P<level>DEBUG|INFO|NOTICE|WARNING|ERR|CRIT)\]\s+(?P<message>.*)$")
+CHANNEL_PREFIX = re.compile(r"^([0-9a-fA-F-]{36})\s")
 LOG_INDEX = LogBlockIndex(MAX_LINE_BYTES)
 
 
@@ -28,6 +31,10 @@ def _keys(line, source):
                 sip_id = re.search(r"call-id: (\S+)", match["message"])
                 if sip_id:
                     keys.add("sip:" + sip_id[1])
+        else:
+            prefix = CHANNEL_PREFIX.match(text)
+            if prefix:
+                keys.add("channel:" + prefix[1].lower())
         return keys
     record = _json(line)
     for field, prefix in (("callId", "call:"), ("channelId", "channel:"), ("sipCallId", "sip:")):
@@ -142,6 +149,162 @@ def _header(headers, name):
     return ""
 
 
+def _fs_log_description(message):
+    """Turn one FreeSWITCH log message into a short explanation for operators."""
+    if "receiving invite from " in message:
+        match = re.search(r"receiving invite from (\S+)", message)
+        return "收到 SIP 来电 INVITE；实际信令来源：" + (match[1] if match else "未记录") + "。"
+    if "New Channel" in message:
+        return "新建一路通话通道。"
+    if "Setting NAT mode based on via port" in message:
+        return "根据 Via 端口判断对端经过 NAT。"
+    if "Remote SDP:" in message:
+        return "对端发来的 SDP 媒体参数。"
+    if "Local SDP" in message:
+        return "本端发给对端的 SDP 媒体参数。"
+    if message.startswith("v="):
+        return "SDP 版本行（固定为 0）。"
+    if message.startswith("o="):
+        return "SDP 发起者信息；这里的地址不是实际媒体目标。"
+    if message.startswith("s="):
+        return "SDP 会话名称。"
+    if message.startswith("c=IN IP4"):
+        return "SDP 媒体地址：" + message.split()[-1] + "。"
+    if message.startswith("m=audio"):
+        return "SDP 音频媒体端口和编码列表。"
+    if message.startswith("a=rtpmap"):
+        return "SDP 音频编码映射。"
+    if message.startswith("a=fmtp"):
+        return "SDP 编码附加参数（这里是 DTMF 范围）。"
+    if message.startswith("a=ptime"):
+        return "SDP：每个 RTP 包的时长。"
+    if message.startswith("a=sendrecv"):
+        return "SDP：媒体方向为双方收发。"
+    if "Processing " in message and " in context " in message:
+        return "路由处理：按被叫号码进入对应拨号上下文。"
+    if "Dialplan:" in message:
+        if "Regex (PASS)" in message:
+            return "拨号计划规则匹配成功。"
+        if "Regex (FAIL)" in message:
+            return "拨号计划规则不匹配。"
+        if "Action " in message:
+            return "执行拨号计划动作。"
+        return "检查/解析拨号计划规则。"
+    if "bridge(" in message:
+        return "执行 bridge，开始桥接两路通话。"
+    if "sched_transfer" in message:
+        match = re.search(r"\+(\d+)", message)
+        return ("安排 " + match[1] + " 秒后的定时任务（最大通话时长保护，不是立即挂断）。"
+                if match else "安排定时任务。")
+    if "record_session" in message:
+        return "开始录音。"
+    if "Set Codec" in message:
+        return "选定音频编码。"
+    if "Audio Codec Compare" in message:
+        if "saved as a match" in message:
+            return "保存匹配到的音频编码。"
+        return "比较双方支持的音频编码。"
+    if ("Set telephone-event" in message or "Set 2833" in message
+            or "Set rtp dtmf delay" in message):
+        return "配置 DTMF 按键事件。"
+    if "AUDIO RTP [" in message:
+        match = re.search(
+            r"AUDIO RTP \[[^\]]+\] (\S+) port (\d+) -> (\S+) port (\d+)", message)
+        if match:
+            return ("建立 RTP 端点：本端 " + match[1] + ":" + match[2]
+                    + " → 对端 " + match[3] + ":" + match[4]
+                    + "（只是发送目标，不代表对方已收到）。")
+        return "建立 RTP 媒体端点。"
+    if "Starting timer [soft]" in message:
+        return "启动 RTP 定时器，按 20ms 发包。"
+    if "Pre-Answer" in message:
+        return "提前应答/早期媒体。"
+    if "Audio params are unchanged" in message:
+        return "媒体参数没有变化。"
+    if "Callstate Change" in message:
+        return "通话状态变化。"
+    if "has been answered" in message:
+        return "该通道已应答。"
+    if "Auto Changing audio port from " in message:
+        match = re.search(r"from (\S+) to (\S+)", message)
+        if match:
+            return ("实际 RTP 源与 SDP 不一致，自动将媒体目标从 "
+                    + match[1] + " 改为 " + match[2] + "。")
+        return "实际 RTP 源与 SDP 不一致，自动修正媒体目标。"
+    if "Correct audio ip/port confirmed" in message:
+        return "确认收到该通道的 RTP，媒体地址/端口已采用实际来源。"
+    if "No silence detection configured" in message:
+        return "未配置静音检测，按语音开始处理（正常）。"
+    if "Originate Resulted in Success" in message:
+        return "发起新通话腿成功。"
+    if "Originate Resulted in Error" in message or "Cannot create outgoing channel" in message:
+        return "发起新通话腿失败；请看后面的原因。"
+    if "Parsing global variables" in message:
+        return "读取全局变量，准备发起/桥接。"
+    if "Play Ringback Tone" in message:
+        return "播放回铃音。"
+    if "Raw Codec Activation Success" in message:
+        return "启用音频编解码。"
+    if "sending invite call-id" in message:
+        return "向新通话腿发送 INVITE。"
+    if "sending invite version" in message:
+        return "记录发送 INVITE 的版本信息。"
+    if "entering state [" in message:
+        return "SIP 呼叫状态变化。"
+    if "BRIDGE THREAD DONE" in message:
+        return "桥接线程结束。"
+    if "ending bridge by request from write function" in message:
+        return "写线程请求结束桥接。"
+    if "Hangup " in message or "hanging up, cause:" in message:
+        match = (re.search(r"cause: ([A-Z_]+)", message)
+                 or re.search(r"\[([A-Z_]+)\]$", message))
+        cause = match[1] if match else ""
+        names = {"NORMAL_CLEARING": "正常结束", "NO_USER_RESPONSE": "对端无应答",
+                 "NO_ANSWER": "无人接听", "CALL_REJECTED": "被拒绝"}
+        if cause:
+            return "通道挂断；原因：" + cause + ("（" + names[cause] + "）" if cause in names else "") + "。"
+        return "通道挂断。"
+    if "Sending BYE to" in message:
+        return "向对端发送 BYE 结束 SIP 对话（发送动作，不保证对方收到）。"
+    if "Overriding SIP cause" in message:
+        return "桥接两端挂断原因不同，采用另一端的结束原因（正常收尾）。"
+    if "skip receive message" in message:
+        return "通道已挂断，忽略后续消息（正常清理）。"
+    if "Channel is hung up" in message:
+        return "通道已经挂断。"
+    if "Session " in message and "Locked, Waiting" in message:
+        return "会话清理时等待其他引用释放。"
+    if "Session " in message and "Ended" in message:
+        return "会话结束。"
+    if "Close Channel" in message:
+        return "关闭通道。"
+    if "Record session sample rate" in message:
+        return "设置录音采样率。"
+    if "Attaching BUG" in message:
+        return "挂载录音/媒体处理模块。"
+    if "Removing BUG" in message:
+        return "移除录音/媒体处理模块。"
+    if "Stop recording" in message:
+        return "停止录音。"
+    if "destroy/unlink session from object" in message:
+        return "清理时解绑应用对象。"
+    if "setVariable" in message:
+        return "应用给本次通话设置变量。"
+    if "EXECUTE [depth=" in message:
+        return "执行拨号计划动作。"
+    if "mod_dptools.c:1671 SET" in message:
+        return "设置通话变量。"
+    if "EXPORTING[" in message or "EXPORT (export_vars)" in message:
+        return "导出通话变量到事件。"
+    if "State Change" in message or "Running State Change" in message or "Standard " in message:
+        return "FreeSWITCH 状态机流转（正常调试信息）。"
+    if "State " in message or "going to sleep" in message:
+        return "FreeSWITCH 状态机流转（正常调试信息）。"
+    if "SOFIA " in message or "sofia.c:" in message:
+        return "Sofia SIP 模块状态变化。"
+    return "FreeSWITCH 内部调试信息。"
+
+
 def resolve_call_id(log_dir, identifier, fs_log_dir, warnings):
     if not isinstance(identifier, str) or not identifier or len(identifier) > 256 or any(ord(char) < 32 for char in identifier):
         raise ValueError("invalid call identifier")
@@ -235,6 +398,10 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     released_channels = {}
     device = {"userAgent": "", "sourceAddress": "", "contact": "", "sipCallId": "", "evidence": None}
     retained_bytes = 0
+    fs_logs = []
+    fs_log_bytes = 0
+    fs_log_truncated = False
+    fs_context = {}
 
     def append(event):
         nonlocal retained_bytes
@@ -312,11 +479,30 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         if text[:36] not in channels:
             continue
         match = SWITCH_LINE.match(text)
+        if match:
+            message = match["message"]
+            stamp = datetime.fromisoformat(match["time"]).replace(tzinfo=zone).astimezone(timezone.utc).isoformat()
+            level = match["level"]
+            channel_id = match["channel"]
+            fs_context[(filename, channel_id.lower())] = (stamp, level)
+        else:
+            if len(text) <= 37 or text[36] != " ":
+                continue
+            message = text[37:]
+            channel_id = text[:36]
+            stamp, level = fs_context.get((filename, channel_id.lower()), ("", "DEBUG"))
+        line_bytes = len(text.encode("utf-8"))
+        if len(fs_logs) < MAX_FS_LOG_LINES and fs_log_bytes + line_bytes <= MAX_FS_LOG_BYTES:
+            fs_logs.append({"time": stamp, "level": level, "channelId": channel_id,
+                            "logFile": filename, "line": number, "message": message,
+                            "description": _fs_log_description(message)})
+            fs_log_bytes += line_bytes
+        elif not fs_log_truncated:
+            warnings.add("FreeSWITCH 原始日志达到展示上限，已截断；完整内容请直接查看 freeswitch.log。")
+            fs_log_truncated = True
         if not match:
             continue
-        message = match["message"]
-        stamp = datetime.fromisoformat(match["time"]).replace(tzinfo=zone).astimezone(timezone.utc).isoformat()
-        record = {"time": stamp, "msg": message, "channelId": match["channel"], "level": match["level"]}
+        record = {"time": stamp, "msg": message, "channelId": channel_id, "level": level}
         event = _event(record, filename, number, "FreeSWITCH")
         if "receiving invite from " in message:
             if match["channel"] == caller_channel and (started_at is None or _time_key(stamp) < _time_key(started_at)):
@@ -431,6 +617,7 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     else:
         confirmation = "抓包范围内未发现来电侧 BYE 对应响应，不等于已证明对端未收到"
     events.sort(key=lambda event: (_time_key(event["time"]), event["logFile"], event["line"]))
+    fs_logs.sort(key=lambda entry: (_time_key(entry["time"]), entry["logFile"], entry["line"]))
     duration_sec = None
     ended_at = released_channels.get(caller_channel)
     if started_at and ended_at:
@@ -449,4 +636,5 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
                         "callerByeDestinations": sorted({item["destination"] for item in outgoing.values()}),
                         "confirmation": confirmation},
             "warnings": sorted(warnings), "events": events,
+            "fsLogs": fs_logs,
             "isTruncated": any("上限" in warning or "超长" in warning for warning in warnings)}

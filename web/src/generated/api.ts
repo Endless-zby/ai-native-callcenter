@@ -1509,6 +1509,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-orders/{workOrderId}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the hotel task-platform tasks for a work order
+         * @description Reads the work order's snapshotted platform ID and call ID, then queries the hotel task platform for that call's tasks. Work orders without a platform ID cannot be queried.
+         */
+        get: operations["listWorkOrderTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/work-orders/task-status": {
         parameters: {
             query?: never;
@@ -2299,6 +2319,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model-account-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get recent model account usage
+         * @description Process-local usage samples from the last two hours, oldest first. The history is empty after a restart until new samples arrive.
+         */
+        get: operations["GetModelAccountUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/model-tpm-events": {
         parameters: {
             query?: never;
@@ -2518,6 +2558,66 @@ export interface paths {
          * @description Not authenticated. Keenon's interface document defines no signature, nonce or timestamp for the callbacks it pushes, so the hotel id in the path is the only selector and the request body is the only identity: every body is written to the log in full before it is judged, and a push whose bytes were already recorded changes nothing, while each new order status carries different bytes and advances the order. The endpoint answers 404 for an unknown hotel, 400 for a body that is not a usable order status, and 200 once the status is durably recorded.
          */
         post: operations["receiveKeenonOrderStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-chain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search call chains
+         * @description One row per call, newest first, with a searchable verdict, the primary problem and its evidence. The row is a persisted projection: use GET /call-chain/{callId} for the ordered events and anomaly detail. Filters are additive; an unparseable UUID or time is refused by the generated parameter binder.
+         */
+        get: operations["listCallChain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-chain/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Call-chain distribution and latency aggregates
+         * @description Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window.
+         */
+        get: operations["getCallChainStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-chain/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One call chain and its anomalies
+         * @description The summary row, every normalized event in time order and every stored anomaly. Use GET /cdrs/{callId} for the original ledger record, transcript and recordings.
+         */
+        get: operations["getCallChain"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2766,7 +2866,7 @@ export interface components {
          * @description Machine-readable, translatable failure identifier. The frontend renders errors.<CODE>; the backend never localizes.
          * @enum {string}
          */
-        ErrorCode: "INVALID_CREDENTIALS" | "SESSION_EXPIRED" | "FORBIDDEN" | "AGENT_REQUIRED" | "AGENT_IMPERSONATION_NOT_ALLOWED" | "INSUFFICIENT_SCOPE" | "VALIDATION_FAILED" | "TERMINAL_ANNOUNCE_REQUIRED" | "USER_DATA_TOO_LARGE" | "NUMBER_ON_DNC" | "DID_CHANNELS_EXHAUSTED" | "DID_NOT_OUTBOUND" | "OUTBOUND_NOT_CONFIGURED" | "CAMPAIGN_FLOW_HAS_TRANSFER" | "CAMPAIGN_DID_NOT_OUTBOUND" | "CAMPAIGN_RING_TIMEOUT_TOO_LONG" | "CAMPAIGN_WINDOW_OUTSIDE_LIMIT" | "CAMPAIGN_FIELD_LOCKED" | "CAMPAIGN_INVALID_TRANSITION" | "TEST_NUMBER_LIMIT_REACHED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "EXTENSION_IN_USE" | "EXTENSION_ASSIGNED_TO_AGENT" | "LAST_ADMIN" | "EXTENSION_POOL_EXHAUSTED" | "AGENT_ALREADY_LOGGED_IN" | "AGENT_NOT_LOGGED_IN" | "AGENT_NOT_IN_WRAP_UP" | "DEVICE_NOT_REGISTERED" | "TRANSCRIPTION_DISABLED" | "CALL_NOT_FOUND" | "NOT_CALL_PARTY" | "OPERATION_NOT_ALLOWED_FOR_CALL_TYPE" | "TRANSFER_IN_PROGRESS" | "USER_SUSPENDED" | "SWITCH_DOWN" | "STORAGE_DOWN" | "RATE_LIMITED" | "INTERNAL";
+        ErrorCode: "INVALID_CREDENTIALS" | "SESSION_EXPIRED" | "FORBIDDEN" | "AGENT_REQUIRED" | "AGENT_IMPERSONATION_NOT_ALLOWED" | "INSUFFICIENT_SCOPE" | "VALIDATION_FAILED" | "TERMINAL_ANNOUNCE_REQUIRED" | "USER_DATA_TOO_LARGE" | "NUMBER_ON_DNC" | "DID_CHANNELS_EXHAUSTED" | "DID_NOT_OUTBOUND" | "OUTBOUND_NOT_CONFIGURED" | "CAMPAIGN_FLOW_HAS_TRANSFER" | "CAMPAIGN_DID_NOT_OUTBOUND" | "CAMPAIGN_RING_TIMEOUT_TOO_LONG" | "CAMPAIGN_WINDOW_OUTSIDE_LIMIT" | "CAMPAIGN_FIELD_LOCKED" | "CAMPAIGN_INVALID_TRANSITION" | "TEST_NUMBER_LIMIT_REACHED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "EXTENSION_IN_USE" | "EXTENSION_ASSIGNED_TO_AGENT" | "LAST_ADMIN" | "EXTENSION_POOL_EXHAUSTED" | "AGENT_ALREADY_LOGGED_IN" | "AGENT_NOT_LOGGED_IN" | "AGENT_NOT_IN_WRAP_UP" | "DEVICE_NOT_REGISTERED" | "TRANSCRIPTION_DISABLED" | "CALL_NOT_FOUND" | "NOT_CALL_PARTY" | "OPERATION_NOT_ALLOWED_FOR_CALL_TYPE" | "TRANSFER_IN_PROGRESS" | "USER_SUSPENDED" | "SWITCH_DOWN" | "STORAGE_DOWN" | "RATE_LIMITED" | "TASK_PLATFORM_UNAVAILABLE" | "INTERNAL";
         /** @description The single error envelope body: an error code plus interpolation params. Message is diagnostic English, never shown to end users. */
         Error: {
             code: components["schemas"]["ErrorCode"];
@@ -3616,6 +3716,190 @@ export interface components {
             /** @description Total rows matching the filter, for paging. */
             total: number;
         };
+        /** @description One high-signal fact in a call's ordered chain. sourceRole/targetRole name logical roles, while transport and protocol say how the fact travelled; raw free-form debug lines are deliberately absent. */
+        CallChainEvent: {
+            /** Format: date-time */
+            occurredAt: string;
+            stage: string;
+            eventCode: string;
+            source: string;
+            actor?: string;
+            sourceRole?: string;
+            targetRole?: string;
+            transport?: string;
+            protocol?: string;
+            status?: string;
+            leg?: string;
+            partyId?: string;
+            channelId?: string;
+            /** Format: uuid */
+            queueId?: string;
+            /** Format: uuid */
+            agentId?: string;
+            durationMs?: number;
+            attributes?: {
+                [key: string]: unknown;
+            };
+            rawRef?: {
+                [key: string]: unknown;
+            };
+        };
+        CallChainAnomaly: {
+            code: string;
+            category: string;
+            stage: string;
+            source: string;
+            severity: string;
+            userImpact: string;
+            /** Format: date-time */
+            occurredAt: string;
+            title: string;
+            summary: string;
+            evidence?: {
+                [key: string]: unknown;
+            };
+            ruleVersion?: string;
+        };
+        /** @description One call's persisted diagnosis row. Optional fields are omitted when the evidence is unavailable; primaryIssueText is the human-readable conclusion. */
+        CallChainSummary: {
+            /** Format: uuid */
+            callId: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            answeredAt?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            callType?: string;
+            fromNumber?: string;
+            toNumber?: string;
+            did?: string;
+            sipCallId?: string;
+            language?: string;
+            /** Format: uuid */
+            flowId?: string;
+            /** Format: uuid */
+            queueId?: string;
+            agentIds?: string[];
+            /** Format: uuid */
+            primaryAgentId?: string;
+            status?: string;
+            outcome: string;
+            isFinished: boolean;
+            isContained?: boolean;
+            missedReason?: string;
+            hangupParty?: string;
+            hangupCause?: string;
+            hangupSipStatus?: number;
+            transferAttempted?: boolean;
+            humanAnswered?: boolean;
+            /** Format: date-time */
+            humanAnsweredAt?: string;
+            /** Format: date-time */
+            queueJoinedAt?: string;
+            queueWaitSec?: number;
+            botSec?: number;
+            talkSec?: number;
+            totalSec?: number;
+            ringSec?: number;
+            /** Format: date-time */
+            firstMediaAt?: string;
+            firstMediaMs?: number;
+            /** Format: date-time */
+            firstCallerSpeechAt?: string;
+            /** Format: date-time */
+            openingAudioAt?: string;
+            openingAudioMs?: number;
+            /** Format: date-time */
+            firstModelResponseAt?: string;
+            /** Format: date-time */
+            firstModelReplyAt?: string;
+            firstModelReplyMs?: number;
+            verdict: string;
+            primaryIssueCode?: string;
+            primaryIssueText?: string;
+            primaryProblemStage?: string;
+            primaryProblemDomain?: string;
+            primaryUserImpact?: string;
+            primaryConfidence?: string;
+            primaryEvidence?: {
+                [key: string]: unknown;
+            };
+            abnormalCount: number;
+            warnCount?: number;
+            errorCount?: number;
+            highestSeverity?: string;
+            abnormalCodes?: string[];
+            abnormalCategories?: string[];
+            hasUserImpact: boolean;
+            hasBackofficeImpact: boolean;
+            slowestStage?: string;
+            slowestMs?: number;
+            dataQuality: string;
+            eventCount: number;
+            hasCdr?: boolean;
+            hasRecording?: boolean;
+        };
+        CallChainList: {
+            items: components["schemas"]["CallChainSummary"][];
+            total: number;
+        };
+        CallChainDetail: {
+            summary: components["schemas"]["CallChainSummary"];
+            events: components["schemas"]["CallChainEvent"][];
+            anomalies: components["schemas"]["CallChainAnomaly"][];
+            portFlow?: components["schemas"]["CallChainPortFlow"];
+        };
+        CallChainPortFlow: {
+            rows: components["schemas"]["CallChainPortRow"][];
+            warnings: string[];
+        };
+        /** @description One captured SIP or RTP link-port row. Source and destination are the flow's two endpoints as first observed; direction says which way this row travelled between them. */
+        CallChainPortRow: {
+            /** Format: date-time */
+            occurredAt: string;
+            sourceAddress: string;
+            sourcePort: number;
+            /** @enum {string} */
+            direction: "OUT" | "IN";
+            destinationAddress: string;
+            destinationPort: number;
+            content: string;
+            note: string;
+        };
+        CallChainStats: {
+            total: number;
+            verdicts?: {
+                [key: string]: number;
+            };
+            outcomes?: {
+                [key: string]: number;
+            };
+            hangupParties?: {
+                [key: string]: number;
+            };
+            primaryIssues?: {
+                [key: string]: number;
+            };
+            anomalyCategories?: {
+                [key: string]: number;
+            };
+            anomalyCodes?: {
+                [key: string]: number;
+            };
+            severities?: {
+                [key: string]: number;
+            };
+            avgFirstMediaMs?: number;
+            p95FirstMediaMs?: number;
+            avgFirstModelMs?: number;
+            p95FirstModelMs?: number;
+            avgBotSec?: number;
+            avgTalkSec?: number;
+            avgQueueWaitSec?: number;
+            p95QueueWaitSec?: number;
+            avgTotalSec?: number;
+        };
         /** @enum {string} */
         TranscriptKind: "TEXT" | "TOOL_CALL" | "TOOL_RESULT";
         /** @description One thing said or done on a call, in either phase. seq is dense per call and is both the sort key and the backfill cursor. */
@@ -3719,6 +4003,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             callId: string;
+            /** @description The call's platform snapshot when this work order was generated. Null for work orders created before the snapshot was stored or for calls with no platform binding. */
+            platformId: string | null;
             /** Format: uuid */
             queueId?: string;
             phoneNumber: string;
@@ -3743,6 +4029,18 @@ export interface components {
             /** Format: date-time */
             lastAttemptAt?: string;
             lastAttemptStatus?: string;
+        };
+        /** @description One task-platform row for the call behind a work order. */
+        WorkOrderTask: {
+            taskId: string;
+            summary: string | null;
+            status: string | null;
+            /** @description The task platform's user names, in the order returned. */
+            users: string[];
+            createTime: string | null;
+        };
+        WorkOrderTaskList: {
+            items: components["schemas"]["WorkOrderTask"][];
         };
         WorkOrderList: {
             items: components["schemas"]["WorkOrder"][];
@@ -5051,6 +5349,26 @@ export interface components {
                 activeSessions: number;
                 sessionStarts: number;
             }[];
+        };
+        ModelAccountUsageAccount: {
+            /** Format: uuid */
+            accountId: string;
+            name: string;
+            keyHint: string;
+            /** Format: int64 */
+            tpmUsed: number;
+            tpmLimit: number;
+            activeSessions: number;
+            sessionStarts: number;
+        };
+        ModelAccountUsageSample: {
+            /** Format: date-time */
+            sampledAt: string;
+            accounts: components["schemas"]["ModelAccountUsageAccount"][];
+        };
+        ModelAccountUsageHistory: {
+            windowSeconds: number;
+            samples: components["schemas"]["ModelAccountUsageSample"][];
         };
         ModelTpmEvent: {
             /** Format: uuid */
@@ -7893,6 +8211,8 @@ export interface operations {
                 category?: components["schemas"]["WorkOrderCategory"];
                 /** @description Omitted or empty returns every task status. */
                 taskStatus?: components["schemas"]["WorkOrderTaskStatus"];
+                /** @description Exact call UUID. Omitted returns every call. */
+                callId?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -7914,6 +8234,42 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    listWorkOrderTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workOrderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task rows returned by the hotel task platform. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderTaskList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+            /** @description The hotel task platform refused or could not answer the query. The request never reached it when the work order has no platform ID; that case is 409. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     setWorkOrderTaskStatuses: {
@@ -9390,6 +9746,28 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    GetModelAccountUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent usage samples. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccountUsageHistory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     ListModelTpmEvents: {
         parameters: {
             query?: {
@@ -9818,6 +10196,121 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listCallChain: {
+        parameters: {
+            query?: {
+                /** @description RFC 3339 window start, applied to the call start. */
+                from?: string;
+                /** @description RFC 3339 window end, applied to the call start. */
+                to?: string;
+                callId?: string;
+                sipCallId?: string;
+                /** @description Substring of either end's number. */
+                number?: string;
+                caller?: string;
+                callee?: string;
+                did?: string;
+                queueId?: string;
+                agentId?: string;
+                callType?: string;
+                status?: string;
+                outcome?: string;
+                verdict?: string;
+                hangupParty?: string;
+                /** @description Single-value alias for primaryIssueCodes; retained for older clients. */
+                primaryIssueCode?: string;
+                /** @description Return calls whose primary issue is any of these stable codes. Repeat the parameter for multiple values. */
+                primaryIssueCodes?: string[];
+                /** @description Calls that have at least one anomaly of this code. */
+                anomalyCode?: string;
+                severity?: string;
+                isTransferred?: boolean;
+                isHumanAnswered?: boolean;
+                hasUserImpact?: boolean;
+                hasBackofficeImpact?: boolean;
+                minFirstMediaMs?: number;
+                minFirstModelMs?: number;
+                minQueueWaitSec?: number;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page plus the total for the filter. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallChainList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCallChainStats: {
+        parameters: {
+            query?: {
+                /** @description RFC 3339 window start, applied to the call start. */
+                from?: string;
+                /** @description RFC 3339 window end, applied to the call start. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts and latency aggregates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallChainStats"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCallChain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The call chain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallChainDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
         };
     };
     cdrDelivery: {

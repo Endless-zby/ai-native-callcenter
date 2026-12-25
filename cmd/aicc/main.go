@@ -22,6 +22,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
 	"github.com/rasonyang/ai-native-callcenter/internal/aicall"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
@@ -191,7 +192,8 @@ func run() error {
 
 	authSvc := auth.NewService(st.Queries, cfg.SessionTTL)
 	hub := events.NewHub(events.NewSequence(seqReserver{st}, "events"))
-	go modelUsageSampler(ctx, st, hub, 2*time.Second, slog.Default())
+	usageHistory := modelconfig.NewUsageHistory(2*time.Hour, 3600)
+	go modelUsageSampler(ctx, st, usageHistory, hub, 2*time.Second, slog.Default())
 	// A callback learns how its last attempt went when that call's CDR lands;
 	// every screen that can act on one is told the same moment.
 	st.OnCallbackSettled = settledCallback(ctx, hub)
@@ -501,21 +503,26 @@ func run() error {
 	switchUUID := newSwitchUUIDCheck(adapter.UUIDVersion, slog.Default())
 	botRTPRange := newBotRTPRangeCheck(adapter.SwitchRTPRange, cfg.BotRTPPortLow, cfg.BotRTPPortHigh, cfg.IsBotEnabled, slog.Default())
 	taskSwitch := &scheduledTaskSwitch{}
-	var onCallbackReconciled func(uuid.UUID)
-	// Work order sync has no switch: every reconciled callback of a call that
-	// belongs to a hotel is sent to the hotel's chat API.
-	syncer, err := rclawSyncer(cfg, st, slog.Default())
+	// Work order sync has no switch: every newly generated work-order list
+	// of a call that belongs to a hotel is sent to the hotel's chat API.
+	syncer, rclawClient, err := rclawSyncer(cfg, st, slog.Default())
 	if err != nil {
 		return fmt.Errorf("configure RClaw callback sync: %w", err)
 	}
 	go syncer.Run(ctx)
-	onCallbackReconciled = syncer.Enqueue
-	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default(), onCallbackReconciled)
-	workOrderGenerator := workorder.New(st.Ledger(), st, slog.Default())
+	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default(), nil)
+	workOrderGenerator := workorder.New(st.Ledger(), st, slog.Default(), syncer.Enqueue)
 	hotelDelivery := keenon.NewDispatch(keenon.New(slog.Default()), st.Pool, st.Ledger(), callbackRepair, slog.Default())
 	go callbackRepair.Run(ctx)
 	go workOrderGenerator.Run(ctx)
 	go hotelDelivery.Run(ctx)
+	callChain := st.CallChain()
+	callChainPortFlow := callchain.NewPortTrace(cfg.CallChainTraceURL)
+	if cfg.CallChainEnabled {
+		importer := callchain.NewService(callChain, callChain, cfg.LogDir,
+			cfg.CallChainLookback, cfg.CallChainInterval, slog.Default())
+		go importer.Run(ctx)
+	}
 
 	// Every connection between the parts, in one place that a test can drive
 	// with fakes. Nothing above this line joins two services together.
@@ -671,6 +678,7 @@ func run() error {
 				st.Ledger(),
 				st.Flows(),
 				st,
+				usageHistory,
 				st.Accounts(),
 				adapter,
 				recordings,
@@ -682,6 +690,9 @@ func run() error {
 				sipSessions,
 				postCallAPI,
 				hotelDelivery,
+				callChain,
+				rclawClient,
+				callChainPortFlow,
 				spa,
 			)
 			return httpapi.New(cfg, deps).Handler()

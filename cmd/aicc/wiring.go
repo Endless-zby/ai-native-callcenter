@@ -27,6 +27,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/obs"
 	"github.com/rasonyang/ai-native-callcenter/internal/phonenum"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
@@ -521,6 +522,7 @@ func apiDeps(
 	ledger *store.LedgerStore,
 	flows httpapi.FlowService,
 	modelConfig httpapi.ModelConfigService,
+	modelUsage *modelconfig.UsageHistory,
 	accounts httpapi.AccountService,
 	trunks httpapi.TrunkReader,
 	recordings httpapi.RecordingStreamer,
@@ -532,35 +534,42 @@ func apiDeps(
 	sipSessions httpapi.SIPSessionService,
 	postCall httpapi.PostCallTranscriber,
 	hotelDelivery *keenon.Dispatch,
+	callChain httpapi.CallChainService,
+	workOrderTasks httpapi.WorkOrderTaskSource,
+	callChainPortFlow httpapi.CallChainPortFlowService,
 	spa http.Handler,
 ) httpapi.Deps {
 	return httpapi.Deps{
-		Auth:           authSvc,
-		Hub:            hub,
-		Agents:         agentSvc,
-		AgentDir:       agentDir,
-		Calls:          calls,
-		Transcripts:    transcripts,
-		Catalog:        catalogSvc,
-		Contacts:       contacts,
-		DNC:            dnc,
-		TestNumbers:    testNumbers,
-		Campaigns:      campaigns,
-		Ledger:         ledger,
-		Flows:          flows,
-		ModelConfig:    modelConfig,
-		Accounts:       accounts,
-		Trunks:         trunks,
-		Recordings:     recordings,
-		Auditor:        auditor,
-		Outbound:       outboundSvc,
-		Webhooks:       webhooks,
-		ScheduledTasks: scheduledTasks,
-		Keys:           keys,
-		SIPSessions:    sipSessions,
-		PostCall:       postCall,
-		HotelDelivery:  hotelDelivery,
-		SPA:            spa,
+		Auth:              authSvc,
+		Hub:               hub,
+		Agents:            agentSvc,
+		AgentDir:          agentDir,
+		Calls:             calls,
+		Transcripts:       transcripts,
+		Catalog:           catalogSvc,
+		Contacts:          contacts,
+		DNC:               dnc,
+		TestNumbers:       testNumbers,
+		Campaigns:         campaigns,
+		Ledger:            ledger,
+		Flows:             flows,
+		ModelConfig:       modelConfig,
+		ModelUsage:        modelUsage,
+		Accounts:          accounts,
+		Trunks:            trunks,
+		Recordings:        recordings,
+		Auditor:           auditor,
+		Outbound:          outboundSvc,
+		Webhooks:          webhooks,
+		ScheduledTasks:    scheduledTasks,
+		Keys:              keys,
+		SIPSessions:       sipSessions,
+		PostCall:          postCall,
+		HotelDelivery:     hotelDelivery,
+		CallChain:         callChain,
+		WorkOrderTasks:    workOrderTasks,
+		CallChainPortFlow: callChainPortFlow,
+		SPA:               spa,
 	}
 }
 
@@ -1079,12 +1088,14 @@ func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Ser
 		announceCallback(context.Background(), pub), cfg.DefaultCountryCode, cfg.OutboundDialForm, log, onDone)
 }
 
-func rclawSyncer(cfg config.Config, st *store.Store, log *slog.Logger) (*rclaw.Syncer, error) {
-	client, err := rclaw.NewClient(rclaw.Config{BaseURL: cfg.RClawBaseURL, Log: log})
+func rclawSyncer(cfg config.Config, st *store.Store, log *slog.Logger) (*rclaw.Syncer, *rclaw.Client, error) {
+	client, err := rclaw.NewClient(rclaw.Config{
+		BaseURL: cfg.RClawBaseURL, TaskToken: cfg.RClawTaskToken, Log: log,
+	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return rclaw.NewSyncer(st.Ledger(), client, log), nil
+	return rclaw.NewSyncer(st.Ledger(), client, log), client, nil
 }
 
 // removedSettings are AICC_* variables an earlier release read and this one

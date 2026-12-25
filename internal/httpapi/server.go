@@ -20,9 +20,12 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/alertprompts"
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
+	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -84,37 +87,62 @@ type TrunkReader interface {
 	Registrations(profile string) ([]telephony.Registration, error)
 }
 
+// CallChainService is the read side of the call-chain dashboard. Its
+// persistence is populated by the separate importer, never by a call itself.
+type CallChainService interface {
+	callchain.Reader
+	LoadEvents(context.Context, uuid.UUID) ([]callchain.Event, error)
+}
+
+// WorkOrderTaskSource reads the hotel task platform for a work order's call.
+// The concrete client also carries the RClaw chat transport; this interface
+// isolates the one read used by the admin page.
+type WorkOrderTaskSource interface {
+	ListTasks(ctx context.Context, workOrderID, callID uuid.UUID, platformID string) ([]rclaw.Task, error)
+}
+
+// CallChainPortFlowService reads the optional SIP/RTP link-port view from the
+// independent capture viewer. Nil leaves the port table with an explicit
+// warning while the persisted call-chain view keeps working.
+type CallChainPortFlowService interface {
+	Load(context.Context, uuid.UUID) (callchain.PortFlow, error)
+}
+
 // Server owns the HTTP surface: REST, SSE and the embedded SPA.
 type Server struct {
-	systemLogs     *systemLogViewer
-	cfg            config.Config
-	auth           *auth.Service
-	hub            *events.Hub
-	agents         AgentService
-	agentDir       AgentDirectory
-	calls          CallService
-	transcripts    TranscriptStates
-	catalog        CatalogService
-	contacts       ContactService
-	dnc            DNCService
-	testNumbers    TestNumberService
-	campaigns      CampaignService
-	ledger         *store.LedgerStore
-	postCall       PostCallTranscriber
-	flows          FlowService
-	modelConfig    ModelConfigService
-	accounts       AccountService
-	trunks         TrunkReader
-	recordings     RecordingStreamer
-	auditor        Auditor
-	outbound       OutboundService
-	webhooks       WebhookService
-	alertPrompts   *alertprompts.Store
-	scheduledTasks *scheduledtask.Service
-	hotelDelivery  *keenon.Dispatch
-	keys           KeyService
-	sipSessions    SIPSessionService
-	spa            http.Handler
+	systemLogs        *systemLogViewer
+	cfg               config.Config
+	auth              *auth.Service
+	hub               *events.Hub
+	agents            AgentService
+	agentDir          AgentDirectory
+	calls             CallService
+	transcripts       TranscriptStates
+	catalog           CatalogService
+	contacts          ContactService
+	dnc               DNCService
+	testNumbers       TestNumberService
+	campaigns         CampaignService
+	ledger            *store.LedgerStore
+	postCall          PostCallTranscriber
+	flows             FlowService
+	modelConfig       ModelConfigService
+	modelUsage        *modelconfig.UsageHistory
+	accounts          AccountService
+	trunks            TrunkReader
+	recordings        RecordingStreamer
+	auditor           Auditor
+	outbound          OutboundService
+	webhooks          WebhookService
+	alertPrompts      *alertprompts.Store
+	scheduledTasks    *scheduledtask.Service
+	hotelDelivery     *keenon.Dispatch
+	callChain         CallChainService
+	workOrderTasks    WorkOrderTaskSource
+	callChainPortFlow CallChainPortFlowService
+	keys              KeyService
+	sipSessions       SIPSessionService
+	spa               http.Handler
 
 	// auditTimeout bounds one audit write; zero means auditWriteTimeout.
 	auditTimeout time.Duration
@@ -150,6 +178,9 @@ type Deps struct {
 	// ModelConfig manages provider accounts and inherited model defaults; nil
 	// hides those endpoints.
 	ModelConfig ModelConfigService
+	// ModelUsage is the process-local recent usage history. Nil returns an
+	// empty history.
+	ModelUsage *modelconfig.UsageHistory
 	// Accounts provisions people; nil leaves `aicc useradd` as the only way in.
 	Accounts AccountService
 	// Trunks reports the gateways the switch holds; nil leaves the card empty.
@@ -165,6 +196,13 @@ type Deps struct {
 	Webhooks       WebhookService
 	ScheduledTasks *scheduledtask.Service
 	HotelDelivery  *keenon.Dispatch
+	CallChain      CallChainService
+	// WorkOrderTasks reads the hotel task platform for a work order. Nil makes
+	// the task-list endpoint answer that the dependency is unavailable.
+	WorkOrderTasks WorkOrderTaskSource
+	// CallChainPortFlow supplies the optional link-port table in a call-chain
+	// detail. Nil disables only that table; the persisted detail remains.
+	CallChainPortFlow CallChainPortFlowService
 	// Keys authenticates bearer API keys and owns the key management
 	// endpoints. Nil means the deployment issues none, every bearer is
 	// answered with the same 401, and the /api-keys operations are not
@@ -182,35 +220,39 @@ type Deps struct {
 // New builds the server.
 func New(cfg config.Config, deps Deps) *Server {
 	return &Server{
-		systemLogs:     newSystemLogViewer(cfg.SystemLogsPort),
-		cfg:            cfg,
-		auth:           deps.Auth,
-		hub:            deps.Hub,
-		agents:         deps.Agents,
-		agentDir:       deps.AgentDir,
-		calls:          deps.Calls,
-		transcripts:    deps.Transcripts,
-		catalog:        deps.Catalog,
-		contacts:       deps.Contacts,
-		dnc:            deps.DNC,
-		testNumbers:    deps.TestNumbers,
-		campaigns:      deps.Campaigns,
-		ledger:         deps.Ledger,
-		postCall:       deps.PostCall,
-		flows:          deps.Flows,
-		modelConfig:    deps.ModelConfig,
-		accounts:       deps.Accounts,
-		trunks:         deps.Trunks,
-		recordings:     deps.Recordings,
-		auditor:        deps.Auditor,
-		outbound:       deps.Outbound,
-		webhooks:       deps.Webhooks,
-		alertPrompts:   alertprompts.New(cfg.AlertPromptsDir),
-		scheduledTasks: deps.ScheduledTasks,
-		hotelDelivery:  deps.HotelDelivery,
-		keys:           deps.Keys,
-		sipSessions:    deps.SIPSessions,
-		spa:            deps.SPA,
+		systemLogs:        newSystemLogViewer(cfg.SystemLogsPort),
+		cfg:               cfg,
+		auth:              deps.Auth,
+		hub:               deps.Hub,
+		agents:            deps.Agents,
+		agentDir:          deps.AgentDir,
+		calls:             deps.Calls,
+		transcripts:       deps.Transcripts,
+		catalog:           deps.Catalog,
+		contacts:          deps.Contacts,
+		dnc:               deps.DNC,
+		testNumbers:       deps.TestNumbers,
+		campaigns:         deps.Campaigns,
+		ledger:            deps.Ledger,
+		postCall:          deps.PostCall,
+		flows:             deps.Flows,
+		modelConfig:       deps.ModelConfig,
+		modelUsage:        deps.ModelUsage,
+		accounts:          deps.Accounts,
+		trunks:            deps.Trunks,
+		recordings:        deps.Recordings,
+		auditor:           deps.Auditor,
+		outbound:          deps.Outbound,
+		webhooks:          deps.Webhooks,
+		alertPrompts:      alertprompts.New(cfg.AlertPromptsDir),
+		scheduledTasks:    deps.ScheduledTasks,
+		hotelDelivery:     deps.HotelDelivery,
+		callChain:         deps.CallChain,
+		workOrderTasks:    deps.WorkOrderTasks,
+		callChainPortFlow: deps.CallChainPortFlow,
+		keys:              deps.Keys,
+		sipSessions:       deps.SIPSessions,
+		spa:               deps.SPA,
 	}
 }
 
@@ -382,6 +424,7 @@ func (s *Server) router() chi.Router {
 
 				if s.modelConfig != nil {
 					private.Get("/model-accounts", op.ListModelAccounts)
+					private.Get("/model-account-usage", op.GetModelAccountUsage)
 					private.Post("/model-accounts", op.CreateModelAccount)
 					private.Patch("/model-accounts/{accountId}", op.UpdateModelAccount)
 					private.Delete("/model-accounts/{accountId}", op.DeleteModelAccount)
@@ -409,6 +452,9 @@ func (s *Server) router() chi.Router {
 
 					private.Get("/cdrs", op.ListCDRs)
 					private.Get("/cdrs/{callId}", op.GetCDR)
+					private.Get("/call-chain", op.ListCallChain)
+					private.Get("/call-chain/stats", op.GetCallChainStats)
+					private.Get("/call-chain/{callId}", op.GetCallChain)
 					private.Get("/calls/{callId}/reviews", op.ListCallReviews)
 					private.Get("/calls/{callId}/queue-events", op.ListCallQueueEvents)
 					private.Post("/recordings/{recordingId}/reviews", op.CreateRecordingReview)
@@ -423,6 +469,7 @@ func (s *Server) router() chi.Router {
 					private.Post("/callbacks/{callbackId}/release", op.ReleaseCallback)
 					private.Post("/callbacks/{callbackId}/complete", op.CompleteCallback)
 					private.Get("/work-orders", op.ListWorkOrders)
+					private.Get("/work-orders/{workOrderId}/tasks", op.ListWorkOrderTasks)
 				}
 
 				if s.contacts != nil {

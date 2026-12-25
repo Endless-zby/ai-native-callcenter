@@ -112,7 +112,11 @@ function CallDetail() {
           ) : (
             recordings.map((recording) => (
               <div key={recording.id} className="mb-2 last:mb-0">
-                <RecordingPlayer src={recordingAudioUrl(recording.id)} durationSec={recording.durationSec} />
+                <RecordingPlayer
+                  src={recordingAudioUrl(recording.id)}
+                  durationSec={recording.durationSec}
+                  downloadName={`call-${cdr.callId}-recording-${recording.id}.wav`}
+                />
                 <p className="mt-1 text-xs text-muted-foreground tabular wrap-anywhere">
                   {formatDuration(recording.durationSec)} ·{' '}
                   {(recording.sizeBytes / 1024 / 1024).toFixed(1)} MB · {recording.backend}

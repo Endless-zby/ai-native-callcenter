@@ -56,6 +56,90 @@
       row.append(stamp, content, evidence); rows.append(row);
     }
     table.append(head, rows); body.append(table);
+    const fsLogs = Array.isArray(data.fsLogs) ? data.fsLogs : [];
+    const fsSection = document.createElement('details');
+    fsSection.className = 'fs-log-section';
+    fsSection.open = true;
+    const fsSummary = document.createElement('summary');
+    fsSummary.textContent = `FreeSWITCH 原始日志（按 channelId 关联，${fsLogs.length} 条）`;
+    fsSection.append(fsSummary);
+    if (!fsLogs.length) {
+      fsSection.append(paragraph('未找到匹配当前通话 channelId 的 FreeSWITCH 日志。'));
+    } else {
+      const fsHint = paragraph('来自 FreeSWITCH 原始日志；按当前链路的 channelId 精确匹配，包含 AUDIO RTP 等媒体行。');
+      fsHint.className = 'hint';
+      const controls = document.createElement('div');
+      controls.className = 'fs-log-controls';
+      const levelLabel = document.createElement('span');
+      levelLabel.className = 'hint';
+      levelLabel.textContent = '显示级别';
+      controls.append(levelLabel);
+      const levelOrder = ['DEBUG', 'INFO', 'NOTICE', 'WARNING', 'ERR', 'CRIT'];
+      const levels = [...new Set(fsLogs.map(entry => entry.level || 'UNKNOWN'))]
+        .sort((a, b) => {
+          const ai = levelOrder.indexOf(a); const bi = levelOrder.indexOf(b);
+          return (ai < 0 ? levelOrder.length : ai) - (bi < 0 ? levelOrder.length : bi) || a.localeCompare(b);
+        });
+      const levelBoxes = new Map();
+      for (const level of levels) {
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox'; box.value = level; box.checked = level !== 'DEBUG';
+        label.append(box, document.createTextNode(level));
+        controls.append(label);
+        levelBoxes.set(level, box);
+      }
+      const visibleCount = document.createElement('span');
+      visibleCount.className = 'hint fs-log-count';
+      controls.append(visibleCount);
+      const scroll = document.createElement('div');
+      scroll.className = 'fs-log-scroll';
+      const fsTable = document.createElement('table');
+      fsTable.className = 'fs-log-table';
+      const fsHead = document.createElement('thead');
+      const fsTitle = document.createElement('tr');
+      for (const text of ['时间', '级别', '通道 / 文件行', '说明', 'FreeSWITCH 日志']) {
+        const cell = document.createElement('th'); cell.textContent = text; fsTitle.append(cell);
+      }
+      fsHead.append(fsTitle);
+      const fsBody = document.createElement('tbody');
+      for (const entry of fsLogs) {
+        const row = document.createElement('tr');
+        row.dataset.level = entry.level || 'UNKNOWN';
+        const stamp = document.createElement('td');
+        stamp.textContent = time(entry.time); stamp.title = entry.time || '';
+        const level = document.createElement('td');
+        level.textContent = entry.level || '—';
+        const source = document.createElement('td');
+        const channel = document.createElement('div');
+        channel.textContent = entry.channelId || '未记录通道';
+        const location = document.createElement('div');
+        location.className = 'hint';
+        location.textContent = `${entry.logFile || '未记录文件'} · 行 ${entry.line ?? '?'}`;
+        source.append(channel, location);
+        const description = document.createElement('td');
+        description.textContent = entry.description || '';
+        const message = document.createElement('td');
+        message.textContent = entry.message || '';
+        row.append(stamp, level, source, description, message);
+        fsBody.append(row);
+      }
+      fsTable.append(fsHead, fsBody);
+      scroll.append(fsTable);
+      const applyFilter = () => {
+        let visible = 0;
+        for (const row of fsBody.querySelectorAll('tr')) {
+          const box = levelBoxes.get(row.dataset.level);
+          row.hidden = !box || !box.checked;
+          if (!row.hidden) visible++;
+        }
+        visibleCount.textContent = `显示 ${visible} / ${fsLogs.length} 条`;
+      };
+      for (const box of levelBoxes.values()) box.addEventListener('change', applyFilter);
+      applyFilter();
+      fsSection.append(fsHint, controls, scroll);
+    }
+    body.append(fsSection);
   }
   async function load(identifier) {
     activeRequest?.abort(); const request = new AbortController(); activeRequest = request; result = null; download.disabled = true;

@@ -32,6 +32,7 @@ var slotNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 var engineSlots = []string{
 	"caller", "entry", "did", "lang", "language", "node", "turns", "turnsWithoutTool",
 	"lastTool", "noInput.count",
+	"caller.transcript", "supportFallbackOfferMade",
 }
 
 // reservedSlotNames cannot be claimed by a slot tool: the engine's own, and the
@@ -176,6 +177,9 @@ type declaredSlots struct {
 func newDeclaredSlots(s *Spec) declaredSlots {
 	d := declaredSlots{spec: s, resultKeys: map[string]bool{"ok": true, "queue": true}}
 	for _, tool := range s.Tools {
+		if tool.Kind == ToolKindAMap {
+			d.resultKeys["status"] = true
+		}
 		if tool.HTTP != nil {
 			for key := range tool.HTTP.Result {
 				d.resultKeys[key] = true
@@ -187,6 +191,9 @@ func newDeclaredSlots(s *Spec) declaredSlots {
 
 func (d declaredSlots) has(name string) bool {
 	if slices.Contains(engineSlots, name) {
+		return true
+	}
+	if blocked := d.spec.Global.BlockedHandling; blocked != nil && name == blocked.SubjectSlot {
 		return true
 	}
 	if strings.HasPrefix(name, "userData.") && len(name) > len("userData.") {
@@ -265,6 +272,9 @@ func (d declaredSlots) toolHas(toolName, rest string) bool {
 	}
 	if !isFlowTool {
 		return d.resultKeys[rest]
+	}
+	if tool.Kind == ToolKindAMap && rest == "status" {
+		return true
 	}
 	if tool.HTTP != nil {
 		_, ok := tool.HTTP.Result[rest]

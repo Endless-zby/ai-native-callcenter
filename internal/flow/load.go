@@ -192,6 +192,18 @@ func (s *Spec) validate() error {
 		}
 	}
 	s.validateTransitions("global", s.Global.Transitions, &problems)
+	if blocked := s.Global.BlockedHandling; blocked != nil {
+		if blocked.Target == "" {
+			report("global.blockedHandling names no target")
+		} else if node, ok := s.Nodes[blocked.Target]; !ok {
+			report("global.blockedHandling targets %q, which is not a phase in this flow", blocked.Target)
+		} else if node.IsTerminal {
+			report("global.blockedHandling targets terminal phase %q", blocked.Target)
+		}
+		if blocked.SubjectSlot == "" {
+			report("global.blockedHandling names no subjectSlot")
+		}
+	}
 
 	for id, node := range s.Nodes {
 		if node.Instruction.IsEmpty() {
@@ -228,6 +240,9 @@ func (s *Spec) validate() error {
 		if slices.Contains(BuiltinToolNames, name) {
 			report("tool %q is the name of a built-in tool", name)
 		}
+		if tool.AMap != nil && tool.Kind != ToolKindAMap {
+			report("tool %q declares amap but its kind is not amap", name)
+		}
 		switch tool.Kind {
 		case "", ToolKindHTTP:
 			if tool.Slot != "" || len(tool.Enum) > 0 {
@@ -248,8 +263,20 @@ func (s *Spec) validate() error {
 				report("tool %q is a slot tool and must not declare collect, which only an http tool has", name)
 			}
 			s.validateSlotTool(name, tool, slotOwners, report)
+		case ToolKindAMap:
+			if tool.HTTP != nil || tool.Slot != "" || len(tool.Enum) > 0 || tool.Collect != nil {
+				report("tool %q is an amap tool and must not declare http, slot, enum or collect", name)
+			}
+			if tool.AMap == nil {
+				report("tool %q needs amap configuration", name)
+			} else if err := tool.AMap.Validate(); err != nil {
+				report("tool %q: %s", name, err)
+			}
+			if len(tool.Parameters) == 0 || !json.Valid(tool.Parameters) {
+				report("tool %q needs valid parameters", name)
+			}
 		default:
-			report("tool %q has unknown kind %q; it is %q or %q", name, tool.Kind, ToolKindHTTP, ToolKindSlot)
+			report("tool %q has unknown kind %q; it is %q, %q or %q", name, tool.Kind, ToolKindHTTP, ToolKindSlot, ToolKindAMap)
 		}
 	}
 
@@ -434,7 +461,7 @@ func (s *Spec) validateTransitions(where string, rules []Transition, problems *[
 				fmt.Sprintf("%s transition %d targets %q, which is not a phase in this flow",
 					where, i, rule.Target))
 		}
-		if rule.On != "" && rule.On != EventTypeToolResult && rule.On != EventTypeNoInput {
+		if rule.On != "" && rule.On != EventTypeToolResult && rule.On != EventTypeNoInput && rule.On != EventTypeCallerSpoke {
 			*problems = append(*problems,
 				fmt.Sprintf("%s transition %d fires on unknown event %q", where, i, rule.On))
 		}
@@ -444,6 +471,10 @@ func (s *Spec) validateTransitions(where string, rules []Transition, problems *[
 			*problems = append(*problems,
 				fmt.Sprintf("%s transition %d fires on NO_INPUT but names tool %q, which a silence never carries",
 					where, i, rule.Tool))
+		}
+		if !rule.Announce.IsEmpty() && rule.On != EventTypeCallerSpoke {
+			*problems = append(*problems,
+				fmt.Sprintf("%s transition %d has an announce but does not fire on CALLER_SPOKE", where, i))
 		}
 		if err := validateCondition(rule.Condition); err != nil {
 			*problems = append(*problems,

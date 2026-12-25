@@ -261,6 +261,45 @@ class CallTraceTest(unittest.TestCase):
         self.write_packets([packet])
         self.assertNotIn("DO_NOT_EXPOSE", json.dumps(self.trace()))
 
+    def test_fs_logs_include_media_and_sdp_lines_for_call_channels_only(self):
+        other_channel = "01a2409a-a641-7ab9-a22e-7a51b4ac17df"
+        self.switch_lines.extend([
+            f"{CALLER_CHANNEL} 2026-12-04 10:30:06.700000 99.00% [DEBUG] switch_core_media.c:8682 "
+            "AUDIO RTP [sofia/external/6666@221.13.23.161:5080] 10.1.91.58 port 20044 -> 221.13.21.114 port 10128 codec: 0 ms: 20",
+            f"{CALLER_CHANNEL} c=IN IP4 221.13.21.114",
+            f"{other_channel} 2026-12-04 10:30:06.700000 99.00% [DEBUG] switch_core_media.c:8682 "
+            "AUDIO RTP [sofia/external/9999] 10.1.91.58 port 20000 -> 10.1.91.58 port 10000",
+            f"{CALLER_CHANNEL} 2026-12-04 10:30:06.800000 99.00% [INFO] switch_rtp.c:8214 "
+            "Auto Changing audio port from 192.168.2.219:10024 to 222.85.230.212:2111",
+            f"{CALLER_CHANNEL} 2026-12-04 10:30:06.900000 99.00% [DEBUG] switch_rtp.c:8258 "
+            "Correct audio ip/port confirmed.",
+        ])
+        (self.fs / "freeswitch.log").write_text("\n".join(self.switch_lines) + "\n", encoding="utf-8")
+        result = self.trace()
+        fs_logs = result["fsLogs"]
+        messages = [entry["message"] for entry in fs_logs]
+        self.assertTrue(any(
+            message.endswith(
+                "AUDIO RTP [sofia/external/6666@221.13.23.161:5080] 10.1.91.58 port 20044 -> 221.13.21.114 port 10128 codec: 0 ms: 20"
+            )
+            for message in messages
+        ))
+        self.assertIn("c=IN IP4 221.13.21.114", messages)
+        self.assertNotIn(other_channel, json.dumps(fs_logs))
+        self.assertTrue(all(entry["channelId"] in {CALLER_CHANNEL, BOT_CHANNEL} for entry in fs_logs))
+        audio = next(entry for entry in fs_logs if "AUDIO RTP" in entry["message"] and "20044" in entry["message"])
+        self.assertIn("本端 10.1.91.58:20044", audio["description"])
+        self.assertIn("对端 221.13.21.114:10128", audio["description"])
+        self.assertIn("媒体地址", next(entry for entry in fs_logs if entry["message"] == "c=IN IP4 221.13.21.114")["description"])
+        self.assertIn("自动将媒体目标", next(
+            entry for entry in fs_logs if "Auto Changing audio port from" in entry["message"])["description"])
+
+    def test_fs_log_limit_is_reported(self):
+        with patch("call_trace.MAX_FS_LOG_LINES", 1):
+            result = self.trace()
+        self.assertTrue(result["isTruncated"])
+        self.assertTrue(any("FreeSWITCH 原始日志" in warning for warning in result["warnings"]))
+
     def test_input_cannot_select_paths(self):
         for identifier in ["", "../password", "bad\nidentifier", "x" * 257, "00000000-0000-0000-0000-000000000000"]:
             with self.subTest(identifier=identifier), self.assertRaises(ValueError):

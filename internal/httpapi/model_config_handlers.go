@@ -228,6 +228,34 @@ func (s *Server) ListModelTpmEvents(w http.ResponseWriter, r *http.Request, para
 	writeJSON(w, http.StatusOK, api.ModelTpmEventList{Items: items, Total: total, Page: page, PageSize: 10})
 }
 
+// GetModelAccountUsage returns the process-local usage ring, oldest first.
+// An empty list is a valid answer (for example just after a restart).
+func (s *Server) GetModelAccountUsage(w http.ResponseWriter, r *http.Request) {
+	out := api.ModelAccountUsageHistory{
+		WindowSeconds: 2 * 60 * 60,
+		Samples:       []api.ModelAccountUsageSample{},
+	}
+	if s.modelUsage != nil {
+		if window := int(s.modelUsage.Window().Seconds()); window > 0 {
+			out.WindowSeconds = window
+		}
+		for _, sample := range s.modelUsage.Samples() {
+			accounts := make([]api.ModelAccountUsageAccount, 0, len(sample.Accounts))
+			for _, account := range sample.Accounts {
+				accounts = append(accounts, api.ModelAccountUsageAccount{
+					AccountID: account.AccountID, Name: account.Name, KeyHint: account.KeyHint,
+					TpmUsed: account.TPMUsed, TpmLimit: account.TPMLimit,
+					ActiveSessions: account.ActiveSessions, SessionStarts: account.SessionStarts,
+				})
+			}
+			out.Samples = append(out.Samples, api.ModelAccountUsageSample{
+				SampledAt: sample.SampledAt, Accounts: accounts,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) GetModelSettings(w http.ResponseWriter, r *http.Request) {
 	if s.modelConfig == nil {
 		writeError(w, http.StatusServiceUnavailable, CodeStorageDown, "model settings are unavailable", nil)

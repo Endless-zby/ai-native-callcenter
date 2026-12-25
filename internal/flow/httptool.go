@@ -149,6 +149,9 @@ func baseHost(base *url.URL) string {
 // correct, returned as a result. Anything that stops the call from being made
 // or answered is an error.
 func (b *Backend) Call(ctx context.Context, log *slog.Logger, tool Tool, args, slots map[string]any) (Result, error) {
+	if tool.Kind == ToolKindAMap {
+		return b.callAMap(ctx, log, tool, args)
+	}
 	if log == nil {
 		log = b.log
 	}

@@ -31,6 +31,8 @@ type Runtime struct {
 	log     *slog.Logger
 
 	builtins map[string]Tool
+	// mapRoutes is private to this call and keyed by the configured tool.
+	mapRoutes map[string]mapRouteContext
 	// denied is the set of tools this call may never use, whatever the flow's
 	// allowlists say (Deny). Nil on an ordinary call.
 	denied map[string]bool
@@ -724,7 +726,9 @@ func (r *Runtime) OnNoInput() string { return r.engine.OnNoInput() }
 // OnCallerSpoke reports a finished caller utterance by its transcript. An
 // empty one is ignored; words end a run of silence and give the next bot turn
 // a caller to answer (Engine.OnCallerSpoke).
-func (r *Runtime) OnCallerSpoke(transcript string) { r.engine.OnCallerSpoke(transcript) }
+func (r *Runtime) OnCallerSpoke(transcript string) (string, string) {
+	return r.engine.OnCallerSpoke(transcript)
+}
 
 // OnCallerKeyed reports a keypress, which ends a run of silence.
 func (r *Runtime) OnCallerKeyed() { r.engine.OnCallerKeyed() }
@@ -781,6 +785,9 @@ func (r *Runtime) run(ctx context.Context, name string, args map[string]any) (Re
 	}
 	if r.backend == nil {
 		return Result{}, fmt.Errorf("no backend is configured for %s", name)
+	}
+	if tool.Kind == ToolKindAMap {
+		return r.runAMap(ctx, tool, args)
 	}
 	return r.backend.Call(ctx, r.log, tool, args, r.engine.Slots())
 }

@@ -1,0 +1,288 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import type {
+  CallChainAnomaly, CallChainDetail, CallChainEvent, CallChainStats, CallChainSummary,
+} from '@/lib/call-chain'
+import { renderApp } from '@/test/app'
+
+const callId = '0199f3a2-7c41-7d22-9b1e-000000000001'
+const at = '2026-12-23T09:05:53Z'
+
+const summary: CallChainSummary = {
+  callId,
+  startedAt: at,
+  callType: 'INBOUND',
+  fromNumber: '2123',
+  toNumber: '8003',
+  did: '8003',
+  status: 'ANSWERED',
+  outcome: 'AI_HANDLED',
+  isFinished: true,
+  isContained: false,
+  hangupParty: 'CALLER',
+  hangupCause: 'NORMAL_CLEARING',
+  hangupSipStatus: 503,
+  transferAttempted: false,
+  humanAnswered: false,
+  queueWaitSec: 0,
+  botSec: 30,
+  talkSec: 0,
+  totalSec: 30,
+  firstMediaMs: 7204,
+  firstModelReplyMs: 3831,
+  verdict: 'DEGRADED',
+  primaryIssueCode: 'MEDIA_NO_INBOUND_BEFORE_OPENING',
+  primaryIssueText: '首媒体延迟 7.2s，开场白在媒体到达前已播放',
+  primaryProblemStage: 'MEDIA',
+  primaryProblemDomain: 'MEDIA_PATH',
+  primaryUserImpact: 'DEGRADED',
+  primaryConfidence: 'HIGH',
+  abnormalCount: 3,
+  warnCount: 1,
+  errorCount: 2,
+  highestSeverity: 'ERROR',
+  abnormalCodes: ['MEDIA_NO_INBOUND_BEFORE_OPENING', 'MEDIA_FIRST_MEDIA_DELAY', 'AI_PROVIDER_NO_RESPONSE'],
+  abnormalCategories: ['MEDIA', 'AI'],
+  hasUserImpact: true,
+  hasBackofficeImpact: false,
+  dataQuality: 'FULL',
+  eventCount: 5,
+  hasCdr: true,
+  hasRecording: true,
+}
+
+const stats: CallChainStats = {
+  total: 1,
+  verdicts: { DEGRADED: 1 },
+  outcomes: { AI_HANDLED: 1 },
+  hangupParties: { CALLER: 1 },
+  primaryIssues: { MEDIA_NO_INBOUND_BEFORE_OPENING: 1, SIP_UPSTREAM_FAILURE: 1 },
+  anomalyCategories: { MEDIA: 2, AI: 1 },
+  anomalyCodes: { MEDIA_NO_INBOUND_BEFORE_OPENING: 1 },
+  severities: { ERROR: 1 },
+  avgFirstMediaMs: 7204,
+  p95FirstMediaMs: 7204,
+  avgFirstModelMs: 3831,
+  p95FirstModelMs: 3831,
+  avgBotSec: 30,
+  avgTalkSec: 0,
+  avgQueueWaitSec: 0,
+  p95QueueWaitSec: 0,
+  avgTotalSec: 30,
+}
+
+const events: CallChainEvent[] = [
+  {
+    occurredAt: at,
+    stage: 'MEDIA',
+    eventCode: 'OPENING_BEFORE_MEDIA',
+    source: 'AICC',
+    sourceRole: 'AI_UAS',
+    targetRole: 'CALLER',
+    transport: 'RTP',
+  },
+  {
+    occurredAt: '2026-12-23T09:06:00Z',
+    stage: 'MEDIA',
+    eventCode: 'FIRST_MEDIA',
+    source: 'AICC',
+    sourceRole: 'CALLER',
+    targetRole: 'AI_UAS',
+    transport: 'RTP',
+  },
+  {
+    occurredAt: '2026-12-23T09:06:30Z',
+    stage: 'HANGUP',
+    eventCode: 'PARTY_STATE_CHANGED',
+    source: 'FS',
+    sourceRole: 'FS',
+    targetRole: 'AICC',
+    transport: 'ESL',
+    status: 'RELEASED',
+    attributes: { cause: 'NORMAL_TEMPORARY_FAILURE', sipStatus: 503 },
+  },
+]
+
+const anomalies: CallChainAnomaly[] = [
+  {
+    code: 'MEDIA_NO_INBOUND_BEFORE_OPENING',
+    category: 'MEDIA',
+    stage: 'MEDIA',
+    source: 'AICC',
+    severity: 'ERROR',
+    userImpact: 'DEGRADED',
+    occurredAt: at,
+    title: 'Opening before media',
+    summary: 'The opening played before any inbound media.',
+    evidence: { firstMediaMs: 7204 },
+  },
+]
+
+const detail: CallChainDetail = {
+  summary,
+  events,
+  anomalies,
+  portFlow: {
+    rows: [
+      {
+        occurredAt: at,
+        sourceAddress: '192.0.2.1:5060',
+        sourcePort: 5060,
+        direction: 'OUT',
+        destinationAddress: '10.0.0.1:5080',
+        destinationPort: 5080,
+        content: 'INVITE',
+        note: 'SIP INVITE From: <sip:2123@192.0.2.1:5060>',
+      },
+      {
+        occurredAt: at,
+        sourceAddress: '10.0.0.1:20076',
+        sourcePort: 20076,
+        direction: 'IN',
+        destinationAddress: '198.51.100.1:10074',
+        destinationPort: 10074,
+        content: 'RTP (PCMU/G.711U, 20ms)',
+        note: 'FreeSWITCH RTP 端点 10.0.0.1:20076 ↔ 198.51.100.1:10074',
+      },
+    ],
+    warnings: [],
+  },
+}
+
+function backend() {
+  return {
+    handle: ({ path, method }: { path: string; method: string }) => {
+      if (method !== 'GET') return undefined
+      if (path.startsWith('/call-chain/stats')) return stats
+      if (path === `/call-chain/${callId}`) return detail
+      if (path.startsWith('/call-chain')) return { items: [summary], total: 1 }
+      return undefined
+    },
+  }
+}
+
+describe('call-chain overview', () => {
+  it('shows the diagnosis, metrics and share of the current window', async () => {
+    renderApp('/admin/call-chain', backend())
+
+    expect((await screen.findAllByText('AI opening finished, user heard nothing')).length).toBeGreaterThan(0)
+    expect(await screen.findByText(callId)).toBeInTheDocument()
+    expect(screen.getByText('First media 7.2 s')).toBeInTheDocument()
+    expect(screen.getAllByText('Media 7.2 s').length).toBeGreaterThan(0)
+    expect(screen.getByText('Model 3.8 s')).toBeInTheDocument()
+    expect(screen.getByText('AI 00:30 · Human 00:00')).toBeInTheDocument()
+    expect(screen.getAllByText('No transfer').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('User impact').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Errors: 2').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Warnings: 1').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('50% · 1 call').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
+  })
+
+  it('sends verdict, issue and call-id filters to the server', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+    await screen.findAllByText('AI opening finished, user heard nothing')
+
+    fireEvent.change(screen.getByLabelText('Verdict'), { target: { value: 'NO_SERVICE' } })
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.pathname).toBe('/call-chain')
+      expect(url.searchParams.get('verdict')).toBe('NO_SERVICE')
+    })
+
+    fireEvent.change(screen.getByLabelText('Verdict'), { target: { value: '__impact' } })
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.searchParams.get('hasUserImpact')).toBe('true')
+      expect(url.searchParams.get('verdict')).toBeNull()
+    })
+
+    fireEvent.click(screen.getByLabelText('Primary issue'))
+    fireEvent.click(await screen.findByRole('checkbox', {
+      name: 'AI opening finished, user heard nothing',
+    }))
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.searchParams.getAll('primaryIssueCodes'))
+        .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING'])
+      expect(url.searchParams.get('primaryIssueCode')).toBeNull()
+    })
+
+    fireEvent.change(screen.getByPlaceholderText('Caller, callee or call ID'), {
+      target: { value: callId },
+    })
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.searchParams.get('callId')).toBe(callId)
+      expect(url.searchParams.get('number')).toBeNull()
+    })
+  })
+
+  it('sends every selected primary issue and shows the selection count', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+    await screen.findAllByText('AI opening finished, user heard nothing')
+
+    fireEvent.click(screen.getByLabelText('Primary issue'))
+    fireEvent.click(await screen.findByRole('checkbox', {
+      name: 'AI opening finished, user heard nothing',
+    }))
+    fireEvent.click(await screen.findByRole('checkbox', {
+      name: 'Upstream SIP / switch failure',
+    }))
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.searchParams.getAll('primaryIssueCodes'))
+        .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING', 'SIP_UPSTREAM_FAILURE'])
+    })
+    expect(screen.getByLabelText('Primary issue')).toHaveTextContent('2 selected')
+  })
+
+  it('opens the detail page from the time cell', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findAllByText('AI opening finished, user heard nothing')
+
+    await app.user.click(screen.getByTitle(callId))
+    await waitFor(() =>
+      expect(app.router.state.location.pathname).toBe(`/admin/call-chain/${callId}`),
+    )
+  })
+
+  it('filters the list when a primary issue is clicked', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+    const issue = await screen.findByRole('button', {
+      name: 'Filter by AI opening finished, user heard nothing',
+    })
+    fireEvent.click(issue)
+    await waitFor(() => {
+      expect(app.backend.requests.some((request) => {
+        const url = new URL(request.path, 'http://x')
+        return url.pathname === '/call-chain'
+          && url.searchParams.getAll('primaryIssueCodes').includes('MEDIA_NO_INBOUND_BEFORE_OPENING')
+      })).toBe(true)
+    })
+    expect(screen.getByLabelText('Primary issue'))
+      .toHaveTextContent('AI opening finished, user heard nothing')
+  })
+})
+
+describe('call-chain detail', () => {
+  it('shows the primary diagnosis, anomaly evidence, events and the CDR link', async () => {
+    renderApp(`/admin/call-chain/${callId}`, backend())
+
+    expect(await screen.findByText('First media 7.2 s')).toBeInTheDocument()
+    expect(await screen.findByText('All link ports')).toBeInTheDocument()
+    expect(screen.getByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')).toBeInTheDocument()
+    expect(screen.getAllByText('RTP (PCMU/G.711U, 20ms)').length).toBeGreaterThan(0)
+    expect(screen.getByText('Opening before media')).toBeInTheDocument()
+    expect(screen.getByText('The opening played before any inbound media.')).toBeInTheDocument()
+    expect(screen.getByText('NORMAL_TEMPORARY_FAILURE')).toBeInTheDocument()
+    expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'Open CDR, recording and transcript' }))
+      .toHaveAttribute('href', `/admin/cdr/${callId}`)
+    expect(screen.getByText('Inbound')).toBeInTheDocument()
+  })
+})
