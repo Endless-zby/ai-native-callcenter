@@ -283,7 +283,7 @@ function CallChainDetail() {
                 <Td align="right" className="tabular whitespace-nowrap">
                   <span title={row.sourceAddress}>{row.sourcePort}</span>
                 </Td>
-                <Td className="text-center tabular" title={row.direction}>
+                <Td className="text-center tabular">
                   {row.direction === 'IN' ? '←' : '→'}
                 </Td>
                 <Td align="right" className="tabular whitespace-nowrap">
