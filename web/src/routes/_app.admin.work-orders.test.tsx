@@ -14,6 +14,7 @@ const at = '2026-10-20T09:12:00Z'
 function order(n: number, over: Partial<WorkOrder> = {}): WorkOrder {
   return {
     id: id(n), callId: id(100 + n), phoneNumber: `+86138000000${String(n).padStart(2, '0')}`,
+    platformId: '711',
     message: `work order ${n}`, category: 'DELIVERY', status: null,
     taskStatus: 'PENDING_RECEIPT', robotDeliveryStatus: null, createdAt: at, ...over,
   }
@@ -78,6 +79,34 @@ describe('the reconstructed work order list', () => {
     render(() => ({ items: [order(1, { status: null })], total: 1 }))
     await screen.findByText('work order 1')
     expect(screen.queryByRole('button', { name: /claim|release|done|dismiss|edit/i })).toBeNull()
+  })
+
+  it('offers Tasks only when the work order has a platform id and shows the task rows', async () => {
+    const task = {
+      taskId: '2136026271590621184',
+      summary: '0913房送矿泉水',
+      status: 'DONE',
+      users: ['前台工作机', '方忠菊'],
+      createTime: '2026-12-24 17:08:43',
+    }
+    const { api } = render((path) => path.endsWith('/tasks')
+      ? { items: [task] }
+      : { items: [order(1), order(2, { platformId: null })], total: 2 })
+    await screen.findByText('work order 1')
+    const rows = screen.getAllByRole('row')
+    expect(within(rows[1]).getByRole('button', { name: 'Tasks' })).toBeInTheDocument()
+    expect(within(rows[2]).queryByRole('button', { name: 'Tasks' })).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'Platform ID' })).toBeNull()
+
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Tasks' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(await screen.findByText('2136026271590621184')).toBeInTheDocument()
+    expect(screen.getByText('0913房送矿泉水')).toBeInTheDocument()
+    expect(screen.getByText('DONE')).toBeInTheDocument()
+    expect(screen.getByText('前台工作机、方忠菊')).toBeInTheDocument()
+    expect(screen.getByText('2026-12-24 17:08:43')).toBeInTheDocument()
+    expect(api.requests.some((r) =>
+      r.path === `/work-orders/${id(1)}/tasks`)).toBe(true)
   })
 })
 

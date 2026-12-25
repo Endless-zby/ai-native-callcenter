@@ -504,7 +504,7 @@ func run() error {
 	taskSwitch := &scheduledTaskSwitch{}
 	// Work order sync has no switch: every newly generated work-order list
 	// of a call that belongs to a hotel is sent to the hotel's chat API.
-	syncer, err := rclawSyncer(cfg, st, slog.Default())
+	syncer, rclawClient, err := rclawSyncer(cfg, st, slog.Default())
 	if err != nil {
 		return fmt.Errorf("configure RClaw callback sync: %w", err)
 	}
@@ -688,6 +688,7 @@ func run() error {
 				postCallAPI,
 				hotelDelivery,
 				callChain,
+				rclawClient,
 				spa,
 			)
 			return httpapi.New(cfg, deps).Handler()

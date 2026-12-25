@@ -30,6 +30,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/postcall"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
+	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -634,6 +635,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&postcall.Service{},
 		&keenon.Dispatch{},
 		new(store.CallChainStore),
+		&rclaw.Client{},
 		http.NewServeMux(),
 	)
 
