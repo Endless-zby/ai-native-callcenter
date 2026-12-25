@@ -1084,7 +1084,9 @@ func callbackReconciler(cfg config.Config, st *store.Store, numbers *catalog.Ser
 }
 
 func rclawSyncer(cfg config.Config, st *store.Store, log *slog.Logger) (*rclaw.Syncer, *rclaw.Client, error) {
-	client, err := rclaw.NewClient(rclaw.Config{BaseURL: cfg.RClawBaseURL, Log: log})
+	client, err := rclaw.NewClient(rclaw.Config{
+		BaseURL: cfg.RClawBaseURL, TaskToken: cfg.RClawTaskToken, Log: log,
+	})
 	if err != nil {
 		return nil, nil, err
 	}
