@@ -5,6 +5,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
@@ -114,32 +115,52 @@ func decodeScheduledTask(w http.ResponseWriter, r *http.Request) (scheduledtask.
 	if !decode(w, r, &body) {
 		return scheduledtask.Task{}, false
 	}
-	if body.Type != api.ScheduledTaskTypeBOTQUEUEUNAVAILABLE {
+	taskType := scheduledtask.TaskType("")
+	switch body.Type {
+	case api.ScheduledTaskTypeBOTQUEUEUNAVAILABLE:
+		taskType = scheduledtask.TypeBotQueueUnavailable
+	case api.ScheduledTaskTypeCALLCHAINMONITOR:
+		taskType = scheduledtask.TypeCallChainMonitor
+	default:
 		writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "type", Rule: "INVALID_TYPE"})
 		return scheduledtask.Task{}, false
 	}
 	task := scheduledtask.Task{
-		Name:    body.Name,
+		Name: body.Name, Type: taskType,
 		Channel: scheduledtask.Channel(body.Channel), Recipients: body.Recipients,
 		IsEnabled: body.IsEnabled != nil && *body.IsEnabled, ThresholdSec: scheduledtask.DefaultThresholdSec,
 	}
-	if body.FlowID != nil {
-		task.FlowID = *body.FlowID
-	} else if body.DIDID != nil {
-		task.DIDID = *body.DIDID
-	} else {
-		writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "flowId", Rule: "BOT_REQUIRED"})
-		return scheduledtask.Task{}, false
-	}
-	if body.QueueID != nil {
-		if *body.QueueID == uuid.Nil {
-			writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "queueId", Rule: "FALLBACK_QUEUE_MISMATCH"})
+	if task.Type == scheduledtask.TypeBotQueueUnavailable {
+		if body.FlowID != nil {
+			task.FlowID = *body.FlowID
+		} else if body.DIDID != nil {
+			task.DIDID = *body.DIDID
+		} else {
+			writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "flowId", Rule: "BOT_REQUIRED"})
 			return scheduledtask.Task{}, false
 		}
-		task.QueueID = *body.QueueID
+		if body.QueueID != nil {
+			if *body.QueueID == uuid.Nil {
+				writeScheduledTaskError(w, &scheduledtask.ValidationError{Field: "queueId", Rule: "FALLBACK_QUEUE_MISMATCH"})
+				return scheduledtask.Task{}, false
+			}
+			task.QueueID = *body.QueueID
+		}
 	}
 	if body.ThresholdSec != nil {
 		task.ThresholdSec = *body.ThresholdSec
+	}
+	if body.ScanIntervalSec != nil {
+		task.ScanIntervalSec = *body.ScanIntervalSec
+	}
+	if body.Channels != nil {
+		task.Channels = make([]scheduledtask.Channel, 0, len(*body.Channels))
+		for _, channel := range *body.Channels {
+			task.Channels = append(task.Channels, scheduledtask.Channel(channel))
+		}
+	}
+	if body.DSHRecipients != nil {
+		task.DSHRecipients = append([]string(nil), (*body.DSHRecipients)...)
 	}
 	if body.SMSContent != nil {
 		task.SMSContent = *body.SMSContent
@@ -169,15 +190,34 @@ func decodeScheduledTask(w http.ResponseWriter, r *http.Request) (scheduledtask.
 }
 
 func apiScheduledTask(task scheduledtask.Task) api.ScheduledTask {
+	taskType := api.ScheduledTaskTypeBOTQUEUEUNAVAILABLE
+	if task.Type == scheduledtask.TypeCallChainMonitor {
+		taskType = api.ScheduledTaskTypeCALLCHAINMONITOR
+	}
+	channels := make([]api.ScheduledTaskChannel, 0, len(task.Channels))
+	for _, channel := range task.Channels {
+		channels = append(channels, api.ScheduledTaskChannel(channel))
+	}
+	if len(channels) == 0 {
+		channels = []api.ScheduledTaskChannel{api.ScheduledTaskChannel(task.Channel)}
+	}
+	dshRecipients := append([]string{}, task.DSHRecipients...)
 	out := api.ScheduledTask{
-		TaskID: task.ID, Type: api.ScheduledTaskTypeBOTQUEUEUNAVAILABLE, Name: task.Name,
-		QueueID: task.QueueID, QueueIDs: task.QueueIDs, ThresholdSec: task.ThresholdSec, IsEnabled: task.IsEnabled,
-		Channel: api.ScheduledTaskChannel(task.Channel), Recipients: task.Recipients,
+		TaskID: task.ID, Type: taskType, Name: task.Name,
+		QueueIDs: task.QueueIDs, IsEnabled: task.IsEnabled,
+		Channel: api.ScheduledTaskChannel(task.Channel), Channels: channels,
+		Recipients: task.Recipients, DSHRecipients: &dshRecipients,
 		Status: api.ScheduledTaskStatus(task.Status), AvailableAgentCount: task.AvailableAgentCount,
 		LastCheckedAt: task.LastCheckedAt, UnavailableSinceAt: task.UnavailableSinceAt,
 	}
 	if out.QueueIDs == nil {
 		out.QueueIDs = []uuid.UUID{}
+	}
+	if task.Type != scheduledtask.TypeCallChainMonitor {
+		out.QueueID = &task.QueueID
+		out.ThresholdSec = &task.ThresholdSec
+	} else if task.ScanIntervalSec > 0 {
+		out.ScanIntervalSec = &task.ScanIntervalSec
 	}
 	if task.FlowID != uuid.Nil {
 		out.FlowID = &task.FlowID
@@ -188,7 +228,8 @@ func apiScheduledTask(task scheduledtask.Task) api.ScheduledTask {
 	if task.SMSContent != "" {
 		out.SMSContent = &task.SMSContent
 	}
-	if task.Channel == scheduledtask.ChannelDSHWorkbench {
+	if task.Channel == scheduledtask.ChannelDSHWorkbench ||
+		task.Type == scheduledtask.TypeCallChainMonitor && slices.Contains(task.Channels, scheduledtask.ChannelDSHWorkbench) {
 		out.DSHNotification = &api.ScheduledTaskDSHNotification{
 			TargetType: api.ScheduledTaskDSHNotificationTargetType(task.DSHNotification.TargetType),
 		}
@@ -226,6 +267,16 @@ func apiScheduledTaskDeliveries(deliveries []scheduledtask.Delivery) api.Schedul
 		}
 		if delivery.LastError != "" {
 			row.LastError = &delivery.LastError
+		}
+		if delivery.CallID != uuid.Nil {
+			row.CallID = &delivery.CallID
+			row.FromNumber = &delivery.FromNumber
+			row.ToNumber = &delivery.ToNumber
+			row.AnomalySeverity = &delivery.AnomalySeverity
+			row.AnomalyCode = &delivery.AnomalyCode
+			row.AnomalyTitle = &delivery.AnomalyTitle
+			row.AnomalySummary = &delivery.AnomalySummary
+			row.AnomalyOccurredAt = delivery.AnomalyOccurredAt
 		}
 		items = append(items, row)
 	}

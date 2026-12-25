@@ -63,6 +63,11 @@ func (sms *SMS) ContentFits(content string) bool {
 	return utf8.RuneCountInString(sms.sign)+utf8.RuneCountInString(content) <= MaxSMSContentLength
 }
 
+// MaxContentRunes is the room left for a message after the configured sign.
+func (sms *SMS) MaxContentRunes() int {
+	return max(MaxSMSContentLength-utf8.RuneCountInString(sms.sign), 0)
+}
+
 type tokenRequest struct {
 	APIKey    string `json:"apikey"`
 	Time      int64  `json:"time"`

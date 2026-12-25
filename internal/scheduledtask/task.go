@@ -20,7 +20,19 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/tasknotify"
 )
 
-const DefaultThresholdSec = 1800
+const (
+	DefaultThresholdSec    = 1800
+	DefaultScanIntervalSec = 300
+	MinScanIntervalSec     = 60
+	MaxScanIntervalSec     = 86400
+)
+
+type TaskType string
+
+const (
+	TypeBotQueueUnavailable TaskType = "BOT_QUEUE_UNAVAILABLE"
+	TypeCallChainMonitor    TaskType = "CALL_CHAIN_MONITOR"
+)
 
 type Channel string
 
@@ -38,6 +50,7 @@ const (
 	StatusUnknown      Status = "UNKNOWN"
 	StatusAvailable    Status = "AVAILABLE"
 	StatusUnavailable  Status = "UNAVAILABLE"
+	StatusActive       Status = "ACTIVE"
 )
 
 type DeliveryStatus string
@@ -67,21 +80,26 @@ type Task struct {
 	ID                  uuid.UUID
 	Revision            int64
 	Name                string
+	Type                TaskType
 	DIDID               uuid.UUID
 	FlowID              uuid.UUID
 	QueueID             uuid.UUID
 	QueueIDs            []uuid.UUID
 	ThresholdSec        int
+	ScanIntervalSec     int
 	IsEnabled           bool
 	Window              *Window
 	Channel             Channel
+	Channels            []Channel
 	Recipients          []string
+	DSHRecipients       []string
 	SMSContent          string
 	DSHNotification     tasknotify.DSHNotification
 	Status              Status
 	AvailableAgentCount *int
 	UnavailableSinceAt  *time.Time
 	LastCheckedAt       *time.Time
+	ScanCursorAt        *time.Time
 	HasAlerted          bool
 }
 
@@ -110,7 +128,26 @@ type Delivery struct {
 	ProviderMessageID  string
 	SMSContent         string
 	DSHNotification    tasknotify.DSHNotification
+	CallID             uuid.UUID
+	FromNumber         string
+	ToNumber           string
+	AnomalySeverity    string
+	AnomalyCode        string
+	AnomalyTitle       string
+	AnomalySummary     string
+	AnomalyOccurredAt  *time.Time
 	LastError          string
+}
+
+type CallChainFinding struct {
+	CallID     uuid.UUID
+	FromNumber string
+	ToNumber   string
+	Severity   string
+	Code       string
+	Title      string
+	Summary    string
+	OccurredAt time.Time
 }
 
 type Store interface {
@@ -123,6 +160,7 @@ type Store interface {
 	EnqueueTest(context.Context, uuid.UUID, int64, []Delivery, time.Time) error
 	Claim(context.Context, time.Time, []uuid.UUID) (Delivery, error)
 	Finish(context.Context, Delivery) error
+	ScanCallChain(context.Context, Task, time.Time, time.Time, func([]CallChainFinding) []Delivery) (Task, error)
 }
 
 type Catalog interface {
@@ -191,6 +229,10 @@ func (s *Service) Create(ctx context.Context, task Task) (Task, error) {
 	if err := s.validate(ctx, &task); err != nil {
 		return Task{}, err
 	}
+	if task.Type == TypeCallChainMonitor && task.IsEnabled {
+		now := time.Now().UTC()
+		task.LastCheckedAt, task.ScanCursorAt = &now, &now
+	}
 	return s.store.Create(ctx, task)
 }
 
@@ -219,11 +261,34 @@ func (s *Service) Test(ctx context.Context, id uuid.UUID) ([]Delivery, error) {
 		return nil, ErrNotFound
 	}
 	task := tasks[index]
+	if task.Type == TypeCallChainMonitor {
+		for _, channel := range task.Channels {
+			if s.channels[channel] == nil {
+				return nil, &ValidationError{Field: "channel", Rule: "CHANNEL_NOT_CONFIGURED"}
+			}
+		}
+		if slices.Contains(task.Channels, ChannelDSHWorkbench) {
+			if err := validateDSHNotification(&task, task.DSHRecipients, "dshRecipients"); err != nil {
+				return nil, err
+			}
+		}
+		now := time.Now().UTC()
+		finding := CallChainFinding{
+			CallID: uuid.Must(uuid.NewV7()), FromNumber: "13800000000", ToNumber: "95001",
+			Severity: "WARN", Code: "TEST_NOTIFICATION", Title: "测试通知",
+			Summary: "这是一条测试通知，请忽略。", OccurredAt: now,
+		}
+		deliveries := s.newCallChainDeliveries(task, []CallChainFinding{finding}, now, true)
+		if err := s.store.EnqueueTest(ctx, id, task.Revision, deliveries, now); err != nil {
+			return nil, err
+		}
+		return deliveries, nil
+	}
 	if s.channels[task.Channel] == nil {
 		return nil, &ValidationError{Field: "channel", Rule: "CHANNEL_NOT_CONFIGURED"}
 	}
 	if task.Channel == ChannelDSHWorkbench {
-		if err := validateDSHNotification(&task); err != nil {
+		if err := validateDSHNotification(&task, task.Recipients, "recipients"); err != nil {
 			return nil, err
 		}
 	}
@@ -246,6 +311,20 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 	if task.Name == "" || utf8.RuneCountInString(task.Name) > 80 || strings.ContainsRune(task.Name, 0) {
 		return &ValidationError{Field: "name", Rule: "INVALID_NAME"}
 	}
+	if task.Type == "" {
+		task.Type = TypeBotQueueUnavailable
+	}
+	switch task.Type {
+	case TypeBotQueueUnavailable:
+		return s.validateBotQueueTask(ctx, task)
+	case TypeCallChainMonitor:
+		return s.validateCallChainTask(task)
+	default:
+		return &ValidationError{Field: "type", Rule: "INVALID_TYPE"}
+	}
+}
+
+func (s *Service) validateBotQueueTask(ctx context.Context, task *Task) error {
 	if task.ThresholdSec < 60 || task.ThresholdSec > 86400 {
 		return &ValidationError{Field: "thresholdSec", Rule: "OUT_OF_RANGE"}
 	}
@@ -271,7 +350,7 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 		task.SMSContent = ""
 	}
 	if task.Channel == ChannelDSHWorkbench {
-		if err := validateDSHNotification(task); err != nil {
+		if err := validateDSHNotification(task, task.Recipients, "recipients"); err != nil {
 			return err
 		}
 	} else {
@@ -280,23 +359,15 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 	if task.IsEnabled && s.channels[task.Channel] == nil {
 		return &ValidationError{Field: "channel", Rule: "CHANNEL_NOT_CONFIGURED"}
 	}
-	if len(task.Recipients) < 1 || len(task.Recipients) > 10 {
-		return &ValidationError{Field: "recipients", Rule: "OUT_OF_RANGE"}
+	recipients, err := normalizeRecipients(task.Recipients, task.Channel, "recipients")
+	if err != nil {
+		return err
 	}
-	seen := make(map[string]bool, len(task.Recipients))
-	for index, recipient := range task.Recipients {
-		recipient = strings.TrimSpace(recipient)
-		if task.Channel == ChannelSMS {
-			recipient = strings.TrimPrefix(recipient, "+86")
-			if !mobile.MatchString(recipient) {
-				return &ValidationError{Field: "recipients", Rule: "INVALID_MOBILE_NUMBER"}
-			}
-		}
-		if recipient == "" || utf8.RuneCountInString(recipient) > 120 || strings.ContainsRune(recipient, 0) || seen[recipient] {
-			return &ValidationError{Field: "recipients", Rule: "INVALID_RECIPIENTS"}
-		}
-		task.Recipients[index], seen[recipient] = recipient, true
-	}
+	task.Recipients = recipients
+	task.Channels = []Channel{task.Channel}
+	task.DSHRecipients = nil
+	task.ScanIntervalSec = 0
+	task.ScanCursorAt = nil
 	task.Status = StatusDisabled
 	if task.IsEnabled {
 		task.Status = StatusUnknown
@@ -313,7 +384,99 @@ func (s *Service) validate(ctx context.Context, task *Task) error {
 	return nil
 }
 
-func validateDSHNotification(task *Task) error {
+func (s *Service) validateCallChainTask(task *Task) error {
+	if task.ScanIntervalSec == 0 {
+		task.ScanIntervalSec = DefaultScanIntervalSec
+	}
+	if task.ScanIntervalSec < MinScanIntervalSec || task.ScanIntervalSec > MaxScanIntervalSec {
+		return &ValidationError{Field: "scanIntervalSec", Rule: "OUT_OF_RANGE"}
+	}
+	channels := task.Channels
+	if len(channels) == 0 && task.Channel != "" {
+		channels = []Channel{task.Channel}
+	}
+	ordered := make([]Channel, 0, 2)
+	for _, channel := range channels {
+		if channel != ChannelSMS && channel != ChannelDSHWorkbench {
+			return &ValidationError{Field: "channels", Rule: "INVALID_CHANNEL"}
+		}
+		if !slices.Contains(ordered, channel) {
+			ordered = append(ordered, channel)
+		}
+	}
+	if len(ordered) == 0 {
+		return &ValidationError{Field: "channels", Rule: "INVALID_CHANNEL"}
+	}
+	task.Channels, task.Channel = ordered, ordered[0]
+	task.DIDID, task.FlowID, task.QueueID, task.QueueIDs = uuid.Nil, uuid.Nil, uuid.Nil, nil
+	task.ThresholdSec, task.ScanCursorAt, task.Window = 0, nil, nil
+	task.SMSContent = ""
+
+	hasSMS := slices.Contains(ordered, ChannelSMS)
+	hasDSH := slices.Contains(ordered, ChannelDSHWorkbench)
+	if hasSMS {
+		recipients, err := normalizeRecipients(task.Recipients, ChannelSMS, "recipients")
+		if err != nil {
+			return err
+		}
+		task.Recipients = recipients
+	} else {
+		if len(task.Recipients) != 0 {
+			return &ValidationError{Field: "recipients", Rule: "INVALID_RECIPIENTS"}
+		}
+		task.Recipients = nil
+	}
+	if hasDSH {
+		recipients, err := normalizeRecipients(task.DSHRecipients, ChannelDSHWorkbench, "dshRecipients")
+		if err != nil {
+			return err
+		}
+		task.DSHRecipients = recipients
+		task.DSHNotification.Title, task.DSHNotification.Text = "", ""
+		if err := validateDSHNotification(task, task.DSHRecipients, "dshRecipients"); err != nil {
+			return err
+		}
+	} else {
+		task.DSHRecipients = nil
+		task.DSHNotification = tasknotify.DSHNotification{}
+	}
+	if task.IsEnabled {
+		for _, channel := range task.Channels {
+			if s.channels[channel] == nil {
+				return &ValidationError{Field: "channels", Rule: "CHANNEL_NOT_CONFIGURED"}
+			}
+		}
+	}
+	task.Status = StatusDisabled
+	if task.IsEnabled {
+		task.Status = StatusActive
+	}
+	return nil
+}
+
+func normalizeRecipients(recipients []string, channel Channel, field string) ([]string, error) {
+	if len(recipients) < 1 || len(recipients) > 10 {
+		return nil, &ValidationError{Field: field, Rule: "OUT_OF_RANGE"}
+	}
+	seen := make(map[string]bool, len(recipients))
+	normalized := make([]string, len(recipients))
+	for index, recipient := range recipients {
+		recipient = strings.TrimSpace(recipient)
+		if channel == ChannelSMS {
+			recipient = strings.TrimPrefix(recipient, "+86")
+			if !mobile.MatchString(recipient) {
+				return nil, &ValidationError{Field: field, Rule: "INVALID_MOBILE_NUMBER"}
+			}
+		}
+		if recipient == "" || utf8.RuneCountInString(recipient) > 120 || strings.ContainsRune(recipient, 0) || seen[recipient] {
+			return nil, &ValidationError{Field: field, Rule: "INVALID_RECIPIENTS"}
+		}
+		normalized[index], seen[recipient] = recipient, true
+	}
+	return normalized, nil
+}
+
+func validateDSHNotification(task *Task, recipients []string, recipientField string) error {
 	options := &task.DSHNotification
 	options.ChannelCode = strings.TrimSpace(options.ChannelCode)
 	if !options.IsChannelCodeValid() {
@@ -328,13 +491,13 @@ func validateDSHNotification(task *Task) error {
 		strings.ContainsRune(options.Title, 0) || strings.ContainsRune(options.Text, 0) {
 		return &ValidationError{Field: "dshNotification", Rule: "INVALID_DSH_NOTIFICATION"}
 	}
-	if options.TargetType == tasknotify.DSHTargetAll && (len(task.Recipients) != 1 || task.Recipients[0] != "ALL") {
-		return &ValidationError{Field: "recipients", Rule: "INVALID_RECIPIENTS"}
+	if options.TargetType == tasknotify.DSHTargetAll && (len(recipients) != 1 || recipients[0] != "ALL") {
+		return &ValidationError{Field: recipientField, Rule: "INVALID_RECIPIENTS"}
 	}
 	if options.TargetType == tasknotify.DSHTargetUser {
-		for _, recipient := range task.Recipients {
+		for _, recipient := range recipients {
 			if _, err := options.UserID(strings.TrimSpace(recipient)); err != nil {
-				return &ValidationError{Field: "recipients", Rule: "INVALID_DSH_UID"}
+				return &ValidationError{Field: recipientField, Rule: "INVALID_DSH_UID"}
 			}
 		}
 	}

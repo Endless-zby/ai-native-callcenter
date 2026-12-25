@@ -645,7 +645,7 @@ type ScheduledTask struct {
 	Revision            int64              `json:"revision"`
 	Name                string             `json:"name"`
 	DidID               *uuid.UUID         `json:"didId"`
-	QueueID             uuid.UUID          `json:"queueId"`
+	QueueID             *uuid.UUID         `json:"queueId"`
 	ThresholdSec        int32              `json:"thresholdSec"`
 	IsEnabled           bool               `json:"isEnabled"`
 	Window              []byte             `json:"window"`
@@ -661,6 +661,11 @@ type ScheduledTask struct {
 	QueueIds            []uuid.UUID        `json:"queueIds"`
 	SmsContent          string             `json:"smsContent"`
 	DshNotification     []byte             `json:"dshNotification"`
+	TaskType            string             `json:"taskType"`
+	Channels            []string           `json:"channels"`
+	ScanIntervalSec     *int32             `json:"scanIntervalSec"`
+	ScanCursorAt        pgtype.Timestamptz `json:"scanCursorAt"`
+	DshRecipients       []string           `json:"dshRecipients"`
 }
 
 type ScheduledTaskDelivery struct {
@@ -684,6 +689,14 @@ type ScheduledTaskDelivery struct {
 	LastError          string             `json:"lastError"`
 	SmsContent         string             `json:"smsContent"`
 	DshNotification    []byte             `json:"dshNotification"`
+	CallID             *uuid.UUID         `json:"callId"`
+	FromNumber         string             `json:"fromNumber"`
+	ToNumber           string             `json:"toNumber"`
+	AnomalySeverity    string             `json:"anomalySeverity"`
+	AnomalyCode        string             `json:"anomalyCode"`
+	AnomalyTitle       string             `json:"anomalyTitle"`
+	AnomalySummary     string             `json:"anomalySummary"`
+	AnomalyOccurredAt  pgtype.Timestamptz `json:"anomalyOccurredAt"`
 }
 
 type SeqBlock struct {

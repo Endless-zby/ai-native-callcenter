@@ -2644,16 +2644,16 @@ export interface webhooks {
 export interface components {
     schemas: {
         /**
-         * @description The condition the task monitors.
+         * @description The condition the task monitors. BOT_QUEUE_UNAVAILABLE watches agents in a bot flow's fallback queues. CALL_CHAIN_MONITOR incrementally scans call-chain warnings and errors.
          * @enum {string}
          */
-        ScheduledTaskType: "BOT_QUEUE_UNAVAILABLE";
+        ScheduledTaskType: "BOT_QUEUE_UNAVAILABLE" | "CALL_CHAIN_MONITOR";
         /**
          * @description SMS uses the configured SMS platform. WEBHOOK posts an alert to the configured notification endpoint. DSH_WORKBENCH calls the configured MCP server's voice_notify tool.
          * @enum {string}
          */
         ScheduledTaskChannel: "SMS" | "WEBHOOK" | "DSH_WORKBENCH";
-        /** @description DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server. */
+        /** @description DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. For CALL_CHAIN_MONITOR, the notification title and body are generated from the call-chain anomaly, so title and text are ignored. The MCP credential stays on the server. */
         ScheduledTaskDshNotification: {
             /**
              * @description USER sends to raw numeric employee UIDs, rendered as uid_hotel_channelCode at the MCP boundary. DEPARTMENT sends to exact department names including descendants. ALL sends to everyone in the selected hotel channel and requires recipients to be exactly [ALL]. Each user or department has its own delivery record; avoid overlapping departments.
@@ -2671,7 +2671,7 @@ export interface components {
          * @description The latest observation of a scheduled task.
          * @enum {string}
          */
-        ScheduledTaskStatus: "DISABLED" | "OUTSIDE_HOURS" | "UNKNOWN" | "AVAILABLE" | "UNAVAILABLE";
+        ScheduledTaskStatus: "DISABLED" | "OUTSIDE_HOURS" | "UNKNOWN" | "AVAILABLE" | "UNAVAILABLE" | "ACTIVE";
         /**
          * @description The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
          * @enum {string}
@@ -2686,7 +2686,7 @@ export interface components {
             /** @description Exclusive local end in HH:mm, different from startTime. */
             endTime: string;
         };
-        /** @description Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients. */
+        /** @description Create or update a scheduled monitor. BOT_QUEUE_UNAVAILABLE watches the union of eligible agents in the bot flow's enabled inbound fallback queues; provide flowId, or didId for compatibility with older clients. CALL_CHAIN_MONITOR scans call-chain anomalies incrementally using scanIntervalSec and sends through one or both of SMS and DSH_WORKBENCH. */
         ScheduledTaskWrite: {
             /** @description Task name. */
             name: string;
@@ -2709,22 +2709,32 @@ export interface components {
              */
             queueId?: string;
             /**
-             * @description How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
+             * @description BOT_QUEUE_UNAVAILABLE only: how long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.
              * @default 1800
              */
             thresholdSec?: number;
+            /**
+             * @description CALL_CHAIN_MONITOR only: seconds between incremental scans of the call chain. Omit to use 300 seconds.
+             * @default 300
+             */
+            scanIntervalSec?: number;
             /**
              * @description Whether monitoring is enabled. Omit to create a disabled task.
              * @default false
              */
             isEnabled?: boolean;
             window?: components["schemas"]["ScheduledTaskWindow"];
+            /** @description Legacy single-channel selector. A CALL_CHAIN_MONITOR task uses channels; set channel to the first selected channel for compatibility. */
             channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description Notification channels selected for a CALL_CHAIN_MONITOR task. SMS and DSH_WORKBENCH may be selected together. A legacy task uses [channel]; omit this field there. */
+            channels?: components["schemas"]["ScheduledTaskChannel"][];
             /** @description Optional literal SMS body for alerts and test notifications. An empty value uses the default message. The final body, including any configured signature, can contain at most 300 characters. */
             smsContent?: string;
             dshNotification?: components["schemas"]["ScheduledTaskDshNotification"];
-            /** @description SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool. */
+            /** @description For BOT_QUEUE_UNAVAILABLE, SMS recipients are mainland China mobile numbers, webhook recipients are destination identifiers, and DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). For CALL_CHAIN_MONITOR, recipients are the SMS audience and must be empty when SMS is not selected; the DSH audience is dshRecipients. DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool. */
             recipients: string[];
+            /** @description CALL_CHAIN_MONITOR DSH_WORKBENCH audience: raw numeric employee UIDs up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). Required when DSH_WORKBENCH is selected; unused by legacy tasks, which keep their audience in recipients. */
+            dshRecipients?: string[];
         };
         /** @description Configured task and its latest observation. */
         ScheduledTask: {
@@ -2745,22 +2755,29 @@ export interface components {
             /**
              * Format: uuid
              * @deprecated
-             * @description The first queue in the monitored set, retained for older clients.
+             * @description The first queue in the monitored set, retained for older clients. Absent for CALL_CHAIN_MONITOR.
              */
-            queueId: string;
+            queueId?: string;
             /** @description Distinct fallback queue IDs in the task's latest stored observation or configuration. */
             queueIds: string[];
-            /** @description Seconds without available agents required before alerting. */
-            thresholdSec: number;
+            /** @description Seconds without available agents required before alerting. Absent for CALL_CHAIN_MONITOR. */
+            thresholdSec?: number;
+            /** @description CALL_CHAIN_MONITOR: seconds between incremental scans. */
+            scanIntervalSec?: number;
             /** @description Whether monitoring is enabled. */
             isEnabled: boolean;
             window?: components["schemas"]["ScheduledTaskWindow"];
+            /** @description Legacy single-channel selector; for CALL_CHAIN_MONITOR, the first selected channel. */
             channel: components["schemas"]["ScheduledTaskChannel"];
+            /** @description Channels selected by this task. A legacy task reports [channel]. */
+            channels: components["schemas"]["ScheduledTaskChannel"][];
             /** @description The custom SMS body, when configured. */
             smsContent?: string;
             dshNotification?: components["schemas"]["ScheduledTaskDshNotification"];
-            /** @description SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType. */
+            /** @description For BOT_QUEUE_UNAVAILABLE, SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType. For CALL_CHAIN_MONITOR, the SMS audience, empty when SMS is not selected. */
             recipients: string[];
+            /** @description CALL_CHAIN_MONITOR DSH_WORKBENCH audience. Empty for legacy tasks. */
+            dshRecipients?: string[];
             /**
              * Format: uuid
              * @description Scheduled task identifier.
@@ -2776,7 +2793,7 @@ export interface components {
             unavailableSinceAt?: string;
             /**
              * Format: date-time
-             * @description When the task was last checked.
+             * @description When the task was last checked, or last scanned for CALL_CHAIN_MONITOR.
              */
             lastCheckedAt?: string;
         };
@@ -2816,6 +2833,28 @@ export interface components {
             providerMessageId?: string;
             /** @description A stable failure code with an optional provider return code. */
             lastError?: string;
+            /**
+             * Format: uuid
+             * @description CALL_CHAIN_MONITOR: the call whose anomaly caused the notification.
+             */
+            callId?: string;
+            /** @description CALL_CHAIN_MONITOR: the caller number. */
+            fromNumber?: string;
+            /** @description CALL_CHAIN_MONITOR: the callee number. */
+            toNumber?: string;
+            /** @description CALL_CHAIN_MONITOR: the anomaly severity (WARN, ERROR, or CRITICAL). */
+            anomalySeverity?: string;
+            /** @description CALL_CHAIN_MONITOR: the stable anomaly code. */
+            anomalyCode?: string;
+            /** @description CALL_CHAIN_MONITOR: the human-readable anomaly type. */
+            anomalyTitle?: string;
+            /** @description CALL_CHAIN_MONITOR: the anomaly reason. */
+            anomalySummary?: string;
+            /**
+             * Format: date-time
+             * @description CALL_CHAIN_MONITOR: when the anomaly occurred.
+             */
+            anomalyOccurredAt?: string;
         };
         /** @description Recent task deliveries, newest first. */
         ScheduledTaskDeliveryList: {

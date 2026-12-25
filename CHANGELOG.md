@@ -9,6 +9,13 @@ carries the one-line installer's files.
 
 ### Added
 
+- Scheduled tasks can monitor the call chain. A `CALL_CHAIN_MONITOR` task
+  incrementally scans `WARN`, `ERROR`, and `CRITICAL` anomalies at a
+  configurable interval, sends through SMS and DSH workbench (both selectable),
+  and records one delivery per selected channel and recipient with the caller,
+  callee, call ID, issue type, and reason. A finding is delivered once for a
+  task even when the call-chain importer rebuilds the call. Full configuration
+  and the API example are in `docs/scheduled-task-notifications.md`.
 - Finished AI calls are reconciled against their callback records by a durable
   background job. It reads the published flow and final transcript, uses
   `qwen-plus` with the first enabled Qwen model account to identify missing

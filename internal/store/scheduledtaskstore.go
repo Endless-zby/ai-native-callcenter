@@ -57,12 +57,8 @@ func (s *ScheduledTaskStore) Create(ctx context.Context, task scheduledtask.Task
 }
 
 func (s *ScheduledTaskStore) Update(ctx context.Context, task scheduledtask.Task) (scheduledtask.Task, error) {
-	input, err := scheduledTaskParams(task)
-	if err != nil {
-		return scheduledtask.Task{}, err
-	}
 	var updated scheduledtask.Task
-	err = txFor(ctx, s.pool, func(transaction *queries.Queries) error {
+	err := txFor(ctx, s.pool, func(transaction *queries.Queries) error {
 		current, err := lockScheduledTask(ctx, transaction, task.ID)
 		if err != nil {
 			return err
@@ -82,6 +78,20 @@ func (s *ScheduledTaskStore) Update(ctx context.Context, task scheduledtask.Task
 				return err
 			}
 			updated, err = scheduledTaskFrom(row)
+			return err
+		}
+		if task.Type == scheduledtask.TypeCallChainMonitor {
+			if task.IsEnabled && (!previous.IsEnabled || previous.Type != task.Type) {
+				now := time.Now().UTC()
+				task.LastCheckedAt, task.ScanCursorAt = &now, &now
+			} else {
+				task.LastCheckedAt, task.ScanCursorAt = previous.LastCheckedAt, previous.ScanCursorAt
+			}
+		} else {
+			task.LastCheckedAt, task.ScanCursorAt = nil, nil
+		}
+		input, err := scheduledTaskParams(task)
+		if err != nil {
 			return err
 		}
 		row, err := transaction.UpdateScheduledTask(ctx, queries.UpdateScheduledTaskParams(input))
@@ -105,6 +115,66 @@ func (s *ScheduledTaskStore) Delete(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+func (s *ScheduledTaskStore) ScanCallChain(ctx context.Context, task scheduledtask.Task, checkedAt, cursorTo time.Time, build func([]scheduledtask.CallChainFinding) []scheduledtask.Delivery) (scheduledtask.Task, error) {
+	var updated scheduledtask.Task
+	err := txFor(ctx, s.pool, func(transaction *queries.Queries) error {
+		row, err := lockScheduledTask(ctx, transaction, task.ID)
+		if err != nil {
+			return err
+		}
+		if row.Revision != task.Revision {
+			return scheduledtask.ErrConflict
+		}
+		current, err := scheduledTaskFrom(row)
+		if err != nil {
+			return err
+		}
+		if current.Type != scheduledtask.TypeCallChainMonitor || !current.IsEnabled {
+			return scheduledtask.ErrConflict
+		}
+		from := cursorTo
+		if row.ScanCursorAt.Valid {
+			from = row.ScanCursorAt.Time
+		}
+		var findings []scheduledtask.CallChainFinding
+		if cursorTo.After(from) {
+			rows, err := transaction.ListCallChainAnomaliesForTask(ctx, queries.ListCallChainAnomaliesForTaskParams{
+				FromAt: stamp(from), ToAt: stamp(cursorTo), TaskID: task.ID,
+			})
+			if err != nil {
+				return err
+			}
+			findings = make([]scheduledtask.CallChainFinding, 0, len(rows))
+			for _, finding := range rows {
+				findings = append(findings, scheduledtask.CallChainFinding{
+					CallID: finding.CallID, FromNumber: finding.FromNumber, ToNumber: finding.ToNumber,
+					Severity: finding.Severity, Code: finding.Code, Title: finding.Title,
+					Summary: finding.Summary, OccurredAt: finding.OccurredAt.Time,
+				})
+			}
+		}
+		if err := insertScheduledTaskDeliveries(ctx, transaction, build(findings)); err != nil {
+			return err
+		}
+		affected, err := transaction.SetScheduledTaskScan(ctx, queries.SetScheduledTaskScanParams{
+			ID: task.ID, Revision: task.Revision, CheckedAt: stamp(checkedAt), CursorAt: stamp(cursorTo),
+		})
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return scheduledtask.ErrConflict
+		}
+		scanned, err := transaction.LockScheduledTask(ctx, task.ID)
+		if err != nil {
+			return err
+		}
+		updated, err = scheduledTaskFrom(scanned)
+		return err
+	})
+	return updated, err
+}
+
 func (s *ScheduledTaskStore) Observe(ctx context.Context, task scheduledtask.Task, previousCheckedAt *time.Time, cancelPriorAlerts bool, deliveries []scheduledtask.Delivery) error {
 	var available *int32
 	if task.AvailableAgentCount != nil {
@@ -115,7 +185,7 @@ func (s *ScheduledTaskStore) Observe(ctx context.Context, task scheduledtask.Tas
 		affected, err := transaction.ObserveScheduledTask(ctx, queries.ObserveScheduledTaskParams{
 			ID:                  task.ID,
 			Revision:            task.Revision,
-			QueueID:             task.QueueID,
+			QueueID:             scheduledTaskUUID(task.QueueID),
 			QueueIds:            scheduledTaskQueueIDs(task.QueueIDs),
 			Status:              string(task.Status),
 			AvailableAgentCount: available,
@@ -249,6 +319,14 @@ func insertScheduledTaskDeliveries(ctx context.Context, transaction *queries.Que
 			UnavailableSinceAt: scheduledTaskStamp(delivery.UnavailableSinceAt),
 			IsTest:             delivery.IsTest,
 			CreatedAt:          stamp(delivery.CreatedAt),
+			CallID:             scheduledTaskUUID(delivery.CallID),
+			FromNumber:         delivery.FromNumber,
+			ToNumber:           delivery.ToNumber,
+			AnomalySeverity:    delivery.AnomalySeverity,
+			AnomalyCode:        delivery.AnomalyCode,
+			AnomalyTitle:       delivery.AnomalyTitle,
+			AnomalySummary:     delivery.AnomalySummary,
+			AnomalyOccurredAt:  scheduledTaskStamp(delivery.AnomalyOccurredAt),
 		})
 		if err != nil {
 			return err
@@ -258,6 +336,12 @@ func insertScheduledTaskDeliveries(ctx context.Context, transaction *queries.Que
 }
 
 func scheduledTaskParams(task scheduledtask.Task) (queries.InsertScheduledTaskParams, error) {
+	if task.Type == "" {
+		task.Type = scheduledtask.TypeBotQueueUnavailable
+	}
+	if len(task.Channels) == 0 && task.Channel != "" {
+		task.Channels = []scheduledtask.Channel{task.Channel}
+	}
 	options, err := json.Marshal(task.DSHNotification)
 	if err != nil {
 		return queries.InsertScheduledTaskParams{}, fmt.Errorf("encode scheduled task DSH notification: %w", err)
@@ -269,17 +353,23 @@ func scheduledTaskParams(task scheduledtask.Task) (queries.InsertScheduledTaskPa
 	return queries.InsertScheduledTaskParams{
 		ID:              task.ID,
 		Name:            task.Name,
+		TaskType:        string(task.Type),
 		DidID:           scheduledTaskUUID(task.DIDID),
 		FlowID:          scheduledTaskUUID(task.FlowID),
-		QueueID:         task.QueueID,
+		QueueID:         scheduledTaskUUID(task.QueueID),
 		QueueIds:        scheduledTaskQueueIDs(task.QueueIDs),
 		ThresholdSec:    int32(task.ThresholdSec),
 		IsEnabled:       task.IsEnabled,
 		Window:          window,
 		Channel:         string(task.Channel),
-		Recipients:      task.Recipients,
+		Channels:        scheduledTaskChannels(task.Channels),
+		Recipients:      scheduledTaskStrings(task.Recipients),
+		DshRecipients:   scheduledTaskStrings(task.DSHRecipients),
 		SmsContent:      task.SMSContent,
 		DshNotification: options,
+		ScanIntervalSec: scheduledTaskScanInterval(task.ScanIntervalSec),
+		LastCheckedAt:   scheduledTaskStamp(task.LastCheckedAt),
+		ScanCursorAt:    scheduledTaskStamp(task.ScanCursorAt),
 		Status:          string(task.Status),
 	}, nil
 }
@@ -287,11 +377,13 @@ func scheduledTaskParams(task scheduledtask.Task) (queries.InsertScheduledTaskPa
 func sameScheduledTaskConfig(previous, next scheduledtask.Task) bool {
 	sameWindow := previous.Window == nil && next.Window == nil ||
 		previous.Window != nil && next.Window != nil && *previous.Window == *next.Window
-	return sameWindow && previous.IsEnabled == next.IsEnabled && previous.DIDID == next.DIDID &&
+	return sameWindow && previous.Type == next.Type && previous.IsEnabled == next.IsEnabled && previous.DIDID == next.DIDID &&
 		previous.FlowID == next.FlowID && previous.QueueID == next.QueueID &&
 		slices.Equal(previous.QueueIDs, next.QueueIDs) && previous.ThresholdSec == next.ThresholdSec &&
-		previous.Channel == next.Channel && previous.SMSContent == next.SMSContent && previous.DSHNotification == next.DSHNotification &&
-		slices.Equal(previous.Recipients, next.Recipients)
+		previous.ScanIntervalSec == next.ScanIntervalSec &&
+		previous.Channel == next.Channel && slices.Equal(previous.Channels, next.Channels) &&
+		previous.SMSContent == next.SMSContent && previous.DSHNotification == next.DSHNotification &&
+		slices.Equal(previous.Recipients, next.Recipients) && slices.Equal(previous.DSHRecipients, next.DSHRecipients)
 }
 
 func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
@@ -312,19 +404,23 @@ func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
 		ID:                  row.ID,
 		Revision:            row.Revision,
 		Name:                row.Name,
-		QueueID:             row.QueueID,
+		Type:                scheduledtask.TaskType(row.TaskType),
 		QueueIDs:            row.QueueIds,
 		ThresholdSec:        int(row.ThresholdSec),
+		ScanIntervalSec:     int32Value(row.ScanIntervalSec),
 		IsEnabled:           row.IsEnabled,
 		Window:              window,
 		Channel:             scheduledtask.Channel(row.Channel),
+		Channels:            scheduledTaskChannelsFrom(row.Channels),
 		Recipients:          row.Recipients,
+		DSHRecipients:       row.DshRecipients,
 		SMSContent:          row.SmsContent,
 		DSHNotification:     options,
 		Status:              scheduledtask.Status(row.Status),
 		AvailableAgentCount: available,
 		UnavailableSinceAt:  timeOrNil(row.UnavailableSinceAt),
 		LastCheckedAt:       timeOrNil(row.LastCheckedAt),
+		ScanCursorAt:        timeOrNil(row.ScanCursorAt),
 		HasAlerted:          row.HasAlerted,
 	}
 	if row.DidID != nil {
@@ -332,6 +428,9 @@ func scheduledTaskFrom(row queries.ScheduledTask) (scheduledtask.Task, error) {
 	}
 	if row.FlowID != nil {
 		task.FlowID = *row.FlowID
+	}
+	if row.QueueID != nil {
+		task.QueueID = *row.QueueID
 	}
 	return task, nil
 }
@@ -361,7 +460,66 @@ func scheduledTaskDeliveryFrom(row queries.ScheduledTaskDelivery) (scheduledtask
 		NextAttemptAt:      row.NextAttemptAt.Time,
 		ProviderMessageID:  row.ProviderMessageID,
 		LastError:          row.LastError,
+		CallID:             uuidValue(row.CallID),
+		FromNumber:         row.FromNumber,
+		ToNumber:           row.ToNumber,
+		AnomalySeverity:    row.AnomalySeverity,
+		AnomalyCode:        row.AnomalyCode,
+		AnomalyTitle:       row.AnomalyTitle,
+		AnomalySummary:     row.AnomalySummary,
+		AnomalyOccurredAt:  timeOrNil(row.AnomalyOccurredAt),
 	}, nil
+}
+
+func scheduledTaskChannels(channels []scheduledtask.Channel) []string {
+	if channels == nil {
+		return []string{}
+	}
+	out := make([]string, len(channels))
+	for index, channel := range channels {
+		out[index] = string(channel)
+	}
+	return out
+}
+
+func scheduledTaskChannelsFrom(channels []string) []scheduledtask.Channel {
+	if channels == nil {
+		return nil
+	}
+	out := make([]scheduledtask.Channel, len(channels))
+	for index, channel := range channels {
+		out[index] = scheduledtask.Channel(channel)
+	}
+	return out
+}
+
+func scheduledTaskStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
+}
+
+func scheduledTaskScanInterval(seconds int) *int32 {
+	if seconds <= 0 {
+		return nil
+	}
+	value := int32(seconds)
+	return &value
+}
+
+func int32Value(value *int32) int {
+	if value == nil {
+		return 0
+	}
+	return int(*value)
+}
+
+func uuidValue(value *uuid.UUID) uuid.UUID {
+	if value == nil {
+		return uuid.Nil
+	}
+	return *value
 }
 
 func scheduledTaskStamp(at *time.Time) pgtype.Timestamptz {

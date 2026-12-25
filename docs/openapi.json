@@ -53,7 +53,7 @@
   "tags": [
     {
       "name": "scheduled-tasks",
-      "description": "Scheduled monitoring of bot handover queues and notification deliveries."
+      "description": "Scheduled monitoring of bot handover queues and call-chain anomalies, plus their notification deliveries."
     },
     {
       "name": "auth",
@@ -10478,9 +10478,10 @@
     "schemas": {
       "ScheduledTaskType": {
         "type": "string",
-        "description": "The condition the task monitors.",
+        "description": "The condition the task monitors. BOT_QUEUE_UNAVAILABLE watches agents in a bot flow's fallback queues. CALL_CHAIN_MONITOR incrementally scans call-chain warnings and errors.",
         "enum": [
-          "BOT_QUEUE_UNAVAILABLE"
+          "BOT_QUEUE_UNAVAILABLE",
+          "CALL_CHAIN_MONITOR"
         ]
       },
       "ScheduledTaskChannel": {
@@ -10494,7 +10495,7 @@
       },
       "ScheduledTaskDshNotification": {
         "type": "object",
-        "description": "DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. The MCP credential stays on the server.",
+        "description": "DSH workbench notification options. DSH_WORKBENCH sends as SYSTEM to the hotel channel selected by channelCode. A channel code is required when saving or testing a DSH task; legacy tasks may omit it until configured. For CALL_CHAIN_MONITOR, the notification title and body are generated from the call-chain anomaly, so title and text are ignored. The MCP credential stays on the server.",
         "additionalProperties": false,
         "required": ["targetType"],
         "properties": {
@@ -10529,7 +10530,8 @@
           "OUTSIDE_HOURS",
           "UNKNOWN",
           "AVAILABLE",
-          "UNAVAILABLE"
+          "UNAVAILABLE",
+          "ACTIVE"
         ]
       },
       "ScheduledTaskDeliveryStatus": {
@@ -10574,7 +10576,7 @@
       },
       "ScheduledTaskWrite": {
         "type": "object",
-        "description": "Monitor the union of eligible agents in the bot flow's enabled inbound fallback queues. Provide flowId, or didId for compatibility with older clients.",
+        "description": "Create or update a scheduled monitor. BOT_QUEUE_UNAVAILABLE watches the union of eligible agents in the bot flow's enabled inbound fallback queues; provide flowId, or didId for compatibility with older clients. CALL_CHAIN_MONITOR scans call-chain anomalies incrementally using scanIntervalSec and sends through one or both of SMS and DSH_WORKBENCH.",
         "additionalProperties": false,
         "required": [
           "name",
@@ -10611,10 +10613,17 @@
           },
           "thresholdSec": {
             "type": "integer",
-            "description": "How long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.",
+            "description": "BOT_QUEUE_UNAVAILABLE only: how long the queue must have no available agents, in seconds. Starts at the first confirmed observation. Omit to use 1800 seconds.",
             "minimum": 60,
             "maximum": 86400,
             "default": 1800
+          },
+          "scanIntervalSec": {
+            "type": "integer",
+            "description": "CALL_CHAIN_MONITOR only: seconds between incremental scans of the call chain. Omit to use 300 seconds.",
+            "minimum": 60,
+            "maximum": 86400,
+            "default": 300
           },
           "isEnabled": {
             "type": "boolean",
@@ -10625,7 +10634,18 @@
             "$ref": "#/components/schemas/ScheduledTaskWindow"
           },
           "channel": {
+            "description": "Legacy single-channel selector. A CALL_CHAIN_MONITOR task uses channels; set channel to the first selected channel for compatibility.",
             "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "channels": {
+            "type": "array",
+            "description": "Notification channels selected for a CALL_CHAIN_MONITOR task. SMS and DSH_WORKBENCH may be selected together. A legacy task uses [channel]; omit this field there.",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTaskChannel"
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
           },
           "smsContent": {
             "type": "string",
@@ -10637,14 +10657,27 @@
           },
           "recipients": {
             "type": "array",
-            "description": "SMS recipients are mainland China mobile numbers. Webhook recipients are destination identifiers. DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool.",
+            "description": "For BOT_QUEUE_UNAVAILABLE, SMS recipients are mainland China mobile numbers, webhook recipients are destination identifiers, and DSH recipients are raw numeric employee UIDs of up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). For CALL_CHAIN_MONITOR, recipients are the SMS audience and must be empty when SMS is not selected; the DSH audience is dshRecipients. DSH requires dshNotification.channelCode; the backend constructs uid_hotel_channelCode for the MCP tool.",
             "items": {
               "type": "string",
               "description": "Phone number or gateway destination.",
               "minLength": 1,
               "maxLength": 120
             },
-            "minItems": 1,
+            "minItems": 0,
+            "maxItems": 10,
+            "uniqueItems": true
+          },
+          "dshRecipients": {
+            "type": "array",
+            "description": "CALL_CHAIN_MONITOR DSH_WORKBENCH audience: raw numeric employee UIDs up to 60 digits (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). Required when DSH_WORKBENCH is selected; unused by legacy tasks, which keep their audience in recipients.",
+            "items": {
+              "type": "string",
+              "description": "Employee UID, department name, or ALL.",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "minItems": 0,
             "maxItems": 10,
             "uniqueItems": true
           }
@@ -10657,14 +10690,13 @@
         "required": [
           "name",
           "type",
-          "queueId",
           "queueIds",
           "channel",
+          "channels",
           "recipients",
           "taskId",
           "status",
-          "isEnabled",
-          "thresholdSec"
+          "isEnabled"
         ],
         "properties": {
           "name": {
@@ -10689,7 +10721,7 @@
           },
           "queueId": {
             "type": "string",
-            "description": "The first queue in the monitored set, retained for older clients.",
+            "description": "The first queue in the monitored set, retained for older clients. Absent for CALL_CHAIN_MONITOR.",
             "deprecated": true,
             "format": "uuid"
           },
@@ -10704,7 +10736,13 @@
           },
           "thresholdSec": {
             "type": "integer",
-            "description": "Seconds without available agents required before alerting.",
+            "description": "Seconds without available agents required before alerting. Absent for CALL_CHAIN_MONITOR.",
+            "minimum": 60,
+            "maximum": 86400
+          },
+          "scanIntervalSec": {
+            "type": "integer",
+            "description": "CALL_CHAIN_MONITOR: seconds between incremental scans.",
             "minimum": 60,
             "maximum": 86400
           },
@@ -10716,7 +10754,18 @@
             "$ref": "#/components/schemas/ScheduledTaskWindow"
           },
           "channel": {
+            "description": "Legacy single-channel selector; for CALL_CHAIN_MONITOR, the first selected channel.",
             "$ref": "#/components/schemas/ScheduledTaskChannel"
+          },
+          "channels": {
+            "type": "array",
+            "description": "Channels selected by this task. A legacy task reports [channel].",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledTaskChannel"
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
           },
           "smsContent": {
             "type": "string",
@@ -10728,14 +10777,27 @@
           },
           "recipients": {
             "type": "array",
-            "description": "SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType.",
+            "description": "For BOT_QUEUE_UNAVAILABLE, SMS mobile numbers, webhook destination identifiers, raw DSH employee UIDs, exact department names, or [ALL], according to the channel and dshNotification.targetType. For CALL_CHAIN_MONITOR, the SMS audience, empty when SMS is not selected.",
             "items": {
               "type": "string",
               "description": "Phone number or gateway destination.",
               "minLength": 1,
               "maxLength": 120
             },
-            "minItems": 1,
+            "minItems": 0,
+            "maxItems": 10,
+            "uniqueItems": true
+          },
+          "dshRecipients": {
+            "type": "array",
+            "description": "CALL_CHAIN_MONITOR DSH_WORKBENCH audience. Empty for legacy tasks.",
+            "items": {
+              "type": "string",
+              "description": "Employee UID, department name, or ALL.",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "minItems": 0,
             "maxItems": 10,
             "uniqueItems": true
           },
@@ -10759,7 +10821,7 @@
           },
           "lastCheckedAt": {
             "type": "string",
-            "description": "When the task was last checked.",
+            "description": "When the task was last checked, or last scanned for CALL_CHAIN_MONITOR.",
             "format": "date-time"
           }
         }
@@ -10845,6 +10907,42 @@
           "lastError": {
             "type": "string",
             "description": "A stable failure code with an optional provider return code."
+          },
+          "callId": {
+            "type": "string",
+            "description": "CALL_CHAIN_MONITOR: the call whose anomaly caused the notification.",
+            "format": "uuid"
+          },
+          "fromNumber": {
+            "type": "string",
+            "description": "CALL_CHAIN_MONITOR: the caller number.",
+            "maxLength": 120
+          },
+          "toNumber": {
+            "type": "string",
+            "description": "CALL_CHAIN_MONITOR: the callee number.",
+            "maxLength": 120
+          },
+          "anomalySeverity": {
+            "type": "string",
+            "description": "CALL_CHAIN_MONITOR: the anomaly severity (WARN, ERROR, or CRITICAL)."
+          },
+          "anomalyCode": {
+            "type": "string",
+            "description": "CALL_CHAIN_MONITOR: the stable anomaly code."
+          },
+          "anomalyTitle": {
+            "type": "string",
+            "description": "CALL_CHAIN_MONITOR: the human-readable anomaly type."
+          },
+          "anomalySummary": {
+            "type": "string",
+            "description": "CALL_CHAIN_MONITOR: the anomaly reason."
+          },
+          "anomalyOccurredAt": {
+            "type": "string",
+            "description": "CALL_CHAIN_MONITOR: when the anomaly occurred.",
+            "format": "date-time"
           }
         }
       },

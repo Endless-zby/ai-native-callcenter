@@ -1,8 +1,73 @@
 # Scheduled task notifications
 
-Queue availability tasks use a durable delivery queue. Each task selects one
-channel: `SMS`, `WEBHOOK`, or `DSH_WORKBENCH`. Existing SMS tasks keep their
-configuration and history when the application migrates the database.
+Scheduled tasks use a durable delivery queue. There are two task types:
+
+- `BOT_QUEUE_UNAVAILABLE` watches the agents in a bot flow's enabled inbound
+  fallback queues. Each task selects one channel: `SMS`, `WEBHOOK`, or
+  `DSH_WORKBENCH`.
+- `CALL_CHAIN_MONITOR` scans the call-chain read model for warnings and errors.
+  It selects one or both of `SMS` and `DSH_WORKBENCH`.
+
+Existing SMS tasks keep their configuration and history when the application
+migrates the database.
+
+## Call-chain monitoring
+
+A call-chain task scans `call_chain_summary` and `call_chain_anomalies` in
+increments. The scan interval (`scanIntervalSec`, 60 to 86400 seconds, default
+300) is set on the task; the background worker checks due tasks once a minute.
+`lastCheckedAt` records the last scan. The task starts at enable time, so it
+does not replay the historical call chain on creation, and enabling a disabled
+task starts a new window.
+
+An incremental scan reads summaries whose `updated_at` advanced within the
+task's interval. The cursor keeps one minute of overlap, and a delivery row is
+the durable deduplication record: one finding (`taskId`, `callId`,
+`anomalyCode`, `anomalyOccurredAt`) produces at most one delivery for a
+selected channel and recipient, even when a later call-chain rebuild recreates
+the anomaly. Only `WARN`, `ERROR`, and `CRITICAL` anomalies produce
+notifications; informational findings are ignored.
+
+An alert contains the caller, callee, call ID, error type, code, and reason.
+The server renders the SMS body for the channel's configured signature and
+trims the reason when needed to stay within the platform limit. For DSH, the
+title and body are generated from the same fields; `dshNotification.title` and
+`dshNotification.text` are not used by a call-chain task. The delivery history
+keeps the call and anomaly snapshot, the channel, recipient, status, attempts,
+provider message ID, and last error.
+
+Channels are multi-select. For a call-chain task:
+
+- `channels` lists the selected channels, and `channel` mirrors the first one
+  for clients that still read the legacy field.
+- `recipients` is the SMS audience. It is empty when SMS is not selected.
+- `dshRecipients` is the DSH audience. `dshNotification.channelCode` and
+  `dshNotification.targetType` describe the destination; `USER` requires raw
+  employee UIDs, `DEPARTMENT` requires exact department names, and `ALL`
+  requires exactly `[ALL]`.
+- `window` is not used by a call-chain task, and `thresholdSec` is absent.
+
+For example:
+
+```json
+{
+  "name": "通话链路监听任务",
+  "type": "CALL_CHAIN_MONITOR",
+  "isEnabled": true,
+  "channel": "SMS",
+  "channels": ["SMS", "DSH_WORKBENCH"],
+  "scanIntervalSec": 300,
+  "recipients": ["13800138000"],
+  "dshRecipients": ["2078974"],
+  "dshNotification": { "targetType": "USER", "channelCode": "10190" }
+}
+```
+
+The test-notification endpoint sends a synthetic warning through every
+selected channel and recipient. It is rate-limited to one request per minute
+per task by the same rule as the other task types. Existing queue-availability
+tasks, including DSH tasks that keep their audience in `recipients`, are
+unchanged.
 
 ## DSH workbench
 
@@ -110,4 +175,7 @@ not advertise an idempotency key, so replay could notify people twice.
 Migration 59 adds the channel and notification snapshots. Rolling it back removes
 DSH tasks (including their history) and DSH delivery records before restoring the
 old channel constraints. Tasks that still use SMS or webhook keep their other
-delivery records.
+delivery records. Migration 72 adds the call-chain task fields, channels,
+call-chain delivery snapshots, and the durable deduplication index; rolling it
+back removes call-chain tasks and their deliveries before restoring the
+queue-task schema.

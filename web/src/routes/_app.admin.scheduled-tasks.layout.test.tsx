@@ -33,6 +33,7 @@ const task: ScheduledTask = {
   queueId,
   queueIds: [queueId, otherQueueId],
   channel: 'SMS',
+  channels: ['SMS'],
   recipients: ['13800138000'],
   smsContent: savedSmsContent,
   thresholdSec: 1800,
@@ -218,7 +219,7 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
   const title = asciiRun(200, 5)
   const text = asciiRun(2000, 6)
   const workbenchTask: ScheduledTask = {
-    ...task, flowId, channel: 'DSH_WORKBENCH', recipients: ['2078974'],
+    ...task, flowId, channel: 'DSH_WORKBENCH', channels: ['DSH_WORKBENCH'], recipients: ['2078974'],
     smsContent: undefined, dshNotification: { targetType: 'USER', channelCode: '10190', title, text },
   }
   const { user, backend } = renderApp('/admin/scheduled-tasks', {
@@ -295,6 +296,88 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
       name: workbenchTask.name, type: 'BOT_QUEUE_UNAVAILABLE', flowId,
       thresholdSec: 1800, channel: 'SMS', isEnabled: true,
       recipients: ['13800138000'], window: workbenchTask.window,
+    },
+  })
+})
+
+layoutTest('call-chain monitoring task and delivery history', async (ctx) => {
+  const caller = asciiRun(120, 8)
+  const callee = asciiRun(120, 9)
+  const chainTask: ScheduledTask = {
+    taskId: id('21'),
+    name: 'Chain watcher',
+    type: 'CALL_CHAIN_MONITOR',
+    queueIds: [],
+    channel: 'SMS',
+    channels: ['SMS', 'DSH_WORKBENCH'],
+    recipients: ['13800138000'],
+    dshRecipients: ['2078974'],
+    dshNotification: { targetType: 'USER', channelCode: '10190' },
+    scanIntervalSec: 300,
+    isEnabled: true,
+    status: 'ACTIVE',
+    lastCheckedAt: at,
+  }
+  const chainDelivery: ScheduledTaskDelivery = {
+    deliveryId: id('22'),
+    channel: 'SMS',
+    recipient: '13800138000',
+    isTest: false,
+    status: 'FAILED',
+    attempts: 1,
+    createdAt: at,
+    updatedAt: at,
+    callId: id('23'),
+    fromNumber: caller,
+    toNumber: callee,
+    anomalySeverity: 'ERROR',
+    anomalyCode: 'SIP_UPSTREAM_FAILURE',
+    anomalyTitle: asciiRun(80, 10),
+    anomalySummary: asciiRun(600, 11),
+    lastError: asciiRun(200, 12),
+  }
+  const { user, backend } = renderApp('/admin/scheduled-tasks', {
+    handle: ({ path, method }) => {
+      if (method === 'GET') {
+        if (path === '/scheduled-tasks') {
+          return { items: [chainTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        }
+        if (path === '/flows' || path === '/dids' || path === '/queues') return { items: [] }
+        if (path === `/scheduled-tasks/${chainTask.taskId}/deliveries`) return { items: [chainDelivery] }
+      }
+      if (method === 'POST' && path === '/scheduled-tasks') return chainTask
+      return undefined
+    },
+  })
+  const t = i18n.t.bind(i18n)
+  await screen.findByText(chainTask.name)
+  await screen.findByText(t('scheduledTasks.types.CALL_CHAIN_MONITOR'))
+  await user.click(screen.getByRole('button', { name: t('scheduledTasks.history') }))
+  await screen.findByText(t('scheduledTasks.callDirection', { caller, callee }))
+  await screen.findByText(chainDelivery.callId!)
+  await screen.findByText(chainDelivery.anomalySummary!)
+  await expectLayout(ctx)
+
+  await user.click(screen.getByRole('button', { name: t('scheduledTasks.add') }))
+  const form = within(await screen.findByRole('dialog'))
+  await user.type(form.getByLabelText(t('scheduledTasks.name')), 'All-channel chain')
+  await user.selectOptions(form.getByRole('combobox', { name: t('scheduledTasks.type') }), 'CALL_CHAIN_MONITOR')
+  expect(form.queryByRole('combobox', { name: t('scheduledTasks.flow') })).toBeNull()
+  expect(form.getByRole<HTMLInputElement>('spinbutton', { name: t('scheduledTasks.scanInterval') }).value).toBe('5')
+  await user.click(form.getByRole('checkbox', { name: t('scheduledTasks.channels.DSH_WORKBENCH') }))
+  await user.type(form.getByRole('textbox', { name: t('scheduledTasks.smsRecipients') }), '13800138000')
+  await user.type(form.getByRole('textbox', { name: t('scheduledTasks.dshChannelCode') }), '10190')
+  await user.type(form.getByRole('textbox', { name: t('scheduledTasks.dshUserUids') }), '2078974')
+  await expectLayout(ctx)
+  await user.click(form.getByRole('button', { name: t('common.save') }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(backend.commands).toContainEqual({
+    method: 'POST', path: '/scheduled-tasks',
+    body: {
+      name: 'All-channel chain', type: 'CALL_CHAIN_MONITOR', isEnabled: false,
+      channel: 'SMS', channels: ['SMS', 'DSH_WORKBENCH'], scanIntervalSec: 300,
+      recipients: ['13800138000'], dshRecipients: ['2078974'],
+      dshNotification: { targetType: 'USER', channelCode: '10190' },
     },
   })
 })

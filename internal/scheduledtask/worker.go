@@ -33,10 +33,13 @@ func (s *Service) Run(ctx context.Context, switchEpoch func() uint64, log *slog.
 	check := func() {
 		observed.Store(nil)
 		pass, cancel := context.WithTimeout(ctx, 40*time.Second)
-		defer cancel()
 		checked := s.check(pass, time.Now().UTC(), switchEpoch, previousEpoch, log)
+		cancel()
 		previousEpoch = checked.epoch
 		observed.Store(&checked)
+		scanCtx, scanCancel := context.WithTimeout(ctx, 40*time.Second)
+		s.scanCallChain(scanCtx, time.Now().UTC(), log)
+		scanCancel()
 	}
 	check()
 	go s.runDeliveries(ctx, func() []uuid.UUID {
@@ -69,6 +72,9 @@ func (s *Service) check(ctx context.Context, now time.Time, switchEpoch func() u
 	sameEpoch := epoch != 0 && previousEpoch == epoch
 	result := checkedTasks{epoch: epoch}
 	for _, task := range tasks {
+		if task.Type == TypeCallChainMonitor {
+			continue
+		}
 		period, isOpen := task.Window.period(now)
 		var observation *botObservation
 		if task.IsEnabled && isOpen && switchEpoch() == epoch {
@@ -107,6 +113,41 @@ func (s *Service) check(ctx context.Context, now time.Time, switchEpoch func() u
 		}
 	}
 	return result
+}
+
+// scanCallChain looks for call-chain anomalies that appeared since each task's
+// previous successful scan. The summary's updated_at is the cursor: a call is
+// rebuilt whenever its events or CDR change, so new anomalies are picked up
+// even when their occurred_at is earlier than the previous scan. Deliveries
+// are the durable deduplication record for a task, call, anomaly and channel.
+func (s *Service) scanCallChain(ctx context.Context, now time.Time, log *slog.Logger) {
+	tasks, err := s.store.List(ctx)
+	if err != nil {
+		log.WarnContext(ctx, "could not read scheduled tasks for call-chain scanning", "error", err)
+		return
+	}
+	for _, task := range tasks {
+		if task.Type != TypeCallChainMonitor || !task.IsEnabled {
+			continue
+		}
+		interval := time.Duration(task.ScanIntervalSec) * time.Second
+		if interval <= 0 {
+			continue
+		}
+		if task.LastCheckedAt != nil && now.Sub(*task.LastCheckedAt) < interval {
+			continue
+		}
+		cursorTo := now.Add(-callChainCursorOverlap)
+		_, err := s.store.ScanCallChain(ctx, task, now, cursorTo, func(findings []CallChainFinding) []Delivery {
+			return s.newCallChainDeliveries(task, findings, now, false)
+		})
+		if err != nil {
+			if !errors.Is(err, ErrConflict) && !errors.Is(err, ErrNotFound) && ctx.Err() == nil {
+				log.WarnContext(ctx, "could not scan call chain for scheduled task", "taskId", task.ID, "error", err)
+			}
+			continue
+		}
+	}
 }
 
 type botObservation struct {

@@ -41,3 +41,18 @@ api POST /calls request-property-pattern-added added the pattern `^[0-9a-fA-F]{8
 # 2026-12-16 — New flows require the hotel's platform ID. Existing flows can
 # continue to run with an unbound platform ID and can be bound by editing them.
 api POST /flows new-required-request-property added the new required request property `platformId`
+#
+# 2026-12-25 — CALL_CHAIN_MONITOR tasks have no fallback queue or unavailability
+# threshold, and a DSH-only call-chain task has no SMS recipient list. Those
+# legacy fields keep their old shape on BOT_QUEUE_UNAVAILABLE tasks; a client
+# that reads a call-chain row has to select its fields by type. `channels` and
+# `scanIntervalSec` are the new type's fields.
+api GET /scheduled-tasks response-property-became-optional the response property `items/items/queueId` became optional for the status `200`
+api GET /scheduled-tasks response-property-became-optional the response property `items/items/thresholdSec` became optional for the status `200`
+api GET /scheduled-tasks response-property-min-items-decreased the `items/items/recipients` response property's minItems was decreased from `1` to `0` for the response status `200`
+api POST /scheduled-tasks response-property-became-optional the response property `queueId` became optional for the status `201`
+api POST /scheduled-tasks response-property-became-optional the response property `thresholdSec` became optional for the status `201`
+api POST /scheduled-tasks response-property-min-items-decreased the `recipients` response property's minItems was decreased from `1` to `0` for the response status `201`
+api PUT /scheduled-tasks/{taskId} response-property-became-optional the response property `queueId` became optional for the status `200`
+api PUT /scheduled-tasks/{taskId} response-property-became-optional the response property `thresholdSec` became optional for the status `200`
+api PUT /scheduled-tasks/{taskId} response-property-min-items-decreased the `recipients` response property's minItems was decreased from `1` to `0` for the response status `200`
