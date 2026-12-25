@@ -70,7 +70,7 @@ func TestSyncSkipsWithoutCompleteContext(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.reason+tc.ledger.cdr.CallType, func(t *testing.T) {
 			s := &Syncer{ledger: tc.ledger}
-			if _, result, reason, _, _ := s.deliver(t.Context(), uuid.New()); result != "SKIPPED" || reason != tc.reason {
+			if _, result, reason, _, _, _ := s.deliver(t.Context(), uuid.New()); result != "SKIPPED" || reason != tc.reason {
 				t.Fatalf("result = %s, %s", result, reason)
 			}
 		})
@@ -111,9 +111,9 @@ func TestDeliverSendsTheWorkOrderRowsAndCountsThem(t *testing.T) {
 		},
 		client: client,
 	}
-	count, result, reason, taskIDs, _ := s.deliver(t.Context(), uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d"))
-	if count != 2 || result != "SUCCEEDED" || reason != "" || len(taskIDs) != 2 {
-		t.Fatalf("deliver = count %d, result %q, reason %q, tasks %v", count, result, reason, taskIDs)
+	count, result, reason, taskIDs, _, httpStatus := s.deliver(t.Context(), uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d"))
+	if count != 2 || result != "SUCCEEDED" || reason != "" || len(taskIDs) != 2 || httpStatus != http.StatusOK {
+		t.Fatalf("deliver = count %d, result %q, reason %q, tasks %v, status %d", count, result, reason, taskIDs, httpStatus)
 	}
 	content := sent.AdditionalMessages[0].Content
 	if !strings.Contains(content, `"message":"1. send water\n2. fix the AC"`) {
@@ -124,24 +124,29 @@ func TestDeliverSendsTheWorkOrderRowsAndCountsThem(t *testing.T) {
 func TestSyncRecord(t *testing.T) {
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
 	for _, tc := range []struct {
-		name      string
-		count     int
-		result    string
-		reason    string
-		taskIDs   []string
-		wantLevel string
-		wantTask  string
+		name       string
+		count      int
+		result     string
+		reason     string
+		taskIDs    []string
+		httpStatus int
+		wantLevel  string
+		wantTask   string
 	}{
-		{"skipped", 0, "SKIPPED", "NO_WORK_ORDERS", nil, "INFO", ""},
-		{"created as many tasks as needs", 2, "SUCCEEDED", "", []string{"1", "2"}, "INFO", "1, 2"},
-		{"fewer tasks than needs", 2, "SUCCEEDED", "", []string{"1"}, "WARN", "1"},
-		{"unknown", 2, "UNKNOWN", "REQUEST", nil, "WARN", ""},
+		{"skipped without a request", 0, "SKIPPED", "NO_WORK_ORDERS", nil, 0, "WARN", ""},
+		{"200 created as many tasks as needs", 2, "SUCCEEDED", "", []string{"1", "2"}, 200, "INFO", "1, 2"},
+		{"200 fewer tasks than needs", 2, "SUCCEEDED", "", []string{"1"}, 200, "INFO", "1"},
+		{"200 task not created", 2, "FAILED", "TASK_NOT_CREATED", nil, 200, "INFO", ""},
+		{"200 unknown answer", 2, "UNKNOWN", "NO_TASK_RECEIPT", nil, 200, "INFO", ""},
+		{"other 2xx is warning", 2, "SUCCEEDED", "", []string{"1", "2"}, 201, "WARN", "1, 2"},
+		{"500 is warning", 2, "UNKNOWN", "HTTP 500", nil, 500, "WARN", ""},
+		{"transport failure is warning", 2, "UNKNOWN", "REQUEST", nil, 0, "WARN", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var output bytes.Buffer
 			s := &Syncer{log: slog.New(slog.NewJSONHandler(&output, nil))}
 
-			s.record(callID, tc.count, tc.result, tc.reason, tc.taskIDs, "c-1")
+			s.record(callID, tc.count, tc.result, tc.reason, tc.taskIDs, "c-1", tc.httpStatus)
 
 			var got struct {
 				Msg            string `json:"msg"`
@@ -150,6 +155,7 @@ func TestSyncRecord(t *testing.T) {
 				WorkOrderCount int    `json:"workOrderCount"`
 				TaskIDCount    int    `json:"taskIdCount"`
 				TaskID         string `json:"taskId"`
+				HTTPStatus     int    `json:"httpStatus"`
 				ConversationID string `json:"conversationId"`
 				Result         string `json:"result"`
 				Reason         string `json:"reason"`
@@ -160,6 +166,9 @@ func TestSyncRecord(t *testing.T) {
 			if got.Msg != "RClaw callback sync" || got.CallID != callID.String() || got.Level != tc.wantLevel ||
 				got.WorkOrderCount != tc.count || got.TaskIDCount != len(tc.taskIDs) || got.TaskID != tc.wantTask ||
 				got.ConversationID != "c-1" || got.Result != tc.result || got.Reason != tc.reason {
+				t.Fatalf("log = %+v", got)
+			}
+			if got.HTTPStatus != tc.httpStatus {
 				t.Fatalf("log = %+v", got)
 			}
 		})

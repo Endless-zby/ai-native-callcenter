@@ -140,7 +140,7 @@ func TestChatRequestAndTaskReceipts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, sent, header := chatClient(t, func(*http.Request) (*http.Response, error) { return tc.reply, nil })
-			ids, conversationID, result, reason := client.submit(t.Context(), testCallID, testPlatform, testRoom, testMessage)
+			ids, conversationID, result, reason, _ := client.submit(t.Context(), testCallID, testPlatform, testRoom, testMessage)
 			if result != "SUCCEEDED" || reason != "" || !reflect.DeepEqual(ids, tc.wantID) || conversationID == "" {
 				t.Fatalf("submit = %q %q %q %q", ids, conversationID, result, reason)
 			}
@@ -191,35 +191,37 @@ func jsonQuote(s string) string {
 func TestChatOutcomes(t *testing.T) {
 	for _, tc := range []struct {
 		name, result, reason string
+		wantStatus           int
 		reply                func(*http.Request) (*http.Response, error)
 	}{
-		{"http error", "UNKNOWN", "HTTP 500", func(*http.Request) (*http.Response, error) {
+		{"http error", "UNKNOWN", "HTTP 500", 500, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(500, `{"error":"boom"}`), nil
 		}},
-		{"transport error", "UNKNOWN", "REQUEST", func(*http.Request) (*http.Response, error) {
+		{"transport error", "UNKNOWN", "REQUEST", 0, func(*http.Request) (*http.Response, error) {
 			return nil, context.DeadlineExceeded
 		}},
-		{"answer without a task", "UNKNOWN", "NO_TASK_RECEIPT", func(*http.Request) (*http.Response, error) {
+		{"answer without a task", "UNKNOWN", "NO_TASK_RECEIPT", 200, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(200, `{"answer":"已为您登记"}`), nil
 		}},
-		{"task not created", "FAILED", "TASK_NOT_CREATED", func(*http.Request) (*http.Response, error) {
+		{"task not created", "FAILED", "TASK_NOT_CREATED", 200, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(200, `{"id":"1","status":"failed"}`), nil
 		}},
-		{"one of two created", "SUCCEEDED", "", func(*http.Request) (*http.Response, error) {
+		{"one of two created", "SUCCEEDED", "", 200, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(200, `[{"id":"1","status":"created"},{"id":"2","status":"failed"}]`), nil
 		}},
-		{"stream without message_end", "UNKNOWN", "STREAM_INCOMPLETE", func(*http.Request) (*http.Response, error) {
+		{"stream without message_end", "UNKNOWN", "STREAM_INCOMPLETE", 200, func(*http.Request) (*http.Response, error) {
 			return sseResponse(`{"event":"message","answer":"{\"id\":\"1\",\"status\":\"created\"}"}`), nil
 		}},
-		{"stream error", "UNKNOWN", "STREAM_ERROR", func(*http.Request) (*http.Response, error) {
+		{"stream error", "UNKNOWN", "STREAM_ERROR", 200, func(*http.Request) (*http.Response, error) {
 			return sseResponse("event: error", `{"event":"error","message":"boom"}`), nil
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, _, _ := chatClient(t, tc.reply)
-			ids, _, result, reason := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
-			if result != tc.result || reason != tc.reason {
-				t.Fatalf("submit = %q %q %q, want %q %q", ids, result, reason, tc.result, tc.reason)
+			ids, _, result, reason, status := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+			if result != tc.result || reason != tc.reason || status != tc.wantStatus {
+				t.Fatalf("submit = %q %q %q status %d, want %q %q status %d",
+					ids, result, reason, status, tc.result, tc.reason, tc.wantStatus)
 			}
 			if (len(ids) > 0) != (result == "SUCCEEDED") {
 				t.Fatalf("task ids = %q with result %s", ids, result)
@@ -237,7 +239,7 @@ func TestChatTimeoutNeverResends(t *testing.T) {
 		}
 		return nil, context.DeadlineExceeded
 	})
-	_, _, result, reason := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+	_, _, result, reason, _ := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
 	if result != "UNKNOWN" || reason != "REQUEST" || calls != 1 {
 		t.Fatalf("timeout = %s, %s, %d requests", result, reason, calls)
 	}
@@ -256,7 +258,7 @@ func TestRequestLogsTheCompleteJSONBody(t *testing.T) {
 		return jsonResponse(200, `{"id":"1","status":"created"}`), nil
 	})
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
-	if _, _, result, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "SUCCEEDED" {
+	if _, _, result, _, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "SUCCEEDED" {
 		t.Fatal("submit did not succeed")
 	}
 	var record struct {
@@ -295,7 +297,7 @@ func TestHTTPErrorLogsTheResponseBody(t *testing.T) {
 		return jsonResponse(500, `{"code":"-500","message":"上游工作流异常"}`), nil
 	})
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
-	if _, _, result, reason := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "UNKNOWN" || reason != "HTTP 500" {
+	if _, _, result, reason, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "UNKNOWN" || reason != "HTTP 500" {
 		t.Fatalf("submit = %s, %s", result, reason)
 	}
 	var record struct {
