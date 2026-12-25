@@ -236,13 +236,7 @@ func queueJourney(summary *Summary, partyEvents []Event, queueEvents []QueueEven
 // caller channel must still be alive at that answer: an agent leg answering
 // after the caller has hung up is not a human answer to this call.
 func postQueueAnswer(partyEvents []Event, queueEvents []QueueEvent) (time.Time, bool) {
-	callerChannel := ""
-	for _, event := range partyEvents {
-		if event.Code == EventCallInvited && event.ChannelID != "" {
-			callerChannel = event.ChannelID
-			break
-		}
-	}
+	callerChannel := callerChannelOf(partyEvents)
 	if callerChannel == "" {
 		return time.Time{}, false
 	}
@@ -280,6 +274,77 @@ func postQueueAnswer(partyEvents []Event, queueEvents []QueueEvent) (time.Time, 
 	return time.Time{}, false
 }
 
+func callerChannelOf(events []Event) string {
+	for _, event := range events {
+		if event.Code == EventCallInvited && event.ChannelID != "" {
+			return event.ChannelID
+		}
+	}
+	return ""
+}
+
+// humanHangupParty attributes the end of a human-answered call from the
+// switch's own release evidence. A PEER release on the caller's channel is the
+// caller hanging up; a PEER release on the other side's channel is the
+// answering person or extension hanging up. A PLATFORM release is the
+// switch's reaction, not a side, and leaves the caller to the next rule.
+func humanHangupParty(events []Event, since *time.Time) string {
+	callerChannel := callerChannelOf(events)
+	if callerChannel == "" {
+		return ""
+	}
+	start := time.Time{}
+	if since != nil {
+		start = *since
+	}
+	if endedBy := latestReleaseEndedBy(events, callerChannel, start); strings.EqualFold(endedBy, "PEER") {
+		return HangupCaller
+	}
+	if endedBy := latestOtherReleaseEndedBy(events, callerChannel, start); strings.EqualFold(endedBy, "PEER") {
+		return HangupAgent
+	}
+	return ""
+}
+
+func latestReleaseEndedBy(events []Event, channel string, since time.Time) string {
+	endedBy := ""
+	for _, event := range events {
+		if event.Code != EventPartyStateChanged || event.ChannelID != channel {
+			continue
+		}
+		if attrString(event, "state") != "RELEASED" {
+			continue
+		}
+		if !since.IsZero() && event.OccurredAt.Before(since) {
+			continue
+		}
+		endedBy = attrString(event, "endedBy")
+	}
+	return endedBy
+}
+
+func latestOtherReleaseEndedBy(events []Event, callerChannel string, since time.Time) string {
+	endedBy := ""
+	var latest time.Time
+	for _, event := range events {
+		if event.Code != EventPartyStateChanged || event.ChannelID == "" ||
+			event.ChannelID == callerChannel {
+			continue
+		}
+		if attrString(event, "state") != "RELEASED" {
+			continue
+		}
+		if !since.IsZero() && event.OccurredAt.Before(since) {
+			continue
+		}
+		if endedBy == "" || !event.OccurredAt.Before(latest) {
+			latest = event.OccurredAt
+			endedBy = attrString(event, "endedBy")
+		}
+	}
+	return endedBy
+}
+
 func applyHangup(summary *Summary, events []Event, queueEvents []QueueEvent) {
 	joined, _, bridged, abandoned := queueFlags(queueEvents)
 	release := findUpstreamRelease(events)
@@ -314,6 +379,10 @@ func applyHangup(summary *Summary, events []Event, queueEvents []QueueEvent) {
 		return
 	}
 	if summary.HumanAnswered {
+		if party := humanHangupParty(events, summary.HumanAnsweredAt); party != "" {
+			summary.HangupParty = party
+			return
+		}
 		summary.HangupParty = HangupUnknown
 		return
 	}
