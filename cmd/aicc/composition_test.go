@@ -25,6 +25,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/flow"
 	"github.com/rasonyang/ai-native-callcenter/internal/httpapi"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/outbound"
 	"github.com/rasonyang/ai-native-callcenter/internal/phonenum"
 	"github.com/rasonyang/ai-native-callcenter/internal/postcall"
@@ -623,6 +624,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&store.LedgerStore{},
 		&store.FlowStore{},
 		&store.Store{},
+		modelconfig.NewUsageHistory(2*time.Hour, 3600),
 		&store.AccountStore{},
 		&telephony.Adapter{},
 		fakeStreamer{},

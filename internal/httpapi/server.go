@@ -24,6 +24,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
 	"github.com/rasonyang/ai-native-callcenter/internal/events"
 	"github.com/rasonyang/ai-native-callcenter/internal/keenon"
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
@@ -118,6 +119,7 @@ type Server struct {
 	postCall       PostCallTranscriber
 	flows          FlowService
 	modelConfig    ModelConfigService
+	modelUsage     *modelconfig.UsageHistory
 	accounts       AccountService
 	trunks         TrunkReader
 	recordings     RecordingStreamer
@@ -167,6 +169,9 @@ type Deps struct {
 	// ModelConfig manages provider accounts and inherited model defaults; nil
 	// hides those endpoints.
 	ModelConfig ModelConfigService
+	// ModelUsage is the process-local recent usage history. Nil returns an
+	// empty history.
+	ModelUsage *modelconfig.UsageHistory
 	// Accounts provisions people; nil leaves `aicc useradd` as the only way in.
 	Accounts AccountService
 	// Trunks reports the gateways the switch holds; nil leaves the card empty.
@@ -220,6 +225,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		postCall:       deps.PostCall,
 		flows:          deps.Flows,
 		modelConfig:    deps.ModelConfig,
+		modelUsage:     deps.ModelUsage,
 		accounts:       deps.Accounts,
 		trunks:         deps.Trunks,
 		recordings:     deps.Recordings,
@@ -405,6 +411,7 @@ func (s *Server) router() chi.Router {
 
 				if s.modelConfig != nil {
 					private.Get("/model-accounts", op.ListModelAccounts)
+					private.Get("/model-account-usage", op.GetModelAccountUsage)
 					private.Post("/model-accounts", op.CreateModelAccount)
 					private.Patch("/model-accounts/{accountId}", op.UpdateModelAccount)
 					private.Delete("/model-accounts/{accountId}", op.DeleteModelAccount)

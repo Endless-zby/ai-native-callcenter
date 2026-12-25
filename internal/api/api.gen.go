@@ -3537,6 +3537,29 @@ type ModelAccountUpdate struct {
 	Weight       *int    `json:"weight,omitempty"`
 }
 
+// ModelAccountUsageAccount defines model for ModelAccountUsageAccount.
+type ModelAccountUsageAccount struct {
+	AccountID      openapi_types.UUID `json:"accountId"`
+	ActiveSessions int                `json:"activeSessions"`
+	KeyHint        string             `json:"keyHint"`
+	Name           string             `json:"name"`
+	SessionStarts  int                `json:"sessionStarts"`
+	TpmLimit       int                `json:"tpmLimit"`
+	TpmUsed        int64              `json:"tpmUsed"`
+}
+
+// ModelAccountUsageHistory defines model for ModelAccountUsageHistory.
+type ModelAccountUsageHistory struct {
+	Samples       []ModelAccountUsageSample `json:"samples"`
+	WindowSeconds int                       `json:"windowSeconds"`
+}
+
+// ModelAccountUsageSample defines model for ModelAccountUsageSample.
+type ModelAccountUsageSample struct {
+	Accounts  []ModelAccountUsageAccount `json:"accounts"`
+	SampledAt time.Time                  `json:"sampledAt"`
+}
+
 // ModelSettings defines model for ModelSettings.
 type ModelSettings struct {
 	EnableSearch  bool                  `json:"enableSearch"`
@@ -5820,6 +5843,9 @@ type ServerInterface interface {
 	// ListHotelKeenonStores List authorized Keenon stores
 	// (GET /hotels/{hotelId}/keenon/stores)
 	ListHotelKeenonStores(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID)
+	// GetModelAccountUsage Get recent model account usage
+	// (GET /model-account-usage)
+	GetModelAccountUsage(w http.ResponseWriter, r *http.Request)
 	// ListModelAccounts List model accounts
 	// (GET /model-accounts)
 	ListModelAccounts(w http.ResponseWriter, r *http.Request)
@@ -6621,6 +6647,12 @@ func (_ Unimplemented) ListHotelKeenonScenes(w http.ResponseWriter, r *http.Requ
 // ListHotelKeenonStores List authorized Keenon stores
 // (GET /hotels/{hotelId}/keenon/stores)
 func (_ Unimplemented) ListHotelKeenonStores(w http.ResponseWriter, r *http.Request, hotelID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetModelAccountUsage Get recent model account usage
+// (GET /model-account-usage)
+func (_ Unimplemented) GetModelAccountUsage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10649,6 +10681,20 @@ func (siw *ServerInterfaceWrapper) ListHotelKeenonStores(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetModelAccountUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetModelAccountUsage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetModelAccountUsage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListModelAccounts operation middleware
 func (siw *ServerInterfaceWrapper) ListModelAccounts(w http.ResponseWriter, r *http.Request) {
 
@@ -12664,6 +12710,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/hotels/{hotelId}/keenon/stores", wrapper.ListHotelKeenonStores)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/model-account-usage", wrapper.GetModelAccountUsage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/model-accounts", wrapper.ListModelAccounts)

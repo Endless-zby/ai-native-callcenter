@@ -17,8 +17,10 @@ import {
   useModelConfigMutations,
   useModelSettings,
   useModelTpmEvents,
+  useModelUsageHistory,
   type ModelAccount,
   type ModelAccountTestResult,
+  type ModelAccountUsageHistory,
   type ModelSettings,
 } from '@/lib/model-config'
 
@@ -79,6 +81,7 @@ function ModelAccountsPage() {
   const [samples, setSamples] = useState<UsageSample[]>([])
   const [eventPage, setEventPage] = useState(1)
   const tpmEvents = useModelTpmEvents(eventPage)
+  const usageHistory = useModelUsageHistory()
   const seeded = useRef(false)
 
   useEffect(() => {
@@ -99,13 +102,18 @@ function ModelAccountsPage() {
   useEventListener('MODEL_ACCOUNT_USAGE', (event) => {
     const payload = event.payload as UsagePayload | undefined
     if (!payload?.accounts) return
-    const now = Date.now()
+    const now = payload.sampledAt ? Date.parse(payload.sampledAt) : Date.now()
     setSamples((previous) =>
       [...previous, { at: now, accounts: payload.accounts ?? [] }]
         .filter((sample) => sample.at >= now - USAGE_WINDOW_MS)
         .slice(-MAX_USAGE_SAMPLES),
     )
   })
+
+  useEffect(() => {
+    if (!usageHistory.data) return
+    setSamples(usageSamplesFromHistory(usageHistory.data))
+  }, [usageHistory.data])
 
   const chartAccounts = samples.at(-1)?.accounts ?? []
   const liveUsage = new Map(chartAccounts.map((account) => [account.accountId, account]))
@@ -561,6 +569,21 @@ interface UsageSample {
 interface UsagePayload {
   sampledAt?: string
   accounts?: UsageAccount[]
+}
+
+function usageSamplesFromHistory(history: ModelAccountUsageHistory): UsageSample[] {
+  return history.samples.map((sample) => ({
+    at: Date.parse(sample.sampledAt),
+    accounts: sample.accounts.map((account) => ({
+      accountId: account.accountId,
+      name: account.name,
+      keyHint: account.keyHint,
+      tpmUsed: account.tpmUsed,
+      tpmLimit: account.tpmLimit,
+      activeSessions: account.activeSessions,
+      sessionStarts: account.sessionStarts,
+    })),
+  }))
 }
 
 function usageFromAccount(account: ModelAccount): UsageAccount {
