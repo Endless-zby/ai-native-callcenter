@@ -726,7 +726,9 @@ func (r *Runtime) OnNoInput() string { return r.engine.OnNoInput() }
 // OnCallerSpoke reports a finished caller utterance by its transcript. An
 // empty one is ignored; words end a run of silence and give the next bot turn
 // a caller to answer (Engine.OnCallerSpoke).
-func (r *Runtime) OnCallerSpoke(transcript string) { r.engine.OnCallerSpoke(transcript) }
+func (r *Runtime) OnCallerSpoke(transcript string) (string, string) {
+	return r.engine.OnCallerSpoke(transcript)
+}
 
 // OnCallerKeyed reports a keypress, which ends a run of silence.
 func (r *Runtime) OnCallerKeyed() { r.engine.OnCallerKeyed() }

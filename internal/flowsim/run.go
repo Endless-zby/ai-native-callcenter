@@ -146,12 +146,19 @@ func (r *runner) step(s Step) error {
 
 	switch {
 	case s.Say != nil:
-		r.runtime.OnCallerSpoke(*s.Say)
+		_, line := r.runtime.OnCallerSpoke(*s.Say)
+		if line != "" {
+			r.report.Log = append(r.report.Log, "BOT: "+line)
+		}
 	case s.Keypress != nil:
 		r.runtime.OnCallerKeyed()
 	case s.Exchange != nil:
-		r.runtime.OnCallerSpoke(*s.Exchange)
-		r.botTurn(false)
+		_, line := r.runtime.OnCallerSpoke(*s.Exchange)
+		if line != "" {
+			r.report.Log = append(r.report.Log, "BOT: "+line)
+		} else {
+			r.botTurn(false)
+		}
 	case s.NoInput:
 		r.runtime.OnNoInput()
 	case s.BotTurn != "":

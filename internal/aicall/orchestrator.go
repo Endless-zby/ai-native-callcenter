@@ -882,7 +882,15 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 					recorder.say(store.SpeakerCustomer, event.Text)
 				} else if event.IsFinal {
 					recorder.say(store.SpeakerCustomer, event.Text)
-					runtime.OnCallerSpoke(event.Text)
+					moved, line := runtime.OnCallerSpoke(event.Text)
+					if moved != "" {
+						o.enterPhase(moved, session, runtime, actions, log)
+						if line != "" {
+							if err := session.Speak(line, runtime.Engine().IsTerminal()); err != nil {
+								log.Warn("could not say caller-triggered phase line", "node", moved, "error", err)
+							}
+						}
+					}
 					fw.onCallerSpoke()
 					guard.onCallerWords(event.Text)
 					if event.openingCut != nil {

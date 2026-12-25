@@ -32,6 +32,7 @@ var slotNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 var engineSlots = []string{
 	"caller", "entry", "did", "lang", "language", "node", "turns", "turnsWithoutTool",
 	"lastTool", "noInput.count",
+	"caller.transcript", "supportFallbackOfferMade",
 }
 
 // reservedSlotNames cannot be claimed by a slot tool: the engine's own, and the
@@ -190,6 +191,9 @@ func newDeclaredSlots(s *Spec) declaredSlots {
 
 func (d declaredSlots) has(name string) bool {
 	if slices.Contains(engineSlots, name) {
+		return true
+	}
+	if blocked := d.spec.Global.BlockedHandling; blocked != nil && name == blocked.SubjectSlot {
 		return true
 	}
 	if strings.HasPrefix(name, "userData.") && len(name) > len("userData.") {
