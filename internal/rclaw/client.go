@@ -65,6 +65,9 @@ const workOrderPrompt = `工单派单规则
 type Config struct {
 	// BaseURL is the complete URL of the chat endpoint.
 	BaseURL string
+	// TaskToken is the bearer token the hotel task list requires. It is never
+	// logged.
+	TaskToken string
 	// Log receives the JSON request bodies sent to the chat API.  Nil uses
 	// the process-wide default logger.
 	Log *slog.Logger
@@ -73,6 +76,7 @@ type Config struct {
 type Client struct {
 	endpoint    string
 	taskListURL string
+	taskToken   string
 	http        *http.Client
 	log         *slog.Logger
 }
@@ -104,9 +108,10 @@ func NewClient(cfg Config) (*Client, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Client{endpoint: strings.TrimRight(u.String(), "/"), taskListURL: taskList.String(), log: log, http: &http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
+	return &Client{endpoint: strings.TrimRight(u.String(), "/"), taskListURL: taskList.String(),
+		taskToken: strings.TrimSpace(cfg.TaskToken), log: log, http: &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}}, nil
 }
 
 // ListTasks calls the hotel task-platform list endpoint for one call.  It uses
@@ -115,6 +120,9 @@ func NewClient(cfg Config) (*Client, error) {
 func (c *Client) ListTasks(ctx context.Context, workOrderID, callID uuid.UUID, platformID string) ([]Task, error) {
 	if strings.TrimSpace(platformID) == "" {
 		return nil, errors.New("RClaw task list requires a platform id")
+	}
+	if c.taskToken == "" {
+		return nil, errors.New("RClaw task list requires a bearer token")
 	}
 	target, err := url.Parse(c.taskListURL)
 	if err != nil {
@@ -140,6 +148,7 @@ func (c *Client) ListTasks(ctx context.Context, workOrderID, callID uuid.UUID, p
 	if err != nil {
 		return nil, fmt.Errorf("build RClaw task list request: %w", err)
 	}
+	req.Header.Set("Authorization", "Bearer "+c.taskToken)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request RClaw task list: %w", err)
