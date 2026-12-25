@@ -601,6 +601,8 @@
     "inWindow": "in this window",
     "userImpact": "User impact",
     "userImpactNote": "{{noService}} no service · {{degraded}} degraded",
+    "postCallErrors": "Post-call errors",
+    "postCallErrorsNote": "{{count}} calls backoffice-only",
     "firstMediaP95": "First media p95",
     "firstMediaNote": "avg {{value}}",
     "firstModelP95": "First model audio p95",
