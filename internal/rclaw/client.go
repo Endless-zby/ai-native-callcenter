@@ -257,10 +257,10 @@ func buildContent(callID uuid.UUID, room, message string) (string, error) {
 // chat API reported as created.  A request that may have reached the API but
 // whose answer cannot be read is UNKNOWN and is never sent again: a second
 // request would create the same work orders twice.
-func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskIDs []string, conversationID, result, reason string) {
+func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskIDs []string, conversationID, result, reason string, httpStatus int) {
 	content, err := buildContent(callID, room, message)
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
 	}
 	body, err := json.Marshal(chatRequest{
 		AgentID: agentID, UserID: userIDPrefix + platformID, ChannelType: channelType,
@@ -268,11 +268,11 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		AdditionalMessages: []chatMessage{{Role: "user", Content: content, ContentType: "text"}},
 	})
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST"
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
 	}
 	// Prevent replay of the POST by net/http on a stale reused connection.
 	req.GetBody = nil
@@ -286,7 +286,7 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 	)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, "", "UNKNOWN", "REQUEST"
+		return nil, "", "UNKNOWN", "REQUEST", 0
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -307,15 +307,15 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 			attrs = append(attrs, "readError", readErr.Error())
 		}
 		c.log.Warn("RClaw error response", attrs...)
-		return nil, "", "UNKNOWN", "HTTP " + strconv.Itoa(resp.StatusCode)
+		return nil, "", "UNKNOWN", "HTTP " + strconv.Itoa(resp.StatusCode), resp.StatusCode
 	}
 	reply, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil || len(reply) > maxResponseBytes {
-		return nil, "", "UNKNOWN", "READ_RESPONSE"
+		return nil, "", "UNKNOWN", "READ_RESPONSE", resp.StatusCode
 	}
 	text, conversationID, reason, ok := replyText(resp.Header.Get("Content-Type"), reply)
 	if !ok {
-		return nil, conversationID, "UNKNOWN", reason
+		return nil, conversationID, "UNKNOWN", reason, resp.StatusCode
 	}
 	objects := taskReceipts(text)
 	for _, object := range objects {
@@ -332,14 +332,14 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		}
 	}
 	if len(ids) > 0 {
-		return ids, conversationID, "SUCCEEDED", ""
+		return ids, conversationID, "SUCCEEDED", "", resp.StatusCode
 	}
 	if len(objects) > 0 {
 		// Tasks were named but none was created.
-		return nil, conversationID, "FAILED", "TASK_NOT_CREATED"
+		return nil, conversationID, "FAILED", "TASK_NOT_CREATED", resp.StatusCode
 	}
 	// The API may still have created the tasks; the answer does not say.
-	return nil, conversationID, "UNKNOWN", "NO_TASK_RECEIPT"
+	return nil, conversationID, "UNKNOWN", "NO_TASK_RECEIPT", resp.StatusCode
 }
 
 // replyText returns the text the chat API answered with.

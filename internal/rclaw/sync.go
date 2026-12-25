@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -38,7 +39,7 @@ func (s *Syncer) Enqueue(callID uuid.UUID) {
 	select {
 	case s.queue <- callID:
 	default:
-		s.record(callID, 0, "SKIPPED", "QUEUE_FULL", nil, "")
+		s.record(callID, 0, "SKIPPED", "QUEUE_FULL", nil, "", 0)
 	}
 }
 
@@ -56,22 +57,21 @@ func (s *Syncer) Run(ctx context.Context) {
 func (s *Syncer) sync(parent context.Context, callID uuid.UUID) {
 	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
-	count, result, reason, taskIDs, conversationID := s.deliver(ctx, callID)
-	s.record(callID, count, result, reason, taskIDs, conversationID)
+	count, result, reason, taskIDs, conversationID, httpStatus := s.deliver(ctx, callID)
+	s.record(callID, count, result, reason, taskIDs, conversationID, httpStatus)
 }
 
-func (s *Syncer) record(callID uuid.UUID, count int, result, reason string, taskIDs []string, conversationID string) {
-	level := slog.LevelInfo
-	// A reply that created a different number of tasks than the message
-	// listed needs is the dispatch rule being broken; nothing repairs it.
-	if result == "FAILED" || result == "UNKNOWN" || reason == "QUEUE_FULL" || reason == "ROOM_MISMATCH" ||
-		(result == "SUCCEEDED" && len(taskIDs) != count) {
-		level = slog.LevelWarn
+func (s *Syncer) record(callID uuid.UUID, count int, result, reason string, taskIDs []string,
+	conversationID string, httpStatus int) {
+	level := slog.LevelWarn
+	if httpStatus == http.StatusOK {
+		level = slog.LevelInfo
 	}
 	attrs := []slog.Attr{
 		slog.Any("callId", callID),
 		slog.Int("workOrderCount", count),
 		slog.Int("taskIdCount", len(taskIDs)),
+		slog.Int("httpStatus", httpStatus),
 		slog.String("result", result),
 	}
 	if reason != "" {
@@ -91,31 +91,32 @@ var (
 	roomPrefix = regexp.MustCompile("(?i)^(?:([a-z0-9]*[0-9])[\\t ]*(?:号?房间|号?房|号?客房|room\\b)|(?:room[\\t ]+|房间[\\t ]*|客房[\\t ]*)([a-z0-9]*[0-9]))")
 )
 
-func (s *Syncer) deliver(ctx context.Context, callID uuid.UUID) (count int, result, reason string, taskIDs []string, conversationID string) {
+func (s *Syncer) deliver(ctx context.Context, callID uuid.UUID) (count int, result, reason string,
+	taskIDs []string, conversationID string, httpStatus int) {
 	messages, err := s.ledger.ListWorkOrderMessagesForCall(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_WORK_ORDERS", nil, ""
+		return 0, "FAILED", "READ_WORK_ORDERS", nil, "", 0
 	}
 	if len(messages) == 0 {
-		return 0, "SKIPPED", "NO_WORK_ORDERS", nil, ""
+		return 0, "SKIPPED", "NO_WORK_ORDERS", nil, "", 0
 	}
 	platformID, err := s.ledger.CallPlatformID(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_PLATFORM", nil, ""
+		return 0, "FAILED", "READ_PLATFORM", nil, "", 0
 	}
 	if platformID == nil || strings.TrimSpace(*platformID) == "" {
-		return 0, "SKIPPED", "NO_PLATFORM", nil, ""
+		return 0, "SKIPPED", "NO_PLATFORM", nil, "", 0
 	}
 	cdr, err := s.ledger.GetCDR(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_CDR", nil, ""
+		return 0, "FAILED", "READ_CDR", nil, "", 0
 	}
 	room, body, count, reason := Prepare(cdr, messages)
 	if reason != "" {
-		return 0, "SKIPPED", reason, nil, ""
+		return 0, "SKIPPED", reason, nil, "", 0
 	}
-	taskIDs, conversationID, result, reason = s.client.submit(ctx, callID, *platformID, room, body)
-	return count, result, reason, taskIDs, conversationID
+	taskIDs, conversationID, result, reason, httpStatus = s.client.submit(ctx, callID, *platformID, room, body)
+	return count, result, reason, taskIDs, conversationID, httpStatus
 }
 
 // Prepare resolves the room of a finished call and builds the message sent
