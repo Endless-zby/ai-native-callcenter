@@ -613,6 +613,7 @@ const (
 	ErrorCodeSESSIONEXPIRED                 ErrorCode = "SESSION_EXPIRED"
 	ErrorCodeSTORAGEDOWN                    ErrorCode = "STORAGE_DOWN"
 	ErrorCodeSWITCHDOWN                     ErrorCode = "SWITCH_DOWN"
+	ErrorCodeTASKPLATFORMUNAVAILABLE        ErrorCode = "TASK_PLATFORM_UNAVAILABLE"
 	ErrorCodeTERMINALANNOUNCEREQUIRED       ErrorCode = "TERMINAL_ANNOUNCE_REQUIRED"
 	ErrorCodeTESTNUMBERLIMITREACHED         ErrorCode = "TEST_NUMBER_LIMIT_REACHED"
 	ErrorCodeTRANSCRIPTIONDISABLED          ErrorCode = "TRANSCRIPTION_DISABLED"
@@ -692,6 +693,8 @@ func (e ErrorCode) Valid() bool {
 	case ErrorCodeSTORAGEDOWN:
 		return true
 	case ErrorCodeSWITCHDOWN:
+		return true
+	case ErrorCodeTASKPLATFORMUNAVAILABLE:
 		return true
 	case ErrorCodeTERMINALANNOUNCEREQUIRED:
 		return true
@@ -4864,7 +4867,10 @@ type WorkOrder struct {
 	LastAttemptStatus *string             `json:"lastAttemptStatus,omitempty"`
 	Message           string              `json:"message"`
 	PhoneNumber       string              `json:"phoneNumber"`
-	QueueID           *openapi_types.UUID `json:"queueId,omitempty"`
+
+	// PlatformID The call's platform snapshot when this work order was generated. Null for work orders created before the snapshot was stored or for calls with no platform binding.
+	PlatformID *string             `json:"platformId"`
+	QueueID    *openapi_types.UUID `json:"queueId,omitempty"`
 
 	// RobotDeliveryStatus The call's robot delivery status, shown on DELIVERY work orders. It is null when there is no delivery order or for other categories.
 	RobotDeliveryStatus *WorkOrderRobotDeliveryStatus `json:"robotDeliveryStatus"`
@@ -4884,6 +4890,22 @@ type WorkOrderCategory string
 type WorkOrderList struct {
 	Items []WorkOrder `json:"items"`
 	Total int         `json:"total"`
+}
+
+// WorkOrderTask One task-platform row for the call behind a work order.
+type WorkOrderTask struct {
+	CreateTime *string `json:"createTime"`
+	Status     *string `json:"status"`
+	Summary    *string `json:"summary"`
+	TaskID     string  `json:"taskId"`
+
+	// Users The task platform's user names, in the order returned.
+	Users []string `json:"users"`
+}
+
+// WorkOrderTaskList defines model for WorkOrderTaskList.
+type WorkOrderTaskList struct {
+	Items []WorkOrderTask `json:"items"`
 }
 
 // WorkOrderTaskStatus defines model for WorkOrderTaskStatus.
@@ -5957,6 +5979,9 @@ type ServerInterface interface {
 	// SetWorkOrderTaskStatuses Set task status by call
 	// (POST /work-orders/task-status)
 	SetWorkOrderTaskStatuses(w http.ResponseWriter, r *http.Request)
+	// ListWorkOrderTasks List the hotel task-platform tasks for a work order
+	// (GET /work-orders/{workOrderId}/tasks)
+	ListWorkOrderTasks(w http.ResponseWriter, r *http.Request, workOrderID openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -6914,6 +6939,12 @@ func (_ Unimplemented) ListWorkOrders(w http.ResponseWriter, r *http.Request, pa
 // SetWorkOrderTaskStatuses Set task status by call
 // (POST /work-orders/task-status)
 func (_ Unimplemented) SetWorkOrderTaskStatuses(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListWorkOrderTasks List the hotel task-platform tasks for a work order
+// (GET /work-orders/{workOrderId}/tasks)
+func (_ Unimplemented) ListWorkOrderTasks(w http.ResponseWriter, r *http.Request, workOrderID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -12177,6 +12208,32 @@ func (siw *ServerInterfaceWrapper) SetWorkOrderTaskStatuses(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkOrderTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkOrderTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workOrderId" -------------
+	var workOrderID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workOrderId", chi.URLParam(r, "workOrderId"), &workOrderID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workOrderId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkOrderTasks(w, r, workOrderID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -12766,6 +12823,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/work-orders/task-status", wrapper.SetWorkOrderTaskStatuses)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/work-orders/{workOrderId}/tasks", wrapper.ListWorkOrderTasks)
 	})
 
 	return r

@@ -130,6 +130,7 @@ const (
 	CodeSwitchDown                     ErrorCode = "SWITCH_DOWN"
 	CodeStorageDown                    ErrorCode = "STORAGE_DOWN"
 	CodeRateLimited                    ErrorCode = "RATE_LIMITED"
+	CodeTaskPlatformUnavailable        ErrorCode = "TASK_PLATFORM_UNAVAILABLE"
 	CodeInternal                       ErrorCode = "INTERNAL"
 
 	// CodeTransferInProgress refuses a transfer of a caller whose previous

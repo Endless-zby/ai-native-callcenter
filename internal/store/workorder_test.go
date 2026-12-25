@@ -23,6 +23,10 @@ func TestWorkOrderGenerationIsAtomicAndInheritsCallTaskStatus(t *testing.T) {
 			t.Fatalf("insert callback: %v", err)
 		}
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO call_platform_bindings (id, platform_id) VALUES ($1, $2)`,
+		callID, "711"); err != nil {
+		t.Fatalf("insert platform binding: %v", err)
+	}
 	if err := ledger.EnqueueWorkOrderGeneration(ctx, callID); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +62,8 @@ func TestWorkOrderGenerationIsAtomicAndInheritsCallTaskStatus(t *testing.T) {
 	}
 	for _, row := range rows {
 		if row.CallID != callID || row.PhoneNumber != "13800138000" ||
-			row.TaskStatus != string(WorkOrderTaskInProgress) || row.Status != nil {
+			row.TaskStatus != string(WorkOrderTaskInProgress) || row.Status != nil ||
+			row.PlatformID == nil || *row.PlatformID != "711" {
 			t.Fatalf("row = %+v", row)
 		}
 	}

@@ -31,6 +31,8 @@ type Runtime struct {
 	log     *slog.Logger
 
 	builtins map[string]Tool
+	// mapRoutes is private to this call and keyed by the configured tool.
+	mapRoutes map[string]mapRouteContext
 	// denied is the set of tools this call may never use, whatever the flow's
 	// allowlists say (Deny). Nil on an ordinary call.
 	denied map[string]bool
@@ -781,6 +783,9 @@ func (r *Runtime) run(ctx context.Context, name string, args map[string]any) (Re
 	}
 	if r.backend == nil {
 		return Result{}, fmt.Errorf("no backend is configured for %s", name)
+	}
+	if tool.Kind == ToolKindAMap {
+		return r.runAMap(ctx, tool, args)
 	}
 	return r.backend.Call(ctx, r.log, tool, args, r.engine.Slots())
 }

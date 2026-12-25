@@ -45,6 +45,7 @@ const (
 type WorkOrder struct {
 	ID                  uuid.UUID  `json:"id"`
 	CallID              uuid.UUID  `json:"callId"`
+	PlatformID          *string    `json:"platformId,omitempty"`
 	QueueID             *uuid.UUID `json:"queueId,omitempty"`
 	PhoneNumber         string     `json:"phoneNumber"`
 	Message             string     `json:"message"`
@@ -80,7 +81,7 @@ type WorkOrderTaskStatusUpdate struct {
 
 func workOrderFromRow(row queries.WorkOrder) WorkOrder {
 	return WorkOrder{
-		ID: row.ID, CallID: row.CallID, QueueID: row.QueueID,
+		ID: row.ID, CallID: row.CallID, PlatformID: row.PlatformID, QueueID: row.QueueID,
 		PhoneNumber: row.PhoneNumber, Message: row.Message, Category: row.Category,
 		Status: row.Status, TaskStatus: row.TaskStatus, RobotDeliveryStatus: row.RobotDeliveryStatus,
 		CreatedAt: row.CreatedAt.Time, HandledBy: row.HandledBy, HandledAt: timeOrNil(row.HandledAt),
@@ -195,6 +196,16 @@ func (l *LedgerStore) CompleteWorkOrderGeneration(ctx context.Context, claim Wor
 		return 0, err
 	}
 
+	platformID, err := q.GetCallPlatformID(ctx, claim.CallID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		platformID = nil
+	} else if err != nil {
+		return 0, err
+	}
+	if platformID != nil && strings.TrimSpace(*platformID) == "" {
+		platformID = nil
+	}
+
 	for _, draft := range drafts {
 		id, err := uuid.NewV7()
 		if err != nil {
@@ -205,7 +216,7 @@ func (l *LedgerStore) CompleteWorkOrderGeneration(ctx context.Context, claim Wor
 			delivery = robotStatus
 		}
 		if err := q.InsertWorkOrder(ctx, queries.InsertWorkOrderParams{
-			ID: id, CallID: claim.CallID, QueueID: queueID, PhoneNumber: phone,
+			ID: id, CallID: claim.CallID, PlatformID: platformID, QueueID: queueID, PhoneNumber: phone,
 			Message: draft.Message, Category: draft.Category, TaskStatus: job.TaskStatus,
 			RobotDeliveryStatus: delivery,
 		}); err != nil {
@@ -293,4 +304,20 @@ func (l *LedgerStore) ListWorkOrders(ctx context.Context, category, taskStatus s
 		out = append(out, workOrderFromRow(row))
 	}
 	return out, total, nil
+}
+
+// ListWorkOrderMessagesForCall reads the reconstructed task texts in their
+// generation order.  RClaw sends these rows, not the callbacks they came from.
+func (l *LedgerStore) ListWorkOrderMessagesForCall(ctx context.Context, callID uuid.UUID) ([]string, error) {
+	return l.q.ListWorkOrderMessagesForCall(ctx, callID)
+}
+
+// GetWorkOrderByID reads one work order, including the platform snapshot
+// used when a remote task query needs the work order's call and platform.
+func (l *LedgerStore) GetWorkOrderByID(ctx context.Context, id uuid.UUID) (WorkOrder, error) {
+	row, err := l.q.GetWorkOrderByID(ctx, id)
+	if err != nil {
+		return WorkOrder{}, err
+	}
+	return workOrderFromRow(row), nil
 }

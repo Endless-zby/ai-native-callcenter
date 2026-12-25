@@ -3,10 +3,15 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/api"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
@@ -60,7 +65,7 @@ func (s *Server) ListWorkOrders(w http.ResponseWriter, r *http.Request, params a
 
 func workOrderOf(row store.WorkOrder) api.WorkOrder {
 	out := api.WorkOrder{
-		ID: row.ID, CallID: row.CallID, QueueID: row.QueueID,
+		ID: row.ID, CallID: row.CallID, PlatformID: row.PlatformID, QueueID: row.QueueID,
 		PhoneNumber: row.PhoneNumber, Message: row.Message,
 		Category: api.WorkOrderCategory(row.Category),
 		Status:   row.Status, TaskStatus: api.WorkOrderTaskStatus(row.TaskStatus),
@@ -73,6 +78,46 @@ func workOrderOf(row store.WorkOrder) api.WorkOrder {
 		out.RobotDeliveryStatus = &status
 	}
 	return out
+}
+
+// ListWorkOrderTasks reads the hotel task-platform rows for the call behind
+// one work order.  The platform is the work order's snapshot, never a value
+// supplied by the browser.
+func (s *Server) ListWorkOrderTasks(w http.ResponseWriter, r *http.Request, workOrderID openapi_types.UUID) {
+	order, err := s.ledger.GetWorkOrderByID(r.Context(), uuid.UUID(workOrderID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, CodeNotFound, "work order not found", nil)
+			return
+		}
+		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot read work order", nil)
+		return
+	}
+	if order.PlatformID == nil || strings.TrimSpace(*order.PlatformID) == "" {
+		writeError(w, http.StatusConflict, CodeConflict, "this work order has no platform id", nil)
+		return
+	}
+	if s.workOrderTasks == nil {
+		writeError(w, http.StatusBadGateway, CodeTaskPlatformUnavailable,
+			"the hotel task platform is not configured", nil)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	tasks, err := s.workOrderTasks.ListTasks(ctx, uuid.UUID(workOrderID), order.CallID, *order.PlatformID)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, CodeTaskPlatformUnavailable,
+			"cannot read tasks from the hotel task platform", nil)
+		return
+	}
+	items := make([]api.WorkOrderTask, 0, len(tasks))
+	for _, task := range tasks {
+		items = append(items, api.WorkOrderTask{
+			TaskID: task.TaskID, Summary: task.Summary, Status: task.Status,
+			Users: task.Users, CreateTime: task.CreateTime,
+		})
+	}
+	writeJSON(w, http.StatusOK, api.WorkOrderTaskList{Items: items})
 }
 
 // SetWorkOrderTaskStatuses applies an external task-status callback.  The

@@ -81,6 +81,7 @@ function CDRExplorer() {
       <DataTable>
         <THead>
           <Th>{t('cdr.startedAt')}</Th>
+          <Th className="px-2">{t('cdr.callId')}</Th>
           <Th>{t('cdr.from')}</Th>
           <Th>{t('cdr.to')}</Th>
           <Th>{t('cdr.journey')}</Th>
@@ -90,10 +91,10 @@ function CDRExplorer() {
           <Th align="right">{t('cdr.playColumn')}</Th>
         </THead>
         <TBody>
-          {isPending && <TableMessage colSpan={8}>{t('common.loading')}</TableMessage>}
-          {isError && <TableMessage colSpan={8}>{describeError(error, t)}</TableMessage>}
+          {isPending && <TableMessage colSpan={9}>{t('common.loading')}</TableMessage>}
+          {isError && <TableMessage colSpan={9}>{describeError(error, t)}</TableMessage>}
           {!isPending && rows.length === 0 && (
-            <TableMessage colSpan={8}>{t('cdr.noCalls')}</TableMessage>
+            <TableMessage colSpan={9}>{t('cdr.noCalls')}</TableMessage>
           )}
           {rows.map((row) => (
             <Tr key={row.callId}>
@@ -105,6 +106,9 @@ function CDRExplorer() {
                 >
                   {timeFormat.format(new Date(row.startedAt))}
                 </Link>
+              </Td>
+              <Td className="px-2 font-mono text-xs">
+                <CellText maxWidth="max-w-72" wrap>{row.callId}</CellText>
               </Td>
               <Td className="tabular">
                 <CellText maxWidth="max-w-40" minWidth="min-w-upto-29">
