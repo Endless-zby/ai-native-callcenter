@@ -56,6 +56,10 @@
       "description": "Scheduled monitoring of bot handover queues and notification deliveries."
     },
     {
+      "name": "call-chain-monitor",
+      "description": "Independent call-chain anomaly monitors, their scan intervals, notification channels and delivery history."
+    },
+    {
       "name": "auth",
       "description": "Sessions and the signed-in identity."
     },
@@ -473,6 +477,345 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/call-chain-monitor-tasks": {
+      "get": {
+        "operationId": "listCallChainMonitorTasks",
+        "tags": [
+          "call-chain-monitor"
+        ],
+        "summary": "List call-chain monitor tasks",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Call-chain monitor tasks and the channels this deployment can send with.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallChainMonitorTaskList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCallChainMonitorTask",
+        "tags": [
+          "call-chain-monitor"
+        ],
+        "summary": "Create a call-chain monitor task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallChainMonitorTaskWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Monitor task created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallChainMonitorTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/call-chain-monitor-tasks/{taskId}": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Call-chain monitor task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "updateCallChainMonitorTask",
+        "tags": [
+          "call-chain-monitor"
+        ],
+        "summary": "Update a call-chain monitor task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallChainMonitorTaskWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Monitor task updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallChainMonitorTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteCallChainMonitorTask",
+        "tags": [
+          "call-chain-monitor"
+        ],
+        "summary": "Delete a call-chain monitor task",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Monitor task deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/call-chain-monitor-tasks/{taskId}/deliveries": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Call-chain monitor task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listCallChainMonitorDeliveries",
+        "tags": [
+          "call-chain-monitor"
+        ],
+        "summary": "List recent call-chain monitor deliveries",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The most recent 30 deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallChainMonitorDeliveryList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/call-chain-monitor-tasks/{taskId}/test-notification": {
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true,
+          "description": "Call-chain monitor task identifier.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "testCallChainMonitorNotification",
+        "tags": [
+          "call-chain-monitor"
+        ],
+        "summary": "Enqueue a test notification",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:write"
+            ],
+            "csrfHeader": []
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:write"
+            ]
+          }
+        ],
+        "description": "Enqueue one synthetic call-chain warning per configured channel and recipient. This works with a disabled task and is limited to one test per task per minute.",
+        "responses": {
+          "202": {
+            "description": "Test accepted. Read deliveries for the outcome.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallChainMonitorDeliveryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "description": "A test notification was recently requested. Code RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -10910,6 +11253,336 @@
             "description": "Notification deliveries.",
             "items": {
               "$ref": "#/components/schemas/ScheduledTaskDelivery"
+            }
+          }
+        }
+      },
+      "CallChainMonitorChannel": {
+        "type": "string",
+        "description": "A call-chain monitor sends only through SMS and the DSH workbench.",
+        "enum": [
+          "SMS",
+          "DSH_WORKBENCH"
+        ]
+      },
+      "CallChainMonitorDshNotification": {
+        "type": "object",
+        "description": "DSH workbench destination for a call-chain monitor. The notification title and body are generated from the anomaly; only the target type and hotel channel code are configuration.",
+        "additionalProperties": false,
+        "required": [
+          "targetType",
+          "channelCode"
+        ],
+        "properties": {
+          "targetType": {
+            "type": "string",
+            "description": "USER sends to raw numeric employee UIDs, DEPARTMENT sends to exact department names including descendants, and ALL sends to everyone in the channel and requires dshRecipients to be exactly [ALL].",
+            "enum": [
+              "USER",
+              "DEPARTMENT",
+              "ALL"
+            ]
+          },
+          "channelCode": {
+            "type": "string",
+            "description": "Hotel channel number supplied by the caller.",
+            "pattern": "^[0-9]{1,40}$",
+            "maxLength": 40
+          }
+        }
+      },
+      "CallChainMonitorTaskStatus": {
+        "type": "string",
+        "description": "Whether the monitor is active.",
+        "enum": [
+          "DISABLED",
+          "ACTIVE"
+        ]
+      },
+      "CallChainMonitorDeliveryStatus": {
+        "type": "string",
+        "description": "The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.",
+        "enum": [
+          "PENDING",
+          "SENDING",
+          "ACCEPTED",
+          "FAILED",
+          "UNKNOWN",
+          "CANCELLED"
+        ]
+      },
+      "CallChainMonitorTaskWrite": {
+        "type": "object",
+        "description": "A standalone call-chain monitor. It has no bot, flow, queue, threshold or daily window.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "channels"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Monitor name.",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "scanIntervalSec": {
+            "type": "integer",
+            "description": "Seconds between incremental scans of the call chain. Omit to use 300 seconds.",
+            "minimum": 60,
+            "maximum": 86400,
+            "default": 300
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "Whether the monitor scans and sends notifications. Omit to create a disabled monitor.",
+            "default": false
+          },
+          "channels": {
+            "type": "array",
+            "description": "Selected channels. SMS and DSH_WORKBENCH may be selected together.",
+            "items": {
+              "$ref": "#/components/schemas/CallChainMonitorChannel"
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "smsRecipients": {
+            "type": "array",
+            "description": "Mainland China mobile numbers for SMS. Required when SMS is selected; empty otherwise.",
+            "items": {
+              "type": "string",
+              "description": "A mainland China mobile number, optionally prefixed with +86.",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "maxItems": 10,
+            "uniqueItems": true
+          },
+          "dshRecipients": {
+            "type": "array",
+            "description": "DSH audience: raw numeric employee UIDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). Required when DSH_WORKBENCH is selected; empty otherwise.",
+            "items": {
+              "type": "string",
+              "description": "Employee UID, department name, or ALL.",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "maxItems": 10,
+            "uniqueItems": true
+          },
+          "dshNotification": {
+            "$ref": "#/components/schemas/CallChainMonitorDshNotification"
+          }
+        }
+      },
+      "CallChainMonitorTask": {
+        "type": "object",
+        "description": "A standalone call-chain monitor.",
+        "additionalProperties": false,
+        "required": [
+          "taskId",
+          "name",
+          "status",
+          "isEnabled",
+          "scanIntervalSec",
+          "channels",
+          "smsRecipients",
+          "dshRecipients"
+        ],
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Monitor identifier."
+          },
+          "name": {
+            "type": "string",
+            "description": "Monitor name."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CallChainMonitorTaskStatus"
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "Whether the monitor scans and sends notifications."
+          },
+          "scanIntervalSec": {
+            "type": "integer",
+            "description": "Seconds between incremental scans of the call chain.",
+            "minimum": 60,
+            "maximum": 86400
+          },
+          "channels": {
+            "type": "array",
+            "description": "Selected channels.",
+            "items": {
+              "$ref": "#/components/schemas/CallChainMonitorChannel"
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "smsRecipients": {
+            "type": "array",
+            "description": "SMS audience; empty when SMS is not selected.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "uniqueItems": true
+          },
+          "dshRecipients": {
+            "type": "array",
+            "description": "DSH audience; empty when DSH_WORKBENCH is not selected.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "uniqueItems": true
+          },
+          "dshNotification": {
+            "$ref": "#/components/schemas/CallChainMonitorDshNotification"
+          },
+          "lastScannedAt": {
+            "type": "string",
+            "description": "When the monitor last completed a scan.",
+            "format": "date-time"
+          }
+        }
+      },
+      "CallChainMonitorTaskList": {
+        "type": "object",
+        "description": "Call-chain monitor tasks and the channels this deployment can send with.",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "availableChannels"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Call-chain monitor tasks.",
+            "items": {
+              "$ref": "#/components/schemas/CallChainMonitorTask"
+            }
+          },
+          "availableChannels": {
+            "type": "array",
+            "description": "Channels configured for sending.",
+            "items": {
+              "$ref": "#/components/schemas/CallChainMonitorChannel"
+            }
+          }
+        }
+      },
+      "CallChainMonitorDelivery": {
+        "type": "object",
+        "description": "One notification delivery for a call-chain finding.",
+        "additionalProperties": false,
+        "required": [
+          "deliveryId",
+          "channel",
+          "recipient",
+          "isTest",
+          "status",
+          "attempts",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "deliveryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Delivery identifier."
+          },
+          "channel": {
+            "$ref": "#/components/schemas/CallChainMonitorChannel"
+          },
+          "recipient": {
+            "type": "string",
+            "description": "SMS number, raw employee UID, department name, or ALL."
+          },
+          "isTest": {
+            "type": "boolean",
+            "description": "Whether this delivery was requested as a test."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CallChainMonitorDeliveryStatus"
+          },
+          "attempts": {
+            "type": "integer",
+            "description": "Number of send attempts.",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the delivery was enqueued.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the delivery was last updated.",
+            "format": "date-time"
+          },
+          "providerMessageId": {
+            "type": "string",
+            "description": "Gateway record identifier when available."
+          },
+          "lastError": {
+            "type": "string",
+            "description": "A stable failure code with an optional provider return code."
+          },
+          "callId": {
+            "type": "string",
+            "description": "The call whose anomaly caused the notification.",
+            "format": "uuid"
+          },
+          "fromNumber": {
+            "type": "string",
+            "description": "The caller number."
+          },
+          "toNumber": {
+            "type": "string",
+            "description": "The callee number."
+          },
+          "anomalySeverity": {
+            "type": "string",
+            "description": "The anomaly severity (WARN, ERROR, or CRITICAL)."
+          },
+          "anomalyCode": {
+            "type": "string",
+            "description": "The stable anomaly code."
+          },
+          "anomalyTitle": {
+            "type": "string",
+            "description": "The human-readable anomaly type."
+          },
+          "anomalySummary": {
+            "type": "string",
+            "description": "The anomaly reason."
+          },
+          "anomalyOccurredAt": {
+            "type": "string",
+            "description": "When the anomaly occurred.",
+            "format": "date-time"
+          }
+        }
+      },
+      "CallChainMonitorDeliveryList": {
+        "type": "object",
+        "description": "Recent monitor deliveries, newest first.",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Notification deliveries.",
+            "items": {
+              "$ref": "#/components/schemas/CallChainMonitorDelivery"
             }
           }
         }

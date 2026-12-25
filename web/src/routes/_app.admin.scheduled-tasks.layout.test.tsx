@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { expect } from 'vitest'
 
+import type { CallChainMonitorDelivery, CallChainMonitorTask } from '@/lib/call-chain-monitor'
 import i18n from '@/lib/i18n'
 import type { ScheduledTask, ScheduledTaskDelivery } from '@/lib/scheduled-tasks'
 import { renderApp } from '@/test/app'
@@ -63,6 +64,7 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
     handle: ({ path, method }) => {
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [task], availableChannels: ['SMS', 'WEBHOOK'] }
+        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
         if (path === '/flows') {
           return { items: [
             { flowId, name: flowName },
@@ -214,6 +216,92 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
   })
 })
 
+layoutTest('independent call-chain monitor section', async (ctx) => {
+  const caller = asciiRun(120, 8)
+  const callee = asciiRun(120, 9)
+  const monitorTask: CallChainMonitorTask = {
+    taskId: id('31'),
+    name: 'Chain watcher',
+    status: 'ACTIVE',
+    isEnabled: true,
+    scanIntervalSec: 300,
+    channels: ['SMS', 'DSH_WORKBENCH'],
+    smsRecipients: ['13800138000'],
+    dshRecipients: ['2078974'],
+    dshNotification: { targetType: 'USER', channelCode: '10190' },
+    lastScannedAt: at,
+  }
+  const monitorDelivery: CallChainMonitorDelivery = {
+    deliveryId: id('32'),
+    channel: 'SMS',
+    recipient: '13800138000',
+    isTest: false,
+    status: 'FAILED',
+    attempts: 1,
+    createdAt: at,
+    updatedAt: at,
+    callId: id('33'),
+    fromNumber: caller,
+    toNumber: callee,
+    anomalySeverity: 'ERROR',
+    anomalyCode: 'SIP_UPSTREAM_FAILURE',
+    anomalyTitle: asciiRun(80, 10),
+    anomalySummary: asciiRun(600, 11),
+    lastError: asciiRun(200, 12),
+  }
+  const { user, backend } = renderApp('/admin/scheduled-tasks', {
+    handle: ({ path, method }) => {
+      if (method === 'GET') {
+        if (path === '/scheduled-tasks') return { items: [], availableChannels: ['SMS', 'WEBHOOK'] }
+        if (path === '/call-chain-monitor-tasks') {
+          return { items: [monitorTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        }
+        if (path === '/flows' || path === '/dids' || path === '/queues') return { items: [] }
+        if (path === `/call-chain-monitor-tasks/${monitorTask.taskId}/deliveries`) {
+          return { items: [monitorDelivery] }
+        }
+      }
+      if (method === 'POST' && path === '/call-chain-monitor-tasks') return monitorTask
+      return undefined
+    },
+  })
+  const t = i18n.t.bind(i18n)
+  await screen.findByText(monitorTask.name)
+  await screen.findByText(t('callChainMonitor.title'))
+  await user.click(screen.getByRole('button', { name: t('callChainMonitor.history') }))
+  await screen.findByText(t('callChainMonitor.callDirection', { caller, callee }))
+  await screen.findByText(monitorDelivery.callId!)
+  await screen.findByText(monitorDelivery.anomalySummary!)
+  await expectLayout(ctx)
+
+  await user.click(screen.getByRole('button', { name: t('callChainMonitor.add') }))
+  const dialog = await screen.findByRole('dialog')
+  const form = within(dialog)
+  await user.type(form.getByRole('textbox', { name: t('callChainMonitor.name') }), 'All-channel chain')
+  expect(form.getByRole<HTMLInputElement>('spinbutton', { name: t('callChainMonitor.scanInterval') }).value).toBe('5')
+  expect(form.queryByRole('combobox', { name: t('scheduledTasks.flow') })).toBeNull()
+  expect(form.queryByRole('spinbutton', { name: t('scheduledTasks.threshold') })).toBeNull()
+  await user.click(form.getByRole('checkbox', { name: t('callChainMonitor.channels.DSH_WORKBENCH') }))
+  await user.type(form.getByRole('textbox', { name: t('callChainMonitor.smsRecipients') }), '13800138000')
+  await user.type(form.getByRole('textbox', { name: t('callChainMonitor.dshChannelCode') }), '10190')
+  await user.type(form.getByRole('textbox', { name: t('callChainMonitor.dshUserUids') }), '2078974')
+  await expectLayout(ctx)
+  const bounds = dialog.getBoundingClientRect()
+  expect(bounds.top).toBeGreaterThanOrEqual(0)
+  expect(bounds.bottom).toBeLessThanOrEqual(ctx.viewport.height)
+  await user.click(form.getByRole('button', { name: t('common.save') }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(backend.commands).toContainEqual({
+    method: 'POST', path: '/call-chain-monitor-tasks',
+    body: {
+      name: 'All-channel chain', scanIntervalSec: 300, isEnabled: false,
+      channels: ['SMS', 'DSH_WORKBENCH'],
+      smsRecipients: ['13800138000'], dshRecipients: ['2078974'],
+      dshNotification: { targetType: 'USER', channelCode: '10190' },
+    },
+  })
+})
+
 layoutTest('DSH workbench audience, content, and channel switching', async (ctx) => {
   const title = asciiRun(200, 5)
   const text = asciiRun(2000, 6)
@@ -225,6 +313,7 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
     handle: ({ path, method }) => {
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [workbenchTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
         if (path === '/flows') return { items: [{ flowId, name: flowName }] }
         if (path === '/dids') return { items: [{ id: id('2'), isEnabled: true, allowInbound: true, flowId, fallbackQueueId: queueId }] }
         if (path === '/queues') return { items: [{ id: queueId, displayName: otherQueueName, isEnabled: true }] }

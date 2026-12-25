@@ -19,6 +19,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/aicall"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
 	"github.com/rasonyang/ai-native-callcenter/internal/callbackreconcile"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchainmonitor"
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
@@ -530,6 +531,7 @@ func apiDeps(
 	outboundSvc httpapi.OutboundService,
 	webhooks httpapi.WebhookService,
 	scheduledTasks *scheduledtask.Service,
+	callChainMonitors *callchainmonitor.Service,
 	keys httpapi.KeyService,
 	sipSessions httpapi.SIPSessionService,
 	postCall httpapi.PostCallTranscriber,
@@ -562,6 +564,7 @@ func apiDeps(
 		Outbound:          outboundSvc,
 		Webhooks:          webhooks,
 		ScheduledTasks:    scheduledTasks,
+		CallChainMonitors: callChainMonitors,
 		Keys:              keys,
 		SIPSessions:       sipSessions,
 		PostCall:          postCall,

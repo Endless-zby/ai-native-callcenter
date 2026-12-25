@@ -1271,7 +1271,8 @@
     "deviceNone": "—"
   },
   "scheduledTasks": {
-    "description": "检查机器人关联的兜底队列，所有队列持续无人可接听达到阈值时发送通知。",
+    "description": "配置坐席监听通知和通话链路监听任务。",
+    "agentTitle": "坐席监听通知任务",
     "add": "新建任务",
     "edit": "编辑定时任务",
     "name": "任务名称",
@@ -1358,6 +1359,81 @@
       "DISABLED": "已停用",
       "OUTSIDE_HOURS": "检查时段外"
     },
+    "deliveryStatus": {
+      "PENDING": "待发送",
+      "SENDING": "发送中",
+      "ACCEPTED": "网关已受理",
+      "FAILED": "发送失败",
+      "UNKNOWN": "结果未确认",
+      "CANCELLED": "已取消"
+    }
+  },
+  "callChainMonitor": {
+    "title": "通话链路监听任务",
+    "description": "基于通话链路告警数据，按设定间隔增量扫描并发送通知。",
+    "add": "新增通话链路监听任务",
+    "edit": "编辑通话链路监听任务",
+    "name": "任务名称",
+    "scanInterval": "扫描间隔（分钟）",
+    "scanIntervalHint": "按此间隔增量扫描通话链路，发现警告或错误时发送通知。",
+    "channel": "发送通道",
+    "channelUnavailable": "当前部署尚未配置所选通知通道。",
+    "channels": {
+      "SMS": "短信",
+      "DSH_WORKBENCH": "dsh工作台"
+    },
+    "recipients": "发送对象",
+    "smsRecipients": "短信接收人",
+    "smsHint": "最多填写 10 个中国大陆手机号，以逗号分隔。",
+    "dshChannelCode": "酒店渠道编号",
+    "dshChannelHint": "填写通知所属酒店的渠道编号，例如 10190。通知以系统身份发送。",
+    "dshTargetType": "通知范围",
+    "dshTargets": {
+      "USER": "指定员工",
+      "DEPARTMENT": "指定部门",
+      "ALL": "渠道全员"
+    },
+    "dshUserUids": "接收人 UID",
+    "dshDepartments": "接收部门",
+    "dshUserHint": "最多 10 个原始用户 UID，以逗号分隔。",
+    "dshDepartmentHint": "最多 10 个部门全名，以逗号分隔。",
+    "dshAllHint": "将向所填酒店渠道发送全员通知。",
+    "contentHint": "通知内容由系统按通话链路告警生成，包含主叫、被叫、通话 ID、错误类型和原因。",
+    "enable": "启用监听通知",
+    "enableHint": "启用后按扫描间隔检查通话链路异常并发送通知；关闭时仅保存配置。",
+    "requiredFields": "请填写任务名称，并为所选通道填写接收人。",
+    "invalidInterval": "扫描间隔需设置为 1 至 1440 分钟。",
+    "channelsRequired": "至少选择一个发送通道。",
+    "noTasks": "暂无通话链路监听任务。",
+    "confirmDelete": "删除通话链路监听任务「{{name}}」及其发送记录？",
+    "smsCount": "短信 {{total}} 人",
+    "dshCount": "DSH {{total}} 人",
+    "dshAll": "DSH 全员",
+    "status": {
+      "ACTIVE": "监听中",
+      "DISABLED": "已停用"
+    },
+    "lastScanned": "最近扫描 {{at}}",
+    "history": "通话链路发送记录",
+    "historyFor": "{{name}}的发送记录",
+    "test": "发送测试通知",
+    "testQueued": "测试通知已排队，可在下方查看发送状态。",
+    "testBadge": "测试",
+    "dshChannelRequired": "此任务尚未配置酒店渠道编号，请编辑任务补填后再发送通知。",
+    "sentAt": "更新时间",
+    "noDeliveries": "暂无发送记录。",
+    "attempts_one": "尝试 {{count}} 次",
+    "attempts_other": "尝试 {{count}} 次",
+    "call": "通话",
+    "issue": "问题",
+    "callDirection": "{{caller}} → {{callee}}",
+    "severity": {
+      "WARN": "警告",
+      "ERROR": "错误",
+      "CRITICAL": "严重",
+      "UNKNOWN": "未知"
+    },
+    "state": "状态",
     "deliveryStatus": {
       "PENDING": "待发送",
       "SENDING": "发送中",
