@@ -5,6 +5,7 @@ import {
 } from 'recharts'
 
 import { KpiCard } from '@/components/kpi-card'
+import { ServerUsageAlerts } from '@/components/server-usage-alerts'
 import { Button } from '@/components/ui/button'
 import { describeError } from '@/lib/errors'
 import {
@@ -114,7 +115,7 @@ export function ServerUsageDashboard() {
               tone={usageTone(latest.diskUsagePct)}
             />
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-3">
             {METRICS.map((metric) => (
               <section key={metric.key} className="min-w-0 rounded-md border bg-card p-4">
                 <h3 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -176,6 +177,7 @@ export function ServerUsageDashboard() {
           </div>
         </>
       )}
+      <ServerUsageAlerts />
     </section>
   )
 }

@@ -66,6 +66,12 @@ type Collector interface {
 	Collect(context.Context) (Sample, error)
 }
 
+// Alerter compares a stored sample with configured thresholds and enqueues
+// notifications for newly crossed thresholds.
+type Alerter interface {
+	Evaluate(context.Context, Sample) error
+}
+
 // NewSystemCollector returns the collector for the current platform.
 func NewSystemCollector() Collector { return newSystemCollector() }
 
@@ -74,10 +80,14 @@ func NewSystemCollector() Collector { return newSystemCollector() }
 type Service struct {
 	store     Store
 	collector Collector
+	alerter   Alerter
 	interval  time.Duration
 	retention time.Duration
 	now       func() time.Time
 }
+
+// SetAlerter attaches the threshold evaluator called after each stored sample.
+func (s *Service) SetAlerter(alerter Alerter) { s.alerter = alerter }
 
 func New(store Store, collector Collector) *Service {
 	return &Service{
@@ -132,6 +142,11 @@ func (s *Service) collectOnce(ctx context.Context, log *slog.Logger) bool {
 			log.WarnContext(ctx, "could not store server usage sample", "error", err)
 		}
 		return true
+	}
+	if s.alerter != nil {
+		if err := s.alerter.Evaluate(writeCtx, sample); err != nil && ctx.Err() == nil {
+			log.WarnContext(ctx, "could not evaluate server usage alerts", "error", err)
+		}
 	}
 	if _, err := s.store.DeleteBefore(writeCtx, at.Add(-s.retention)); err != nil && ctx.Err() == nil {
 		log.WarnContext(ctx, "could not prune server usage samples", "error", err)

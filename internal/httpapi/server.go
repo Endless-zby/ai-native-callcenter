@@ -140,6 +140,7 @@ type Server struct {
 	scheduledTasks    *scheduledtask.Service
 	callChainMonitors *callchainmonitor.Service
 	serverUsage       *serverusage.Service
+	serverUsageAlerts *serverusage.AlertService
 	hotelDelivery     *keenon.Dispatch
 	callChain         CallChainService
 	workOrderTasks    WorkOrderTaskSource
@@ -201,9 +202,12 @@ type Deps struct {
 	ScheduledTasks    *scheduledtask.Service
 	CallChainMonitors *callchainmonitor.Service
 	// ServerUsage serves the collected host resource history; nil answers 503.
-	ServerUsage   *serverusage.Service
-	HotelDelivery *keenon.Dispatch
-	CallChain     CallChainService
+	ServerUsage *serverusage.Service
+	// ServerUsageAlerts serves server resource alert thresholds and deliveries;
+	// nil answers 503.
+	ServerUsageAlerts *serverusage.AlertService
+	HotelDelivery     *keenon.Dispatch
+	CallChain         CallChainService
 	// WorkOrderTasks reads the hotel task platform for a work order. Nil makes
 	// the task-list endpoint answer that the dependency is unavailable.
 	WorkOrderTasks WorkOrderTaskSource
@@ -255,6 +259,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		scheduledTasks:    deps.ScheduledTasks,
 		callChainMonitors: deps.CallChainMonitors,
 		serverUsage:       deps.ServerUsage,
+		serverUsageAlerts: deps.ServerUsageAlerts,
 		hotelDelivery:     deps.HotelDelivery,
 		callChain:         deps.CallChain,
 		workOrderTasks:    deps.WorkOrderTasks,
@@ -555,6 +560,10 @@ func (s *Server) router() chi.Router {
 				private.Get("/call-chain-monitor-tasks/{taskId}/deliveries", op.ListCallChainMonitorDeliveries)
 				private.Post("/call-chain-monitor-tasks/{taskId}/test-notification", op.TestCallChainMonitorNotification)
 				private.Get("/server-usage", op.GetServerUsage)
+				private.Get("/server-usage/alert-config", op.GetServerUsageAlertConfig)
+				private.Put("/server-usage/alert-config", op.UpdateServerUsageAlertConfig)
+				private.Get("/server-usage/alert-config/deliveries", op.ListServerUsageAlertDeliveries)
+				private.Post("/server-usage/alert-config/test-notification", op.TestServerUsageAlertNotification)
 				private.Get("/system-logs/viewer", op.GetSystemLogViewer)
 				private.Get("/system-logs/{asset}", op.GetSystemLogViewerAsset)
 				private.Get("/system-logs/history", op.GetSystemLogHistory)

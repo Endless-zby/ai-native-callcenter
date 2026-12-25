@@ -75,6 +75,19 @@ const serverUsage = {
   latest: usageSample,
   samples: [usageSample],
 }
+const serverUsageAlertConfig = {
+  revision: 1,
+  isEnabled: false,
+  cpuThresholdPct: 90,
+  memoryThresholdPct: 85,
+  diskThresholdPct: 80,
+  channels: ['SMS'],
+  smsRecipients: ['13800138000'],
+  dshRecipients: [],
+  breachedMetrics: [],
+  availableChannels: ['SMS', 'DSH_WORKBENCH'],
+  updatedAt: at,
+}
 
 restoreLanguage()
 
@@ -85,7 +98,9 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [task], availableChannels: ['SMS', 'WEBHOOK'] }
         if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
-        if (path.startsWith('/server-usage')) return serverUsage
+        if (path === '/server-usage' || path.startsWith('/server-usage?')) return serverUsage
+        if (path === '/server-usage/alert-config') return serverUsageAlertConfig
+        if (path === '/server-usage/alert-config/deliveries') return { items: [] }
         if (path === '/flows') {
           return { items: [
             { flowId, name: flowName },
@@ -278,7 +293,9 @@ layoutTest('independent call-chain monitor section', async (ctx) => {
           return { items: [monitorTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
         }
         if (path === '/flows' || path === '/dids' || path === '/queues') return { items: [] }
-        if (path.startsWith('/server-usage')) return serverUsage
+        if (path === '/server-usage' || path.startsWith('/server-usage?')) return serverUsage
+        if (path === '/server-usage/alert-config') return serverUsageAlertConfig
+        if (path === '/server-usage/alert-config/deliveries') return { items: [] }
         if (path === `/call-chain-monitor-tasks/${monitorTask.taskId}/deliveries`) {
           return { items: [monitorDelivery] }
         }
@@ -336,7 +353,9 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [workbenchTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
         if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
-        if (path.startsWith('/server-usage')) return serverUsage
+        if (path === '/server-usage' || path.startsWith('/server-usage?')) return serverUsage
+        if (path === '/server-usage/alert-config') return serverUsageAlertConfig
+        if (path === '/server-usage/alert-config/deliveries') return { items: [] }
         if (path === '/flows') return { items: [{ flowId, name: flowName }] }
         if (path === '/dids') return { items: [{ id: id('2'), isEnabled: true, allowInbound: true, flowId, fallbackQueueId: queueId }] }
         if (path === '/queues') return { items: [{ id: queueId, displayName: otherQueueName, isEnabled: true }] }
@@ -412,13 +431,34 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
 })
 
 layoutTest('server resource usage dashboard', async (ctx) => {
+  let alertConfig = { ...serverUsageAlertConfig }
+  let alertDeliveries: unknown[] = []
   const { user, backend } = renderApp('/admin/scheduled-tasks', {
-    handle: ({ path, method }) => {
+    handle: ({ path, method, body }) => {
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [], availableChannels: ['SMS', 'WEBHOOK'] }
         if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
         if (path === '/flows' || path === '/dids' || path === '/queues') return { items: [] }
-        if (path.startsWith('/server-usage')) return serverUsage
+        if (path === '/server-usage' || path.startsWith('/server-usage?')) return serverUsage
+        if (path === '/server-usage/alert-config') return alertConfig
+        if (path === '/server-usage/alert-config/deliveries') return { items: alertDeliveries }
+      }
+      if (method === 'PUT' && path === '/server-usage/alert-config') {
+        alertConfig = {
+          ...alertConfig,
+          ...(body as Record<string, unknown>),
+          revision: alertConfig.revision + 1,
+          breachedMetrics: [],
+        }
+        return alertConfig
+      }
+      if (method === 'POST' && path === '/server-usage/alert-config/test-notification') {
+        const queued = {
+          deliveryId: id('41'), channel: 'SMS', recipient: '13800138000',
+          isTest: true, status: 'PENDING', attempts: 0, createdAt: at, updatedAt: at,
+        }
+        alertDeliveries = [queued]
+        return { items: alertDeliveries }
       }
       return undefined
     },
@@ -436,5 +476,31 @@ layoutTest('server resource usage dashboard', async (ctx) => {
       method: 'GET', path: '/server-usage?windowSec=259200', body: undefined,
     })
   })
+  await expectLayout(ctx)
+
+  const cpuThreshold = screen.getByRole<HTMLInputElement>('spinbutton', { name: t('serverUsageAlerts.cpuThreshold') })
+  expect(cpuThreshold.value).toBe('90')
+  await user.clear(cpuThreshold)
+  await user.type(cpuThreshold, '95')
+  await user.click(screen.getByRole('checkbox', { name: t('serverUsageAlerts.enable') }))
+  await user.click(screen.getByRole('button', { name: t('serverUsageAlerts.save') }))
+  await waitFor(() => {
+    expect(backend.commands).toContainEqual({
+      method: 'PUT',
+      path: '/server-usage/alert-config',
+      body: {
+        revision: 1, isEnabled: true, cpuThresholdPct: 95, memoryThresholdPct: 85, diskThresholdPct: 80,
+        channels: ['SMS'], smsRecipients: ['13800138000'], dshRecipients: [],
+      },
+    })
+  })
+  await user.click(screen.getByRole('button', { name: t('serverUsageAlerts.test') }))
+  await waitFor(() => {
+    expect(backend.commands).toContainEqual({
+      method: 'POST', path: '/server-usage/alert-config/test-notification', body: undefined,
+    })
+  })
+  await screen.findByText(t('serverUsageAlerts.testQueued'))
+  await screen.findAllByText(t('serverUsageAlerts.deliveryStatus.PENDING'))
   await expectLayout(ctx)
 })

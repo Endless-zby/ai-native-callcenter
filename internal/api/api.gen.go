@@ -1351,6 +1351,96 @@ func (e ScheduledTaskType) Valid() bool {
 	}
 }
 
+// Defines values for ServerUsageAlertChannel.
+const (
+	ServerUsageAlertChannelDSHWORKBENCH ServerUsageAlertChannel = "DSH_WORKBENCH"
+	ServerUsageAlertChannelSMS          ServerUsageAlertChannel = "SMS"
+)
+
+// Valid indicates whether the value is a known member of the ServerUsageAlertChannel enum.
+func (e ServerUsageAlertChannel) Valid() bool {
+	switch e {
+	case ServerUsageAlertChannelDSHWORKBENCH:
+		return true
+	case ServerUsageAlertChannelSMS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ServerUsageAlertDeliveryStatus.
+const (
+	ServerUsageAlertDeliveryStatusACCEPTED  ServerUsageAlertDeliveryStatus = "ACCEPTED"
+	ServerUsageAlertDeliveryStatusCANCELLED ServerUsageAlertDeliveryStatus = "CANCELLED"
+	ServerUsageAlertDeliveryStatusFAILED    ServerUsageAlertDeliveryStatus = "FAILED"
+	ServerUsageAlertDeliveryStatusPENDING   ServerUsageAlertDeliveryStatus = "PENDING"
+	ServerUsageAlertDeliveryStatusSENDING   ServerUsageAlertDeliveryStatus = "SENDING"
+	ServerUsageAlertDeliveryStatusUNKNOWN   ServerUsageAlertDeliveryStatus = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the ServerUsageAlertDeliveryStatus enum.
+func (e ServerUsageAlertDeliveryStatus) Valid() bool {
+	switch e {
+	case ServerUsageAlertDeliveryStatusACCEPTED:
+		return true
+	case ServerUsageAlertDeliveryStatusCANCELLED:
+		return true
+	case ServerUsageAlertDeliveryStatusFAILED:
+		return true
+	case ServerUsageAlertDeliveryStatusPENDING:
+		return true
+	case ServerUsageAlertDeliveryStatusSENDING:
+		return true
+	case ServerUsageAlertDeliveryStatusUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ServerUsageAlertDSHNotificationTargetType.
+const (
+	ServerUsageAlertDSHNotificationTargetTypeALL        ServerUsageAlertDSHNotificationTargetType = "ALL"
+	ServerUsageAlertDSHNotificationTargetTypeDEPARTMENT ServerUsageAlertDSHNotificationTargetType = "DEPARTMENT"
+	ServerUsageAlertDSHNotificationTargetTypeUSER       ServerUsageAlertDSHNotificationTargetType = "USER"
+)
+
+// Valid indicates whether the value is a known member of the ServerUsageAlertDSHNotificationTargetType enum.
+func (e ServerUsageAlertDSHNotificationTargetType) Valid() bool {
+	switch e {
+	case ServerUsageAlertDSHNotificationTargetTypeALL:
+		return true
+	case ServerUsageAlertDSHNotificationTargetTypeDEPARTMENT:
+		return true
+	case ServerUsageAlertDSHNotificationTargetTypeUSER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ServerUsageAlertMetric.
+const (
+	ServerUsageAlertMetricCPU    ServerUsageAlertMetric = "CPU"
+	ServerUsageAlertMetricDISK   ServerUsageAlertMetric = "DISK"
+	ServerUsageAlertMetricMEMORY ServerUsageAlertMetric = "MEMORY"
+)
+
+// Valid indicates whether the value is a known member of the ServerUsageAlertMetric enum.
+func (e ServerUsageAlertMetric) Valid() bool {
+	switch e {
+	case ServerUsageAlertMetricCPU:
+		return true
+	case ServerUsageAlertMetricDISK:
+		return true
+	case ServerUsageAlertMetricMEMORY:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Speaker.
 const (
 	SpeakerBOT        Speaker = "BOT"
@@ -4517,6 +4607,143 @@ type ScheduledTaskWrite struct {
 	Window *ScheduledTaskWindow `json:"window,omitempty"`
 }
 
+// ServerUsageAlertChannel A server resource alert sends only through SMS and the DSH workbench.
+type ServerUsageAlertChannel string
+
+// ServerUsageAlertConfig Server resource alert configuration and the breached metrics currently tracked.
+type ServerUsageAlertConfig struct {
+	// AvailableChannels Notification channels configured in this deployment.
+	AvailableChannels []ServerUsageAlertChannel `json:"availableChannels"`
+
+	// BreachedMetrics Metrics currently at or above their threshold. A metric alerts once per crossing until a sample below its threshold clears it.
+	BreachedMetrics []ServerUsageAlertMetric  `json:"breachedMetrics"`
+	Channels        []ServerUsageAlertChannel `json:"channels"`
+
+	// CPUThresholdPct CPU usage percentage at or above which an alert is sent. 0 disables CPU alerts.
+	CPUThresholdPct int `json:"cpuThresholdPct"`
+
+	// DiskThresholdPct Root disk usage percentage at or above which an alert is sent. 0 disables disk alerts.
+	DiskThresholdPct int `json:"diskThresholdPct"`
+
+	// DSHNotification DSH workbench destination for server resource alerts. The notification title and body are generated from the breached metric; only the target type and hotel channel code are configuration.
+	DSHNotification *ServerUsageAlertDSHNotification `json:"dshNotification,omitempty"`
+	DSHRecipients   []string                         `json:"dshRecipients"`
+
+	// IsEnabled Whether threshold breaches enqueue notifications.
+	IsEnabled bool `json:"isEnabled"`
+
+	// LastTestAt When a test notification was last requested.
+	LastTestAt *time.Time `json:"lastTestAt,omitempty"`
+
+	// MemoryThresholdPct Memory usage percentage at or above which an alert is sent. 0 disables memory alerts.
+	MemoryThresholdPct int `json:"memoryThresholdPct"`
+
+	// Revision Configuration revision, increased on every save.
+	Revision      int      `json:"revision"`
+	SMSRecipients []string `json:"smsRecipients"`
+
+	// UpdatedAt When the configuration was last saved or its breached state last changed.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// ServerUsageAlertConfigWrite Server resource alert thresholds and notification destinations.
+type ServerUsageAlertConfigWrite struct {
+	// Channels Selected channels. SMS and DSH_WORKBENCH may be selected together.
+	Channels []ServerUsageAlertChannel `json:"channels"`
+
+	// CPUThresholdPct CPU usage percentage at or above which an alert is sent. 0 disables CPU alerts.
+	CPUThresholdPct int `json:"cpuThresholdPct"`
+
+	// DiskThresholdPct Root disk usage percentage at or above which an alert is sent. 0 disables disk alerts.
+	DiskThresholdPct int `json:"diskThresholdPct"`
+
+	// DSHNotification DSH workbench destination for server resource alerts. The notification title and body are generated from the breached metric; only the target type and hotel channel code are configuration.
+	DSHNotification *ServerUsageAlertDSHNotification `json:"dshNotification,omitempty"`
+
+	// DSHRecipients DSH audience: raw numeric employee UIDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). Required when DSH_WORKBENCH is selected; empty otherwise.
+	DSHRecipients *[]string `json:"dshRecipients,omitempty"`
+
+	// IsEnabled Whether threshold breaches enqueue notifications. Omit to save the configuration disabled.
+	IsEnabled *bool `json:"isEnabled,omitempty"`
+
+	// MemoryThresholdPct Memory usage percentage at or above which an alert is sent. 0 disables memory alerts.
+	MemoryThresholdPct int `json:"memoryThresholdPct"`
+
+	// Revision Configuration revision the caller read. When present and stale the update is refused with 409 CONFLICT.
+	Revision *int `json:"revision,omitempty"`
+
+	// SMSRecipients Mainland China mobile numbers for SMS. Required when SMS is selected; empty otherwise.
+	SMSRecipients *[]string `json:"smsRecipients,omitempty"`
+}
+
+// ServerUsageAlertDelivery One server resource alert notification delivery.
+type ServerUsageAlertDelivery struct {
+	// Attempts Number of send attempts.
+	Attempts int `json:"attempts"`
+
+	// Channel A server resource alert sends only through SMS and the DSH workbench.
+	Channel ServerUsageAlertChannel `json:"channel"`
+
+	// CreatedAt When the delivery was enqueued.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// DeliveryID Delivery identifier.
+	DeliveryID openapi_types.UUID `json:"deliveryId"`
+
+	// IsTest Whether this delivery was requested as a test.
+	IsTest bool `json:"isTest"`
+
+	// LastError A stable failure code with an optional provider return code.
+	LastError *string `json:"lastError,omitempty"`
+
+	// Metric A server resource measured against its alert threshold.
+	Metric *ServerUsageAlertMetric `json:"metric,omitempty"`
+
+	// ProviderMessageID Gateway record identifier when available.
+	ProviderMessageID *string `json:"providerMessageId,omitempty"`
+
+	// Recipient SMS number, raw employee UID, department name, or ALL.
+	Recipient string `json:"recipient"`
+
+	// SampledAt When the sample that triggered the alert was taken.
+	SampledAt *time.Time `json:"sampledAt,omitempty"`
+
+	// Status The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+	Status ServerUsageAlertDeliveryStatus `json:"status"`
+
+	// ThresholdPct Configured threshold for the metric when the alert was sent.
+	ThresholdPct *int `json:"thresholdPct,omitempty"`
+
+	// UpdatedAt When the delivery was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// UsagePct Metric usage at the sample that triggered the alert.
+	UsagePct *float32 `json:"usagePct,omitempty"`
+}
+
+// ServerUsageAlertDeliveryList Recent server resource alert deliveries, newest first.
+type ServerUsageAlertDeliveryList struct {
+	Items []ServerUsageAlertDelivery `json:"items"`
+}
+
+// ServerUsageAlertDeliveryStatus The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+type ServerUsageAlertDeliveryStatus string
+
+// ServerUsageAlertDSHNotification DSH workbench destination for server resource alerts. The notification title and body are generated from the breached metric; only the target type and hotel channel code are configuration.
+type ServerUsageAlertDSHNotification struct {
+	// ChannelCode Hotel channel number supplied by the caller.
+	ChannelCode string `json:"channelCode"`
+
+	// TargetType USER sends to raw numeric employee UIDs, DEPARTMENT sends to exact department names including descendants, and ALL sends to everyone in the channel and requires dshRecipients to be exactly [ALL].
+	TargetType ServerUsageAlertDSHNotificationTargetType `json:"targetType"`
+}
+
+// ServerUsageAlertDSHNotificationTargetType USER sends to raw numeric employee UIDs, DEPARTMENT sends to exact department names including descendants, and ALL sends to everyone in the channel and requires dshRecipients to be exactly [ALL].
+type ServerUsageAlertDSHNotificationTargetType string
+
+// ServerUsageAlertMetric A server resource measured against its alert threshold.
+type ServerUsageAlertMetric string
+
 // ServerUsageSample One sample of the current server's resource usage.
 type ServerUsageSample struct {
 	// CPUUsagePct CPU usage across all cores as a percentage of the sampling interval.
@@ -5886,6 +6113,9 @@ type CreateScheduledTaskJSONRequestBody = ScheduledTaskWrite
 // UpdateScheduledTaskJSONRequestBody defines body for UpdateScheduledTask for application/json ContentType.
 type UpdateScheduledTaskJSONRequestBody = ScheduledTaskWrite
 
+// UpdateServerUsageAlertConfigJSONRequestBody defines body for UpdateServerUsageAlertConfig for application/json ContentType.
+type UpdateServerUsageAlertConfigJSONRequestBody = ServerUsageAlertConfigWrite
+
 // MatchSwitchNumberJSONRequestBody defines body for MatchSwitchNumber for application/json ContentType.
 type MatchSwitchNumberJSONRequestBody = SwitchMatchRequest
 
@@ -6344,6 +6574,18 @@ type ServerInterface interface {
 	// GetServerUsage Get server resource usage
 	// (GET /server-usage)
 	GetServerUsage(w http.ResponseWriter, r *http.Request, params GetServerUsageParams)
+	// GetServerUsageAlertConfig Get server resource alert configuration
+	// (GET /server-usage/alert-config)
+	GetServerUsageAlertConfig(w http.ResponseWriter, r *http.Request)
+	// UpdateServerUsageAlertConfig Update server resource alert configuration
+	// (PUT /server-usage/alert-config)
+	UpdateServerUsageAlertConfig(w http.ResponseWriter, r *http.Request)
+	// ListServerUsageAlertDeliveries List recent server resource alert deliveries
+	// (GET /server-usage/alert-config/deliveries)
+	ListServerUsageAlertDeliveries(w http.ResponseWriter, r *http.Request)
+	// TestServerUsageAlertNotification Enqueue a test server resource alert notification
+	// (POST /server-usage/alert-config/test-notification)
+	TestServerUsageAlertNotification(w http.ResponseWriter, r *http.Request)
 	// GetSwitch Read the switch SIP view
 	// (GET /switch)
 	GetSwitch(w http.ResponseWriter, r *http.Request)
@@ -7277,6 +7519,30 @@ func (_ Unimplemented) TestScheduledTaskNotification(w http.ResponseWriter, r *h
 // GetServerUsage Get server resource usage
 // (GET /server-usage)
 func (_ Unimplemented) GetServerUsage(w http.ResponseWriter, r *http.Request, params GetServerUsageParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetServerUsageAlertConfig Get server resource alert configuration
+// (GET /server-usage/alert-config)
+func (_ Unimplemented) GetServerUsageAlertConfig(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateServerUsageAlertConfig Update server resource alert configuration
+// (PUT /server-usage/alert-config)
+func (_ Unimplemented) UpdateServerUsageAlertConfig(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListServerUsageAlertDeliveries List recent server resource alert deliveries
+// (GET /server-usage/alert-config/deliveries)
+func (_ Unimplemented) ListServerUsageAlertDeliveries(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestServerUsageAlertNotification Enqueue a test server resource alert notification
+// (POST /server-usage/alert-config/test-notification)
+func (_ Unimplemented) TestServerUsageAlertNotification(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -12045,6 +12311,62 @@ func (siw *ServerInterfaceWrapper) GetServerUsage(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetServerUsageAlertConfig operation middleware
+func (siw *ServerInterfaceWrapper) GetServerUsageAlertConfig(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetServerUsageAlertConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateServerUsageAlertConfig operation middleware
+func (siw *ServerInterfaceWrapper) UpdateServerUsageAlertConfig(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateServerUsageAlertConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListServerUsageAlertDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListServerUsageAlertDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListServerUsageAlertDeliveries(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestServerUsageAlertNotification operation middleware
+func (siw *ServerInterfaceWrapper) TestServerUsageAlertNotification(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestServerUsageAlertNotification(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSwitch operation middleware
 func (siw *ServerInterfaceWrapper) GetSwitch(w http.ResponseWriter, r *http.Request) {
 
@@ -13452,6 +13774,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/server-usage", wrapper.GetServerUsage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/server-usage/alert-config", wrapper.GetServerUsageAlertConfig)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/server-usage/alert-config", wrapper.UpdateServerUsageAlertConfig)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/server-usage/alert-config/deliveries", wrapper.ListServerUsageAlertDeliveries)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/server-usage/alert-config/test-notification", wrapper.TestServerUsageAlertNotification)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/switch", wrapper.GetSwitch)

@@ -735,6 +735,43 @@ type SeqBlock struct {
 	Value int64  `json:"value"`
 }
 
+type ServerUsageAlertConfig struct {
+	ID                 int16              `json:"id"`
+	Revision           int64              `json:"revision"`
+	IsEnabled          bool               `json:"isEnabled"`
+	CpuThresholdPct    int32              `json:"cpuThresholdPct"`
+	MemoryThresholdPct int32              `json:"memoryThresholdPct"`
+	DiskThresholdPct   int32              `json:"diskThresholdPct"`
+	Channels           []string           `json:"channels"`
+	SmsRecipients      []string           `json:"smsRecipients"`
+	DshRecipients      []string           `json:"dshRecipients"`
+	DshNotification    []byte             `json:"dshNotification"`
+	BreachedMetrics    []string           `json:"breachedMetrics"`
+	LastTestAt         pgtype.Timestamptz `json:"lastTestAt"`
+	UpdatedAt          pgtype.Timestamptz `json:"updatedAt"`
+}
+
+type ServerUsageAlertDelivery struct {
+	ID                uuid.UUID          `json:"id"`
+	Channel           string             `json:"channel"`
+	Recipient         string             `json:"recipient"`
+	IsTest            bool               `json:"isTest"`
+	IsRetryCancelled  bool               `json:"isRetryCancelled"`
+	Status            string             `json:"status"`
+	Attempts          int32              `json:"attempts"`
+	CreatedAt         pgtype.Timestamptz `json:"createdAt"`
+	UpdatedAt         pgtype.Timestamptz `json:"updatedAt"`
+	NextAttemptAt     pgtype.Timestamptz `json:"nextAttemptAt"`
+	ProviderMessageID string             `json:"providerMessageId"`
+	LastError         string             `json:"lastError"`
+	SmsContent        string             `json:"smsContent"`
+	DshNotification   []byte             `json:"dshNotification"`
+	Metric            string             `json:"metric"`
+	UsagePct          float64            `json:"usagePct"`
+	ThresholdPct      int32              `json:"thresholdPct"`
+	SampledAt         pgtype.Timestamptz `json:"sampledAt"`
+}
+
 type ServerUsageSample struct {
 	ID               int64              `json:"id"`
 	SampledAt        pgtype.Timestamptz `json:"sampledAt"`
