@@ -844,6 +844,17 @@
       "primaryIssue": "主要问题",
       "anomalies": "异常",
       "events": "链路事件",
+      "portFlow": "所有链路端口",
+      "portFlowHint": "SIP 报文来自现有抓包；RTP 端点来自 FreeSWITCH 日志，仅展示端口、方向和编解码，不含 RTP 包数/SSRC。",
+      "portFlowEmpty": "暂无 SIP/RTP 链路端口数据。",
+      "portFlowColumns": {
+        "time": "时间",
+        "sourcePort": "源端口",
+        "direction": "方向",
+        "destinationPort": "目的端口",
+        "content": "报文内容",
+        "note": "注释"
+      },
       "noAnomalies": "该通话没有记录到异常。",
       "openCdr": "查看 CDR、录音和转写",
       "noCdr": "尚未生成 CDR。",

@@ -360,6 +360,10 @@ type Config struct {
 	CallChainLookback time.Duration
 	// CallChainInterval is the importer's polling period.
 	CallChainInterval time.Duration
+	// CallChainTraceURL is the base URL of the independent call-trace viewer
+	// (for example http://127.0.0.1:9081). Empty leaves the link-port panel
+	// unavailable while the rest of the call-chain detail keeps working.
+	CallChainTraceURL string
 	// SwitchDialplanDir is AICC_DIALPLAN_DIR: a read-only directory holding
 	// the switch's dialplan tree. The SIP screen parses it; empty or missing
 	// means the screen says the dialplan is unavailable rather than inventing
@@ -653,6 +657,7 @@ func Load() (Config, error) {
 		CallChainEnabled:              envBool("AICC_CALL_CHAIN_ENABLED", true),
 		CallChainLookback:             envDuration("AICC_CALL_CHAIN_LOOKBACK", 7*24*time.Hour),
 		CallChainInterval:             envDuration("AICC_CALL_CHAIN_INTERVAL", 30*time.Second),
+		CallChainTraceURL:             env("AICC_CALL_TRACE_URL", ""),
 		SwitchDialplanDir:             env("AICC_DIALPLAN_DIR", "/etc/aicc/dialplan"),
 		SwitchDialplanSiteDir:         env("AICC_DIALPLAN_SITE_DIR", "/etc/aicc/dialplan-site"),
 		OTLPEndpoint:                  env("AICC_OTLP_ENDPOINT", ""),
@@ -715,6 +720,12 @@ func (c Config) validate() error {
 	}
 	if c.CallChainInterval < time.Second {
 		errs = append(errs, fmt.Errorf("AICC_CALL_CHAIN_INTERVAL must be at least 1s, got %s", c.CallChainInterval))
+	}
+	if c.CallChainTraceURL != "" {
+		parsed, err := url.Parse(c.CallChainTraceURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			errs = append(errs, fmt.Errorf("AICC_CALL_TRACE_URL must be an http(s) URL, got %q", c.CallChainTraceURL))
+		}
 	}
 	// Caught here rather than in the browser. A phone is handed this URL and
 	// has nowhere to go with a value that is not a WebSocket one; the failure

@@ -26,10 +26,13 @@ caller was affected before opening the raw log.
 
 The v1 importer reads the switch facts the application already logs
 (`party state changed` with `ReleaseCause`, the final SIP status and ended-by,
-queue journey and CDR causes) and does not read the FreeSWITCH text log file or
-its raw SIP messages. The existing log viewer remains the place for raw SIP/FS
-inspection. A call's SIP status is therefore represented through the
-application's switch event rather than the raw status line in this slice.
+queue journey and CDR causes) and does not ingest raw SIP messages or RTP
+packets. The call-chain detail's optional link-port table reads the independent
+call-trace viewer at `AICC_CALL_TRACE_URL`; it shows retained SIP observations
+and the FreeSWITCH `AUDIO RTP` log's endpoints, direction and codec for every
+leg. RTP packet counts, duration and SSRC are not captured. That panel is a
+live read, not a new importer table; without a configured viewer the detail
+still renders and the panel carries a warning.
 
 ## 2. Tables
 
@@ -142,13 +145,14 @@ The additive read API is:
   singular `primaryIssueCode` remains a compatibility alias.
 - `GET /call-chain/stats`: verdict, outcome, hangup, issue, category, code and
   severity distributions plus average/p95 latency metrics for a start window.
-- `GET /call-chain/{callId}`: summary, ordered events and anomalies.
+- `GET /call-chain/{callId}`: summary, ordered events, anomalies and an
+  optional `portFlow` table read from the configured call-trace viewer.
 
 The generated types are the wire contract. The admin screen is one row per call
 with the call id under its time, the verdict, primary issue, metrics, transfer
 state and hangup party, plus separate warning and error counts, and a details
-page with the facts, anomalies/evidence, interpreted chain events and a link to
-the original CDR/recording/transcript.
+page with the facts, anomalies/evidence, the optional all-link-ports table,
+interpreted chain events and a link to the original CDR/recording/transcript.
 The primary-issue share rows are drill-down controls: selecting one toggles that
 issue in the multi-select filter and scrolls to the list. The list exports the
 rows under its current filters as CSV (paging through the same API). Share rows show the

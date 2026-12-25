@@ -13379,12 +13379,81 @@
             "items": {
               "$ref": "#/components/schemas/CallChainAnomaly"
             }
+          },
+          "portFlow": {
+            "$ref": "#/components/schemas/CallChainPortFlow"
           }
         },
         "required": [
           "summary",
           "events",
           "anomalies"
+        ]
+      },
+      "CallChainPortFlow": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallChainPortRow"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "rows",
+          "warnings"
+        ]
+      },
+      "CallChainPortRow": {
+        "type": "object",
+        "description": "One captured SIP or RTP link-port row. Source and destination are the flow's two endpoints as first observed; direction says which way this row travelled between them.",
+        "properties": {
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceAddress": {
+            "type": "string"
+          },
+          "sourcePort": {
+            "type": "integer"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "OUT",
+              "IN"
+            ]
+          },
+          "destinationAddress": {
+            "type": "string"
+          },
+          "destinationPort": {
+            "type": "integer"
+          },
+          "content": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "occurredAt",
+          "sourceAddress",
+          "sourcePort",
+          "direction",
+          "destinationAddress",
+          "destinationPort",
+          "content",
+          "note"
         ]
       },
       "CallChainStats": {

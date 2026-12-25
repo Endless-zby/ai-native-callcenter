@@ -3808,6 +3808,24 @@ export interface components {
             summary: components["schemas"]["CallChainSummary"];
             events: components["schemas"]["CallChainEvent"][];
             anomalies: components["schemas"]["CallChainAnomaly"][];
+            portFlow?: components["schemas"]["CallChainPortFlow"];
+        };
+        CallChainPortFlow: {
+            rows: components["schemas"]["CallChainPortRow"][];
+            warnings: string[];
+        };
+        /** @description One captured SIP or RTP link-port row. Source and destination are the flow's two endpoints as first observed; direction says which way this row travelled between them. */
+        CallChainPortRow: {
+            /** Format: date-time */
+            occurredAt: string;
+            sourceAddress: string;
+            sourcePort: number;
+            /** @enum {string} */
+            direction: "OUT" | "IN";
+            destinationAddress: string;
+            destinationPort: number;
+            content: string;
+            note: string;
         };
         CallChainStats: {
             total: number;
