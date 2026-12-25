@@ -139,6 +139,14 @@ describe('call detail with an ordinary call', () => {
     await drawn()
     await check(ctx)
   })
+
+  it('offers a download named for the call and its recording', async () => {
+    render()
+    await drawn()
+
+    expect(await screen.findByRole('link', { name: i18n.t('player.download') }))
+      .toHaveAttribute('download', `call-${CALL_ID}-recording-0199f3a2-7c41-7d22-9b1e-00000000aa01.wav`)
+  })
 })
 
 describe('call detail with a call the platform placed', () => {
