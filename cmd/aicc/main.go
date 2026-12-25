@@ -655,7 +655,10 @@ func run() error {
 	callChainMonitors := newCallChainMonitors(cfg, st, slog.Default())
 	go callChainMonitors.Run(ctx, slog.Default())
 	serverUsage := serverusage.New(st.ServerUsage(), serverusage.NewSystemCollector())
+	serverUsageAlerts := newServerUsageAlerts(cfg, st, slog.Default())
+	serverUsage.SetAlerter(serverUsageAlerts)
 	go serverUsage.Run(ctx, slog.Default())
+	go serverUsageAlerts.Run(ctx, slog.Default())
 
 	var spa http.Handler
 	if dist, err := web.Dist(); err == nil {
@@ -693,6 +696,7 @@ func run() error {
 				scheduledTasks,
 				callChainMonitors,
 				serverUsage,
+				serverUsageAlerts,
 				httpapi.APIKeys{APIKeyStore: st.APIKeys()},
 				sipSessions,
 				postCallAPI,

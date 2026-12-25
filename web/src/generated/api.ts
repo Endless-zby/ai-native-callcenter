@@ -188,6 +188,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/server-usage/alert-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get server resource alert configuration
+         * @description Thresholds, notification channels and recipients for server resource alerts, the metrics currently breached, and the channels this deployment can send with.
+         */
+        get: operations["getServerUsageAlertConfig"];
+        /**
+         * Update server resource alert configuration
+         * @description Replace thresholds, channels and recipients. Saving resets the breached state and cancels pending non-test deliveries.
+         */
+        put: operations["updateServerUsageAlertConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/server-usage/alert-config/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent server resource alert deliveries */
+        get: operations["listServerUsageAlertDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/server-usage/alert-config/test-notification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enqueue a test server resource alert notification
+         * @description Enqueue one synthetic alert notification per configured channel and recipient. This works while alerts are disabled and is limited to one test per minute.
+         */
+        post: operations["testServerUsageAlertNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system-logs/viewer": {
         parameters: {
             query?: never;
@@ -3133,6 +3194,129 @@ export interface components {
             latest?: components["schemas"]["ServerUsageSample"];
             /** @description Samples in the requested window, oldest first, downsampled to at most 360 points. */
             samples: components["schemas"]["ServerUsageSample"][];
+        };
+        /**
+         * @description A server resource measured against its alert threshold.
+         * @enum {string}
+         */
+        ServerUsageAlertMetric: "CPU" | "MEMORY" | "DISK";
+        /**
+         * @description A server resource alert sends only through SMS and the DSH workbench.
+         * @enum {string}
+         */
+        ServerUsageAlertChannel: "SMS" | "DSH_WORKBENCH";
+        /**
+         * @description The delivery outcome. ACCEPTED means the gateway accepted the request; UNKNOWN means the gateway may have received it.
+         * @enum {string}
+         */
+        ServerUsageAlertDeliveryStatus: "PENDING" | "SENDING" | "ACCEPTED" | "FAILED" | "UNKNOWN" | "CANCELLED";
+        /** @description DSH workbench destination for server resource alerts. The notification title and body are generated from the breached metric; only the target type and hotel channel code are configuration. */
+        ServerUsageAlertDshNotification: {
+            /**
+             * @description USER sends to raw numeric employee UIDs, DEPARTMENT sends to exact department names including descendants, and ALL sends to everyone in the channel and requires dshRecipients to be exactly [ALL].
+             * @enum {string}
+             */
+            targetType: "USER" | "DEPARTMENT" | "ALL";
+            /** @description Hotel channel number supplied by the caller. */
+            channelCode: string;
+        };
+        /** @description Server resource alert thresholds and notification destinations. */
+        ServerUsageAlertConfigWrite: {
+            /** @description Configuration revision the caller read. When present and stale the update is refused with 409 CONFLICT. */
+            revision?: number;
+            /**
+             * @description Whether threshold breaches enqueue notifications. Omit to save the configuration disabled.
+             * @default false
+             */
+            isEnabled?: boolean;
+            /** @description CPU usage percentage at or above which an alert is sent. 0 disables CPU alerts. */
+            cpuThresholdPct: number;
+            /** @description Memory usage percentage at or above which an alert is sent. 0 disables memory alerts. */
+            memoryThresholdPct: number;
+            /** @description Root disk usage percentage at or above which an alert is sent. 0 disables disk alerts. */
+            diskThresholdPct: number;
+            /** @description Selected channels. SMS and DSH_WORKBENCH may be selected together. */
+            channels: components["schemas"]["ServerUsageAlertChannel"][];
+            /** @description Mainland China mobile numbers for SMS. Required when SMS is selected; empty otherwise. */
+            smsRecipients?: string[];
+            /** @description DSH audience: raw numeric employee UIDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). Required when DSH_WORKBENCH is selected; empty otherwise. */
+            dshRecipients?: string[];
+            dshNotification?: components["schemas"]["ServerUsageAlertDshNotification"];
+        };
+        /** @description Server resource alert configuration and the breached metrics currently tracked. */
+        ServerUsageAlertConfig: {
+            /** @description Configuration revision, increased on every save. */
+            revision: number;
+            /** @description Whether threshold breaches enqueue notifications. */
+            isEnabled: boolean;
+            /** @description CPU usage percentage at or above which an alert is sent. 0 disables CPU alerts. */
+            cpuThresholdPct: number;
+            /** @description Memory usage percentage at or above which an alert is sent. 0 disables memory alerts. */
+            memoryThresholdPct: number;
+            /** @description Root disk usage percentage at or above which an alert is sent. 0 disables disk alerts. */
+            diskThresholdPct: number;
+            channels: components["schemas"]["ServerUsageAlertChannel"][];
+            smsRecipients: string[];
+            dshRecipients: string[];
+            dshNotification?: components["schemas"]["ServerUsageAlertDshNotification"];
+            /** @description Metrics currently at or above their threshold. A metric alerts once per crossing until a sample below its threshold clears it. */
+            breachedMetrics: components["schemas"]["ServerUsageAlertMetric"][];
+            /** @description Notification channels configured in this deployment. */
+            availableChannels: components["schemas"]["ServerUsageAlertChannel"][];
+            /**
+             * Format: date-time
+             * @description When a test notification was last requested.
+             */
+            lastTestAt?: string;
+            /**
+             * Format: date-time
+             * @description When the configuration was last saved or its breached state last changed.
+             */
+            updatedAt: string;
+        };
+        /** @description One server resource alert notification delivery. */
+        ServerUsageAlertDelivery: {
+            /**
+             * Format: uuid
+             * @description Delivery identifier.
+             */
+            deliveryId: string;
+            channel: components["schemas"]["ServerUsageAlertChannel"];
+            /** @description SMS number, raw employee UID, department name, or ALL. */
+            recipient: string;
+            /** @description Whether this delivery was requested as a test. */
+            isTest: boolean;
+            status: components["schemas"]["ServerUsageAlertDeliveryStatus"];
+            /** @description Number of send attempts. */
+            attempts: number;
+            /**
+             * Format: date-time
+             * @description When the delivery was enqueued.
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the delivery was last updated.
+             */
+            updatedAt: string;
+            /** @description Gateway record identifier when available. */
+            providerMessageId?: string;
+            /** @description A stable failure code with an optional provider return code. */
+            lastError?: string;
+            metric?: components["schemas"]["ServerUsageAlertMetric"];
+            /** @description Metric usage at the sample that triggered the alert. */
+            usagePct?: number;
+            /** @description Configured threshold for the metric when the alert was sent. */
+            thresholdPct?: number;
+            /**
+             * Format: date-time
+             * @description When the sample that triggered the alert was taken.
+             */
+            sampledAt?: string;
+        };
+        /** @description Recent server resource alert deliveries, newest first. */
+        ServerUsageAlertDeliveryList: {
+            items: components["schemas"]["ServerUsageAlertDelivery"][];
         };
         /** @description The body of a CDR webhook delivery (webhooks.cdrDelivery): the finished call wrapped in a delivery header. The CDR is the one the ledger holds, as GET /cdrs/{callId} serves it in CDRDetail.cdr; transcript and recordings are not part of a delivery. */
         WebhookCdrDelivery: {
@@ -6317,6 +6501,115 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getServerUsageAlertConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current server resource alert configuration. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerUsageAlertConfig"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    updateServerUsageAlertConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerUsageAlertConfigWrite"];
+            };
+        };
+        responses: {
+            /** @description Alert configuration saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerUsageAlertConfig"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listServerUsageAlertDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The most recent 30 deliveries, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerUsageAlertDeliveryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    testServerUsageAlertNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test accepted. Read deliveries for the outcome. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerUsageAlertDeliveryList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            /** @description A test notification was recently requested. Code RATE_LIMITED. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };

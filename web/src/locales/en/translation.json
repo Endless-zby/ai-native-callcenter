@@ -214,7 +214,8 @@
       "UNKNOWN_STATUS": "Pick one of the listed statuses.",
       "UNKNOWN_STRATEGY": "Pick one of the listed strategies.",
       "USERNAME_CHARSET": "Letters, digits, dot, underscore and hyphen.",
-      "WEEKDAY_RANGE": "Weekday must be 0 to 6."
+      "WEEKDAY_RANGE": "Weekday must be 0 to 6.",
+      "THRESHOLD_REQUIRED": "Set at least one threshold above 0 to enable alerts."
     }
   },
   "availability": {
@@ -2223,6 +2224,72 @@
       "IN_PROGRESS": "In progress",
       "DONE": "Done",
       "EXCEPTION": "Exception"
+    }
+  },
+  "serverUsageAlerts": {
+    "title": "Threshold alerts",
+    "description": "Send an SMS or DSH notification when CPU, memory or disk usage reaches its threshold. Each metric alerts once per crossing and alerts again only after dropping below the threshold.",
+    "thresholds": "Alert thresholds (%)",
+    "thresholdHint": "0 disables alerts for that metric.",
+    "cpuThreshold": "CPU threshold (%)",
+    "memoryThreshold": "Memory threshold (%)",
+    "diskThreshold": "Disk threshold (%)",
+    "channel": "Notification channels",
+    "channelUnavailable": "One of the selected notification channels is not configured for this deployment.",
+    "channels": {
+      "SMS": "SMS",
+      "DSH_WORKBENCH": "DSH workbench"
+    },
+    "smsRecipients": "SMS recipients",
+    "smsHint": "Enter up to 10 mainland China mobile numbers, separated by commas.",
+    "dshChannelCode": "Hotel channel number",
+    "dshChannelHint": "Enter the destination hotel's channel number, for example 10190. Notifications are sent by SYSTEM.",
+    "dshTargetType": "Notification audience",
+    "dshTargets": {
+      "USER": "Selected employees",
+      "DEPARTMENT": "Selected departments",
+      "ALL": "Everyone in the channel"
+    },
+    "dshUserUids": "Recipient UIDs",
+    "dshDepartments": "Departments",
+    "dshUserHint": "Up to 10 raw employee UIDs, separated by commas.",
+    "dshDepartmentHint": "Up to 10 exact department names, separated by commas.",
+    "dshAllHint": "Sends to everyone in the selected hotel channel.",
+    "contentHint": "Notification content is generated from the breached metric and includes the metric, current value, threshold and sample time.",
+    "enable": "Enable threshold alerts",
+    "enableHint": "Check thresholds after every sample and send notifications. Leave off to save the configuration only.",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "save": "Save alert settings",
+    "test": "Send test notification",
+    "testQueued": "Test notification queued. Check its status below.",
+    "testBadge": "Test",
+    "invalidThreshold": "Thresholds must be whole numbers from 0 to 100.",
+    "thresholdRequired": "Set at least one threshold above 0 to enable alerts.",
+    "recipientsRequired": "Add recipients for the selected channels.",
+    "metrics": {
+      "CPU": "CPU usage",
+      "MEMORY": "Memory usage",
+      "DISK": "Disk usage"
+    },
+    "metricValue": "{{usage}}% / threshold {{threshold}}%",
+    "breached": "Currently above threshold: {{metrics}}",
+    "listSeparator": ", ",
+    "state": "Status",
+    "history": "Recent alert deliveries",
+    "sentAt": "Updated at",
+    "recipient": "Recipient",
+    "metric": "Metric",
+    "noDeliveries": "No alert deliveries yet.",
+    "attempts_one": "{{count}} attempt",
+    "attempts_other": "{{count}} attempts",
+    "deliveryStatus": {
+      "PENDING": "Queued",
+      "SENDING": "Sending",
+      "ACCEPTED": "Gateway accepted",
+      "FAILED": "Failed",
+      "UNKNOWN": "Unconfirmed",
+      "CANCELLED": "Cancelled"
     }
   }
 }

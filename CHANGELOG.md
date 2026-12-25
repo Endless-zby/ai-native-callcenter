@@ -11,9 +11,15 @@ carries the one-line installer's files.
 
 - Server resource usage is collected in the background every 30 seconds (CPU,
   memory, root disk and load averages), kept for at most 3 days and shown as a
-  dashboard on the Scheduled tasks page. `GET /server-usage` serves the latest
-  sample and the downsampled history for a window of up to 3 days. Configuration
-  and storage are in `docs/server-usage.md`.
+  dashboard on the Scheduled tasks page with the three metric charts side by
+  side. `GET /server-usage` serves the latest sample and the downsampled history
+  for a window of up to 3 days. CPU, memory and disk thresholds can be configured
+  on the same page; crossing a threshold sends SMS and/or DSH workbench
+  notifications once per crossing through the scheduled-task senders, with
+  enable/disable, rate-limited test notification and delivery history
+  (`/server-usage/alert-config`, `/server-usage/alert-config/deliveries`,
+  `/server-usage/alert-config/test-notification`). Configuration and storage are
+  in `docs/server-usage.md`.
 - Call-chain monitors are a standalone scheduled-task feature, separate from
   agent-listening queue alerts. A monitor scans `WARN`, `ERROR`, and
   `CRITICAL` call-chain anomalies at its own interval, sends through SMS and

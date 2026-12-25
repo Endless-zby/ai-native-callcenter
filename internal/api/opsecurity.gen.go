@@ -473,6 +473,16 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"scheduledtasks:read"},
 		KeyScopes:     []string{"scheduledtasks:read"},
 	},
+	"GET /server-usage/alert-config": {
+		OperationID:   "getServerUsageAlertConfig",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
+	},
+	"GET /server-usage/alert-config/deliveries": {
+		OperationID:   "listServerUsageAlertDeliveries",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
+	},
 	"GET /switch": {
 		OperationID:   "getSwitch",
 		SessionScopes: []string{"switch:read"},
@@ -860,6 +870,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		KeyScopes:     []string{"scheduledtasks:write"},
 		NeedsCSRF:     true,
 	},
+	"POST /server-usage/alert-config/test-notification": {
+		OperationID:   "testServerUsageAlertNotification",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
 	"POST /switch/match": {
 		OperationID:   "matchSwitchNumber",
 		SessionScopes: []string{"switch:read"},
@@ -970,6 +986,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 	},
 	"PUT /scheduled-tasks/{taskId}": {
 		OperationID:   "updateScheduledTask",
+		SessionScopes: []string{"scheduledtasks:write"},
+		KeyScopes:     []string{"scheduledtasks:write"},
+		NeedsCSRF:     true,
+	},
+	"PUT /server-usage/alert-config": {
+		OperationID:   "updateServerUsageAlertConfig",
 		SessionScopes: []string{"scheduledtasks:write"},
 		KeyScopes:     []string{"scheduledtasks:write"},
 		NeedsCSRF:     true,

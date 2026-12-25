@@ -214,7 +214,8 @@
       "UNKNOWN_STATUS": "请选择列出的状态之一。",
       "UNKNOWN_STRATEGY": "请选择列出的策略之一。",
       "USERNAME_CHARSET": "只能是字母、数字、点、下划线和连字符。",
-      "WEEKDAY_RANGE": "星期只能是 0 到 6。"
+      "WEEKDAY_RANGE": "星期只能是 0 到 6。",
+      "THRESHOLD_REQUIRED": "启用告警时至少设置一个大于 0 的阈值。"
     }
   },
   "availability": {
@@ -2212,6 +2213,72 @@
       "IN_PROGRESS": "进行中",
       "DONE": "已完成",
       "EXCEPTION": "异常"
+    }
+  },
+  "serverUsageAlerts": {
+    "title": "阈值告警",
+    "description": "CPU、内存或磁盘使用率达到阈值时，按设置的通道发送短信或 dsh 通知；每个指标每次超过阈值只通知一次，回落后再次超过会重新通知。",
+    "thresholds": "告警阈值（%）",
+    "thresholdHint": "0 表示不针对该指标告警。",
+    "cpuThreshold": "CPU 阈值（%）",
+    "memoryThreshold": "内存阈值（%）",
+    "diskThreshold": "磁盘阈值（%）",
+    "channel": "通知通道",
+    "channelUnavailable": "当前部署尚未配置所选通知通道。",
+    "channels": {
+      "SMS": "短信",
+      "DSH_WORKBENCH": "dsh工作台"
+    },
+    "smsRecipients": "短信接收人",
+    "smsHint": "最多填写 10 个中国大陆手机号，以逗号分隔。",
+    "dshChannelCode": "酒店渠道编号",
+    "dshChannelHint": "填写通知所属酒店的渠道编号，例如 10190。通知以系统身份发送。",
+    "dshTargetType": "通知范围",
+    "dshTargets": {
+      "USER": "指定员工",
+      "DEPARTMENT": "指定部门",
+      "ALL": "渠道全员"
+    },
+    "dshUserUids": "接收人 UID",
+    "dshDepartments": "接收部门",
+    "dshUserHint": "最多 10 个原始用户 UID，以逗号分隔。",
+    "dshDepartmentHint": "最多 10 个部门全名，以逗号分隔。",
+    "dshAllHint": "将向所填酒店渠道发送全员通知。",
+    "contentHint": "通知内容由系统按超过阈值的指标生成，包含指标、当前值、阈值和采样时间。",
+    "enable": "启用阈值告警",
+    "enableHint": "启用后每次采样都会检查阈值并发送通知；关闭时仅保存配置。",
+    "enabled": "已启用",
+    "disabled": "已停用",
+    "save": "保存告警配置",
+    "test": "发送测试通知",
+    "testQueued": "测试通知已排队，可在下方查看发送状态。",
+    "testBadge": "测试",
+    "invalidThreshold": "阈值需填写 0 至 100 的整数。",
+    "thresholdRequired": "启用告警时至少设置一个大于 0 的阈值。",
+    "recipientsRequired": "请为所选通道填写接收人。",
+    "metrics": {
+      "CPU": "CPU 使用率",
+      "MEMORY": "内存使用率",
+      "DISK": "磁盘使用率"
+    },
+    "metricValue": "{{usage}}% / 阈值 {{threshold}}%",
+    "breached": "当前超过阈值：{{metrics}}",
+    "listSeparator": "、",
+    "state": "状态",
+    "history": "最近告警发送记录",
+    "sentAt": "更新时间",
+    "recipient": "接收人",
+    "metric": "触发指标",
+    "noDeliveries": "暂无告警发送记录。",
+    "attempts_one": "尝试 {{count}} 次",
+    "attempts_other": "尝试 {{count}} 次",
+    "deliveryStatus": {
+      "PENDING": "待发送",
+      "SENDING": "发送中",
+      "ACCEPTED": "网关已受理",
+      "FAILED": "发送失败",
+      "UNKNOWN": "结果未确认",
+      "CANCELLED": "已取消"
     }
   }
 }

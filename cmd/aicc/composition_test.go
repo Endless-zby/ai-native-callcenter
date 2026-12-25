@@ -637,6 +637,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&scheduledtask.Service{},
 		&callchainmonitor.Service{},
 		&serverusage.Service{},
+		&serverusage.AlertService{},
 		httpapi.APIKeys{APIKeyStore: &store.APIKeyStore{}},
 		&sipsession.Service{},
 		&postcall.Service{},
