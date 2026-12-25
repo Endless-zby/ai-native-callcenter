@@ -1,13 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ReactElement } from 'react'
 
 import i18n from '@/lib/i18n'
 import type { WorkOrder } from '@/lib/workorders'
 import { Route } from '@/routes/_app.admin.work-orders'
-import { identityFixture, installBackend, renderWithProviders } from '@/test/harness'
-
-const WorkOrdersPage = Route.options.component as () => ReactElement
+import { renderApp } from '@/test/app'
+import { identityFixture } from '@/test/harness'
 
 const id = (n: number) => `0199f3a2-7c41-7d22-9b1e-${String(n).padStart(12, '0')}`
 const at = '2026-10-20T09:12:00Z'
@@ -24,13 +22,13 @@ function order(n: number, over: Partial<WorkOrder> = {}): WorkOrder {
 afterEach(() => vi.unstubAllGlobals())
 
 function render(handle: (path: string) => unknown) {
-  const api = installBackend({
+  const rendered = renderApp('/admin/work-orders', {
     handle: ({ path, method }) => {
       if (method !== 'GET') return undefined
       return path.startsWith('/work-orders') ? handle(path) : undefined
     },
   })
-  return { api, ...renderWithProviders(<WorkOrdersPage />) }
+  return { ...rendered, api: rendered.backend }
 }
 
 const orderRequests = (api: { requests: Array<{ path: string }> }) =>
@@ -76,10 +74,35 @@ describe('the reconstructed work order list', () => {
     )
   })
 
-  it('keeps the reserved callback status blank and offers no workflow actions', async () => {
+  it('offers no callback workflow actions', async () => {
     render(() => ({ items: [order(1, { status: null })], total: 1 }))
     await screen.findByText('work order 1')
     expect(screen.queryByRole('button', { name: /claim|release|done|dismiss|edit/i })).toBeNull()
+  })
+
+  it('filters by exact call ID and ignores an incomplete UUID', async () => {
+    const { api } = render(() => ({ items: [order(1)], total: 1 }))
+    await screen.findByText('work order 1')
+    const input = screen.getByPlaceholderText('Enter a full call ID')
+
+    fireEvent.change(input, { target: { value: 'not-a-uuid' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a complete, valid call ID.')
+    expect(orderRequests(api).some((path) => path.includes('callId='))).toBe(false)
+
+    fireEvent.change(input, { target: { value: `  ${id(101)}  ` } })
+    await waitFor(() => {
+      const last = orderRequests(api).at(-1) as string
+      expect(new URL(last, 'http://x').searchParams.get('callId')).toBe(id(101))
+    })
+  })
+
+  it('links the call ID in each row to the call-record detail', async () => {
+    render(() => ({ items: [order(1)], total: 1 }))
+    await screen.findByText('work order 1')
+    expect(screen.getByRole('link', { name: id(101) })).toHaveAttribute(
+      'href',
+      `/admin/cdr/${id(101)}`,
+    )
   })
 
   it('offers Tasks only when the work order has a platform id and shows the task rows', async () => {

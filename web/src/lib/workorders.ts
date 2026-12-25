@@ -21,6 +21,7 @@ export const WORK_ORDER_PAGE_SIZE = 50
 export interface WorkOrderFilter {
   category?: WorkOrderCategory
   taskStatus?: WorkOrderTaskStatus
+  callId?: string
   limit?: number
   offset?: number
 }
@@ -43,11 +44,12 @@ export const workOrdersApi = {
 export const WORK_ORDERS_KEY = ['work-orders']
 
 /** Work orders are written by a background worker, so poll for fresh results. */
-export function useWorkOrders(filter: WorkOrderFilter) {
+export function useWorkOrders(filter: WorkOrderFilter, enabled = true) {
   return useQuery({
     queryKey: [...WORK_ORDERS_KEY, filter],
     queryFn: () => workOrdersApi.list(filter),
     refetchInterval: 5000,
+    enabled,
     placeholderData: (previous) => previous,
   })
 }

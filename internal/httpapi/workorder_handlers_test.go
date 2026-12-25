@@ -147,7 +147,7 @@ func TestWorkOrderTasksUsesTheStoredPlatformAndCallIDs(t *testing.T) {
 	}}, "V2", "model"); err != nil {
 		t.Fatal(err)
 	}
-	rows, _, err := f.st.Ledger().ListWorkOrders(ctx, "", "", 50, 0)
+	rows, _, err := f.st.Ledger().ListWorkOrders(ctx, "", "", nil, 50, 0)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("work orders = %+v, %v", rows, err)
 	}
@@ -158,6 +158,19 @@ func TestWorkOrderTasksUsesTheStoredPlatformAndCallIDs(t *testing.T) {
 	listed := f.do(call{method: http.MethodGet, path: "/work-orders", cookie: admin})
 	if listed.status != http.StatusOK || !strings.Contains(string(listed.body), `"platformId":"711"`) {
 		t.Fatalf("work-order list = %d %s", listed.status, listed.body)
+	}
+	filtered := f.do(call{method: http.MethodGet, path: "/work-orders?callId=" + callID.String(), cookie: admin})
+	if filtered.status != http.StatusOK || !strings.Contains(string(filtered.body), `"total":1`) {
+		t.Fatalf("call-filtered work orders = %d %s", filtered.status, filtered.body)
+	}
+	noMatch := f.do(call{method: http.MethodGet,
+		path: "/work-orders?callId=" + uuid.NewString(), cookie: admin})
+	if noMatch.status != http.StatusOK || !strings.Contains(string(noMatch.body), `"total":0`) {
+		t.Fatalf("unmatched call filter = %d %s", noMatch.status, noMatch.body)
+	}
+	invalid := f.do(call{method: http.MethodGet, path: "/work-orders?callId=not-a-uuid", cookie: admin})
+	if invalid.status != http.StatusBadRequest {
+		t.Fatalf("invalid call filter = %d %s", invalid.status, invalid.body)
 	}
 
 	response := f.do(call{method: http.MethodGet, path: "/work-orders/" + order.ID.String() + "/tasks",
@@ -200,7 +213,7 @@ func TestWorkOrderTasksRejectsAMissingPlatformWithoutCallingTheUpstream(t *testi
 	}}, "V2", "model"); err != nil {
 		t.Fatal(err)
 	}
-	rows, _, err := f.st.Ledger().ListWorkOrders(ctx, "", "", 50, 0)
+	rows, _, err := f.st.Ledger().ListWorkOrders(ctx, "", "", nil, 50, 0)
 	if err != nil || len(rows) != 1 || rows[0].PlatformID != nil {
 		t.Fatalf("work orders = %+v, %v", rows, err)
 	}

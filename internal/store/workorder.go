@@ -279,7 +279,7 @@ func (l *LedgerStore) SetWorkOrderTaskStatuses(ctx context.Context,
 	return total, nil
 }
 
-func (l *LedgerStore) ListWorkOrders(ctx context.Context, category, taskStatus string,
+func (l *LedgerStore) ListWorkOrders(ctx context.Context, category, taskStatus string, callID *uuid.UUID,
 	limit, offset int) ([]WorkOrder, int64, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -288,13 +288,14 @@ func (l *LedgerStore) ListWorkOrders(ctx context.Context, category, taskStatus s
 		offset = 0
 	}
 	total, err := l.q.CountWorkOrders(ctx, queries.CountWorkOrdersParams{
-		Category: category, TaskStatus: taskStatus,
+		Category: category, TaskStatus: taskStatus, CallID: callID,
 	})
 	if err != nil {
 		return nil, 0, err
 	}
 	rows, err := l.q.ListWorkOrders(ctx, queries.ListWorkOrdersParams{
-		Category: category, TaskStatus: taskStatus, PageLimit: int32(limit), PageOffset: int32(offset),
+		Category: category, TaskStatus: taskStatus, CallID: callID,
+		PageLimit: int32(limit), PageOffset: int32(offset),
 	})
 	if err != nil {
 		return nil, 0, err

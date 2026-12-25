@@ -2061,6 +2061,9 @@
   "workOrders": {
     "hint": "通话结束后按客户需求从回访重构的工单；可查看分类、任务和机器人送物状态。",
     "empty": "暂无工单。新工单会在电话挂断并完成回访处理后出现。",
+    "callId": "通话 ID",
+    "filterCallId": "输入完整通话 ID",
+    "invalidCallId": "请输入完整、合法的通话 ID。",
     "createdAt": "创建时间",
     "number": "号码",
     "message": "工单内容",
