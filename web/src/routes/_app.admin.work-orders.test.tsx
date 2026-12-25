@@ -35,7 +35,7 @@ const orderRequests = (api: { requests: Array<{ path: string }> }) =>
   api.requests.filter((r) => r.path.startsWith('/work-orders')).map((r) => r.path)
 
 describe('the reconstructed work order list', () => {
-  it('asks for the first page and shows classification, task and robot status', async () => {
+  it('asks for the first page and shows classification and robot status', async () => {
     const { api } = render(() => ({
       items: [order(1, {
         category: 'ROOM_SERVICE', taskStatus: 'IN_PROGRESS',
@@ -47,11 +47,10 @@ describe('the reconstructed work order list', () => {
     expect(orderRequests(api)[0]).toBe('/work-orders?limit=50&offset=0')
     const table = screen.getByRole('table')
     expect(within(table).getByText('Room service')).toBeInTheDocument()
-    expect(within(table).getByText('In progress')).toBeInTheDocument()
     expect(within(table).getByText('Delivering')).toBeInTheDocument()
   })
 
-  it('filters by category and task status and returns to the first page', async () => {
+  it('filters by category and returns to the first page', async () => {
     const { api } = render((path) => {
       const offset = new URL(path, 'http://x').searchParams.get('offset')
       return { items: [order(offset === '50' ? 2 : 1)], total: 120 }
@@ -62,15 +61,10 @@ describe('the reconstructed work order list', () => {
     await screen.findByText('work order 2')
     expect(orderRequests(api).at(-1)).toBe('/work-orders?limit=50&offset=50')
 
-    const [category, taskStatus] = screen.getAllByRole('combobox')
+    const category = screen.getByRole('combobox')
     fireEvent.change(category, { target: { value: 'OTHER' } })
     await waitFor(() =>
       expect(orderRequests(api).at(-1)).toBe('/work-orders?category=OTHER&limit=50&offset=0'),
-    )
-    fireEvent.change(taskStatus, { target: { value: 'EXCEPTION' } })
-    await waitFor(() =>
-      expect(orderRequests(api).at(-1))
-        .toBe('/work-orders?category=OTHER&taskStatus=EXCEPTION&limit=50&offset=0'),
     )
   })
 

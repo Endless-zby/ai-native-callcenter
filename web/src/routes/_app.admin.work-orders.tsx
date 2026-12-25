@@ -16,43 +16,35 @@ import {
   WORK_ORDER_PAGE_SIZE,
   useWorkOrders,
   type WorkOrderCategory,
-  type WorkOrderTaskStatus,
 } from '@/lib/workorders'
 
 /**
  * Reconstructed work orders: what the model made of a finished call's
  * callbacks after reading the conversation. Read-only. The reserved callback
- * status remains on the API but is not shown in the table; taskStatus comes
- * from the external callback.
+ * status and taskStatus remain on the API but are not shown in the table.
  */
 export const Route = createFileRoute('/_app/admin/work-orders')({
   beforeLoad: ({ context }) => requireRole(context.user, 'ADMIN', 'SUPERVISOR'),
   component: WorkOrdersPage,
 })
 
-const COLUMNS = 8
+const COLUMNS = 7
 const CALL_ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 const CATEGORIES: Array<WorkOrderCategory | ''> = [
   '', 'DELIVERY', 'ROOM_SERVICE', 'FACILITY_REPAIR', 'COMPLAINT', 'BOOKING_INQUIRY', 'OTHER',
 ]
 
-const TASK_STATUSES: Array<WorkOrderTaskStatus | ''> = [
-  '', 'PENDING_RECEIPT', 'IN_PROGRESS', 'DONE', 'EXCEPTION',
-]
-
 function WorkOrdersPage() {
   const { t, i18n } = useTranslation()
   const [callId, setCallId] = useState('')
   const [category, setCategory] = useState<WorkOrderCategory | ''>('')
-  const [taskStatus, setTaskStatus] = useState<WorkOrderTaskStatus | ''>('')
   const [page, setPage] = useState(0)
   const [tasksFor, setTasksFor] = useState<string | null>(null)
   const trimmedCallId = callId.trim()
   const validCallId = trimmedCallId === '' || CALL_ID_PATTERN.test(trimmedCallId)
   const { data, isPending, isError, error } = useWorkOrders({
     category: category || undefined,
-    taskStatus: taskStatus || undefined,
     callId: validCallId && trimmedCallId ? trimmedCallId : undefined,
     limit: WORK_ORDER_PAGE_SIZE,
     offset: page * WORK_ORDER_PAGE_SIZE,
@@ -68,7 +60,7 @@ function WorkOrdersPage() {
         title={t('nav.workOrders')}
         description={t('workOrders.hint')}
       />
-      <div className="mb-3 grid gap-2 sm:grid-cols-[20rem_180px_180px]">
+      <div className="mb-3 grid gap-2 sm:grid-cols-[20rem_180px]">
         <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
           <span>{t('workOrders.callId')}</span>
           <Input
@@ -96,28 +88,13 @@ function WorkOrdersPage() {
             }))}
           />
         </label>
-        <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-          <span>{t('workOrders.taskStatus')}</span>
-          <Select
-            value={taskStatus}
-            ariaLabel={t('workOrders.taskStatus')}
-            onChange={(next) => {
-              setTaskStatus(next as WorkOrderTaskStatus | '')
-              setPage(0)
-            }}
-            options={TASK_STATUSES.map((value) => ({
-              value,
-              label: value === '' ? t('workOrders.allTaskStatuses') : t(`workOrders.taskStatuses.${value}`),
-            }))}
-          />
-        </label>
       </div>
       {!validCallId && (
         <p className="mb-2 text-xs" role="alert" style={{ color: 'var(--state-breach)' }}>
           {t('workOrders.invalidCallId')}
         </p>
       )}
-      {/* Eight columns need the tighter cell padding at the 1024px layout. */}
+      {/* Seven columns need the tighter cell padding at the 1024px layout. */}
       <div className="[&_th]:px-2 [&_td]:px-2">
         <DataTable>
           <THead>
@@ -126,7 +103,6 @@ function WorkOrdersPage() {
             <Th>{t('workOrders.number')}</Th>
             <Th>{t('workOrders.message')}</Th>
             <Th>{t('workOrders.category')}</Th>
-            <Th>{t('workOrders.taskStatus')}</Th>
             <Th>{t('workOrders.robotDeliveryStatus')}</Th>
             <Th>{t('workOrders.actionColumn')}</Th>
           </THead>
@@ -158,7 +134,6 @@ function WorkOrdersPage() {
                   </CellText>
                 </Td>
                 <Td><Badge>{t(`workOrders.categories.${row.category}`)}</Badge></Td>
-                <Td className="whitespace-nowrap">{t(`workOrders.taskStatuses.${row.taskStatus}`)}</Td>
                 <Td className="whitespace-nowrap">
                   {row.robotDeliveryStatus ? t(`hotelDelivery.statuses.${row.robotDeliveryStatus}`) : '—'}
                 </Td>
