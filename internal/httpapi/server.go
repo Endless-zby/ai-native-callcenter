@@ -28,6 +28,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
+	"github.com/rasonyang/ai-native-callcenter/internal/serverusage"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
@@ -138,6 +139,7 @@ type Server struct {
 	alertPrompts      *alertprompts.Store
 	scheduledTasks    *scheduledtask.Service
 	callChainMonitors *callchainmonitor.Service
+	serverUsage       *serverusage.Service
 	hotelDelivery     *keenon.Dispatch
 	callChain         CallChainService
 	workOrderTasks    WorkOrderTaskSource
@@ -195,11 +197,13 @@ type Deps struct {
 	Outbound OutboundService
 	// Webhooks tells a customer's own system about finished calls; nil hides
 	// the subscription endpoints.
-	Webhooks       WebhookService
-	ScheduledTasks *scheduledtask.Service
+	Webhooks          WebhookService
+	ScheduledTasks    *scheduledtask.Service
 	CallChainMonitors *callchainmonitor.Service
-	HotelDelivery  *keenon.Dispatch
-	CallChain      CallChainService
+	// ServerUsage serves the collected host resource history; nil answers 503.
+	ServerUsage   *serverusage.Service
+	HotelDelivery *keenon.Dispatch
+	CallChain     CallChainService
 	// WorkOrderTasks reads the hotel task platform for a work order. Nil makes
 	// the task-list endpoint answer that the dependency is unavailable.
 	WorkOrderTasks WorkOrderTaskSource
@@ -250,6 +254,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		alertPrompts:      alertprompts.New(cfg.AlertPromptsDir),
 		scheduledTasks:    deps.ScheduledTasks,
 		callChainMonitors: deps.CallChainMonitors,
+		serverUsage:       deps.ServerUsage,
 		hotelDelivery:     deps.HotelDelivery,
 		callChain:         deps.CallChain,
 		workOrderTasks:    deps.WorkOrderTasks,
@@ -549,6 +554,7 @@ func (s *Server) router() chi.Router {
 				private.Delete("/call-chain-monitor-tasks/{taskId}", op.DeleteCallChainMonitorTask)
 				private.Get("/call-chain-monitor-tasks/{taskId}/deliveries", op.ListCallChainMonitorDeliveries)
 				private.Post("/call-chain-monitor-tasks/{taskId}/test-notification", op.TestCallChainMonitorNotification)
+				private.Get("/server-usage", op.GetServerUsage)
 				private.Get("/system-logs/viewer", op.GetSystemLogViewer)
 				private.Get("/system-logs/{asset}", op.GetSystemLogViewerAsset)
 				private.Get("/system-logs/history", op.GetSystemLogHistory)

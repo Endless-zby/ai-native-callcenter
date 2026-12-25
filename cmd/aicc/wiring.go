@@ -36,6 +36,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
 	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
+	"github.com/rasonyang/ai-native-callcenter/internal/serverusage"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
 	"github.com/rasonyang/ai-native-callcenter/internal/textllm"
@@ -532,6 +533,7 @@ func apiDeps(
 	webhooks httpapi.WebhookService,
 	scheduledTasks *scheduledtask.Service,
 	callChainMonitors *callchainmonitor.Service,
+	serverUsage *serverusage.Service,
 	keys httpapi.KeyService,
 	sipSessions httpapi.SIPSessionService,
 	postCall httpapi.PostCallTranscriber,
@@ -565,6 +567,7 @@ func apiDeps(
 		Webhooks:          webhooks,
 		ScheduledTasks:    scheduledTasks,
 		CallChainMonitors: callChainMonitors,
+		ServerUsage:       serverUsage,
 		Keys:              keys,
 		SIPSessions:       sipSessions,
 		PostCall:          postCall,

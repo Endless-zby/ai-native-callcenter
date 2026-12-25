@@ -55,6 +55,26 @@ const failedDelivery: ScheduledTaskDelivery = {
   updatedAt: at,
   lastError,
 }
+const usageSample = {
+  sampledAt: at,
+  cpuUsagePct: 23.4,
+  load1: 0.42,
+  load5: 0.51,
+  load15: 0.63,
+  memoryUsedBytes: 4 * 1024 ** 3,
+  memoryTotalBytes: 8 * 1024 ** 3,
+  memoryUsagePct: 50,
+  diskUsedBytes: 30 * 1024 ** 3,
+  diskTotalBytes: 100 * 1024 ** 3,
+  diskUsagePct: 30,
+}
+const serverUsage = {
+  windowSec: 3600,
+  sampleIntervalSec: 30,
+  retentionSec: 259200,
+  latest: usageSample,
+  samples: [usageSample],
+}
 
 restoreLanguage()
 
@@ -65,6 +85,7 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [task], availableChannels: ['SMS', 'WEBHOOK'] }
         if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path.startsWith('/server-usage')) return serverUsage
         if (path === '/flows') {
           return { items: [
             { flowId, name: flowName },
@@ -257,6 +278,7 @@ layoutTest('independent call-chain monitor section', async (ctx) => {
           return { items: [monitorTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
         }
         if (path === '/flows' || path === '/dids' || path === '/queues') return { items: [] }
+        if (path.startsWith('/server-usage')) return serverUsage
         if (path === `/call-chain-monitor-tasks/${monitorTask.taskId}/deliveries`) {
           return { items: [monitorDelivery] }
         }
@@ -314,6 +336,7 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [workbenchTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
         if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path.startsWith('/server-usage')) return serverUsage
         if (path === '/flows') return { items: [{ flowId, name: flowName }] }
         if (path === '/dids') return { items: [{ id: id('2'), isEnabled: true, allowInbound: true, flowId, fallbackQueueId: queueId }] }
         if (path === '/queues') return { items: [{ id: queueId, displayName: otherQueueName, isEnabled: true }] }
@@ -386,4 +409,32 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
       recipients: ['13800138000'], window: workbenchTask.window,
     },
   })
+})
+
+layoutTest('server resource usage dashboard', async (ctx) => {
+  const { user, backend } = renderApp('/admin/scheduled-tasks', {
+    handle: ({ path, method }) => {
+      if (method === 'GET') {
+        if (path === '/scheduled-tasks') return { items: [], availableChannels: ['SMS', 'WEBHOOK'] }
+        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path === '/flows' || path === '/dids' || path === '/queues') return { items: [] }
+        if (path.startsWith('/server-usage')) return serverUsage
+      }
+      return undefined
+    },
+  })
+  const t = i18n.t.bind(i18n)
+  await screen.findByText(t('serverUsage.title'))
+  expect(await screen.findByText('23.4%')).toBeVisible()
+  expect(screen.getAllByText(t('serverUsage.cpu')).length).toBeGreaterThanOrEqual(2)
+  expect(screen.getByText(t('serverUsage.loadAverage', { one: '0.42', five: '0.51', fifteen: '0.63' }))).toBeVisible()
+  await expectLayout(ctx)
+
+  await user.click(screen.getByRole('button', { name: t('serverUsage.ranges.threeDays') }))
+  await waitFor(() => {
+    expect(backend.requests).toContainEqual({
+      method: 'GET', path: '/server-usage?windowSec=259200', body: undefined,
+    })
+  })
+  await expectLayout(ctx)
 })

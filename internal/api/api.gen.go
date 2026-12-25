@@ -4517,6 +4517,60 @@ type ScheduledTaskWrite struct {
 	Window *ScheduledTaskWindow `json:"window,omitempty"`
 }
 
+// ServerUsageSample One sample of the current server's resource usage.
+type ServerUsageSample struct {
+	// CPUUsagePct CPU usage across all cores as a percentage of the sampling interval.
+	CPUUsagePct float32 `json:"cpuUsagePct"`
+
+	// DiskTotalBytes Total bytes on the root filesystem.
+	DiskTotalBytes int64 `json:"diskTotalBytes"`
+
+	// DiskUsagePct Used bytes as a percentage of the root filesystem.
+	DiskUsagePct float32 `json:"diskUsagePct"`
+
+	// DiskUsedBytes Used bytes on the root filesystem.
+	DiskUsedBytes int64 `json:"diskUsedBytes"`
+
+	// Load1 System load average over 1 minute.
+	Load1 float32 `json:"load1"`
+
+	// Load15 System load average over 15 minutes.
+	Load15 float32 `json:"load15"`
+
+	// Load5 System load average over 5 minutes.
+	Load5 float32 `json:"load5"`
+
+	// MemoryTotalBytes Total physical memory.
+	MemoryTotalBytes int64 `json:"memoryTotalBytes"`
+
+	// MemoryUsagePct Memory in use as a percentage of total memory.
+	MemoryUsagePct float32 `json:"memoryUsagePct"`
+
+	// MemoryUsedBytes Memory in use, excluding reclaimable cache.
+	MemoryUsedBytes int64 `json:"memoryUsedBytes"`
+
+	// SampledAt When the sample was taken.
+	SampledAt time.Time `json:"sampledAt"`
+}
+
+// ServerUsageSnapshot Recent server resource usage and the latest collected sample.
+type ServerUsageSnapshot struct {
+	// Latest One sample of the current server's resource usage.
+	Latest *ServerUsageSample `json:"latest,omitempty"`
+
+	// RetentionSec How long samples are retained.
+	RetentionSec int `json:"retentionSec"`
+
+	// SampleIntervalSec How often the backend collects a sample.
+	SampleIntervalSec int `json:"sampleIntervalSec"`
+
+	// Samples Samples in the requested window, oldest first, downsampled to at most 360 points.
+	Samples []ServerUsageSample `json:"samples"`
+
+	// WindowSec The requested lookback window in seconds.
+	WindowSec int `json:"windowSec"`
+}
+
 // SetWorkOrderTaskStatusesRequest defines model for SetWorkOrderTaskStatusesRequest.
 type SetWorkOrderTaskStatusesRequest struct {
 	Items []WorkOrderTaskStatusUpdate `json:"items"`
@@ -5604,6 +5658,12 @@ type GetReportQueuesParams struct {
 	To   *time.Time `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// GetServerUsageParams defines parameters for GetServerUsage.
+type GetServerUsageParams struct {
+	// WindowSec Lookback window in seconds, from 60 to 259200 (3 days). Defaults to 3600.
+	WindowSec *int `form:"windowSec,omitempty" json:"windowSec,omitempty"`
+}
+
 // GetSystemLogCallTraceParams defines parameters for GetSystemLogCallTrace.
 type GetSystemLogCallTraceParams struct {
 	// CallID Call ID or SIP Call-ID for a trace, or call ID for a callback lookup.
@@ -6281,6 +6341,9 @@ type ServerInterface interface {
 	// TestScheduledTaskNotification Enqueue a test notification
 	// (POST /scheduled-tasks/{taskId}/test-notification)
 	TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID)
+	// GetServerUsage Get server resource usage
+	// (GET /server-usage)
+	GetServerUsage(w http.ResponseWriter, r *http.Request, params GetServerUsageParams)
 	// GetSwitch Read the switch SIP view
 	// (GET /switch)
 	GetSwitch(w http.ResponseWriter, r *http.Request)
@@ -7208,6 +7271,12 @@ func (_ Unimplemented) ListScheduledTaskDeliveries(w http.ResponseWriter, r *htt
 // TestScheduledTaskNotification Enqueue a test notification
 // (POST /scheduled-tasks/{taskId}/test-notification)
 func (_ Unimplemented) TestScheduledTaskNotification(w http.ResponseWriter, r *http.Request, taskID openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetServerUsage Get server resource usage
+// (GET /server-usage)
+func (_ Unimplemented) GetServerUsage(w http.ResponseWriter, r *http.Request, params GetServerUsageParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11943,6 +12012,39 @@ func (siw *ServerInterfaceWrapper) TestScheduledTaskNotification(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
+// GetServerUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetServerUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetServerUsageParams
+
+	// ------------- Optional query parameter "windowSec" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "windowSec", r.URL.Query(), &params.WindowSec, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "windowSec"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "windowSec", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetServerUsage(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSwitch operation middleware
 func (siw *ServerInterfaceWrapper) GetSwitch(w http.ResponseWriter, r *http.Request) {
 
@@ -13347,6 +13449,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/scheduled-tasks/{taskId}/test-notification", wrapper.TestScheduledTaskNotification)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/server-usage", wrapper.GetServerUsage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/switch", wrapper.GetSwitch)

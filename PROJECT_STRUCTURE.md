@@ -99,6 +99,7 @@ docs/
 ├── production-upgrade.md                生产升级
 ├── install-verification.md              安装验证
 ├── call-chain-monitor.md                通话链路监听任务
+├── server-usage.md                      服务器资源使用看板
 ├── scheduled-task-notifications.md      定时任务通知
 ├── web-sip-phone-protocol.md            浏览器话机协议
 └── phase1-decisions.md                  需求/决策记录
@@ -246,6 +247,7 @@ internal/
 internal/
 ├── callbackreconcile/                   回调记录补齐/对账
 ├── callchainmonitor/                    通话链路监听任务
+├── serverusage/                         服务器资源采集/看板
 ├── scheduledtask/                       坐席监听定时任务
 ├── tasknotify/                          定时任务通知（SMS/Webhook/DSH）
 ├── webhook/                             CDR Webhook 投递

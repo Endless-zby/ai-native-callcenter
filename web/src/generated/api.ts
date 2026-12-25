@@ -168,6 +168,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/server-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get server resource usage
+         * @description Recent server CPU, memory, disk and load samples, oldest first. The backend samples every 30 seconds, keeps at most 3 days of history, and downsamples long windows to at most 360 points.
+         */
+        get: operations["getServerUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system-logs/viewer": {
         parameters: {
             query?: never;
@@ -3061,6 +3081,58 @@ export interface components {
         CallChainMonitorDeliveryList: {
             /** @description Notification deliveries. */
             items: components["schemas"]["CallChainMonitorDelivery"][];
+        };
+        /** @description One sample of the current server's resource usage. */
+        ServerUsageSample: {
+            /**
+             * Format: date-time
+             * @description When the sample was taken.
+             */
+            sampledAt: string;
+            /** @description CPU usage across all cores as a percentage of the sampling interval. */
+            cpuUsagePct: number;
+            /** @description System load average over 1 minute. */
+            load1: number;
+            /** @description System load average over 5 minutes. */
+            load5: number;
+            /** @description System load average over 15 minutes. */
+            load15: number;
+            /**
+             * Format: int64
+             * @description Memory in use, excluding reclaimable cache.
+             */
+            memoryUsedBytes: number;
+            /**
+             * Format: int64
+             * @description Total physical memory.
+             */
+            memoryTotalBytes: number;
+            /** @description Memory in use as a percentage of total memory. */
+            memoryUsagePct: number;
+            /**
+             * Format: int64
+             * @description Used bytes on the root filesystem.
+             */
+            diskUsedBytes: number;
+            /**
+             * Format: int64
+             * @description Total bytes on the root filesystem.
+             */
+            diskTotalBytes: number;
+            /** @description Used bytes as a percentage of the root filesystem. */
+            diskUsagePct: number;
+        };
+        /** @description Recent server resource usage and the latest collected sample. */
+        ServerUsageSnapshot: {
+            /** @description The requested lookback window in seconds. */
+            windowSec: number;
+            /** @description How often the backend collects a sample. */
+            sampleIntervalSec: number;
+            /** @description How long samples are retained. */
+            retentionSec: number;
+            latest?: components["schemas"]["ServerUsageSample"];
+            /** @description Samples in the requested window, oldest first, downsampled to at most 360 points. */
+            samples: components["schemas"]["ServerUsageSample"][];
         };
         /** @description The body of a CDR webhook delivery (webhooks.cdrDelivery): the finished call wrapped in a delivery header. The CDR is the one the ledger holds, as GET /cdrs/{callId} serves it in CDRDetail.cdr; transcript and recordings are not part of a delivery. */
         WebhookCdrDelivery: {
@@ -6218,6 +6290,33 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getServerUsage: {
+        parameters: {
+            query?: {
+                /** @description Lookback window in seconds, from 60 to 259200 (3 days). Defaults to 3600. */
+                windowSec?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server resource usage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerUsageSnapshot"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

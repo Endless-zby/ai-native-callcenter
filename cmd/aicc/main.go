@@ -39,6 +39,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/recording"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
 	"github.com/rasonyang/ai-native-callcenter/internal/seed"
+	"github.com/rasonyang/ai-native-callcenter/internal/serverusage"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/store/queries"
@@ -653,6 +654,8 @@ func run() error {
 	go scheduledTasks.Run(ctx, taskSwitch.epoch, slog.Default())
 	callChainMonitors := newCallChainMonitors(cfg, st, slog.Default())
 	go callChainMonitors.Run(ctx, slog.Default())
+	serverUsage := serverusage.New(st.ServerUsage(), serverusage.NewSystemCollector())
+	go serverUsage.Run(ctx, slog.Default())
 
 	var spa http.Handler
 	if dist, err := web.Dist(); err == nil {
@@ -689,6 +692,7 @@ func run() error {
 				st.Webhooks(),
 				scheduledTasks,
 				callChainMonitors,
+				serverUsage,
 				httpapi.APIKeys{APIKeyStore: st.APIKeys()},
 				sipSessions,
 				postCallAPI,

@@ -823,6 +823,66 @@
         }
       }
     },
+    "/server-usage": {
+      "get": {
+        "operationId": "getServerUsage",
+        "tags": [
+          "scheduled-tasks"
+        ],
+        "summary": "Get server resource usage",
+        "description": "Recent server CPU, memory, disk and load samples, oldest first. The backend samples every 30 seconds, keeps at most 3 days of history, and downsamples long windows to at most 360 points.",
+        "security": [
+          {
+            "cookieSession": [
+              "scheduledtasks:read"
+            ]
+          },
+          {
+            "apiKeyBearer": [
+              "scheduledtasks:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "windowSec",
+            "in": "query",
+            "required": false,
+            "description": "Lookback window in seconds, from 60 to 259200 (3 days). Defaults to 3600.",
+            "schema": {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 259200,
+              "default": 3600
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server resource usage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerUsageSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/system-logs/viewer": {
       "get": {
         "operationId": "getSystemLogViewer",
@@ -11583,6 +11643,127 @@
             "description": "Notification deliveries.",
             "items": {
               "$ref": "#/components/schemas/CallChainMonitorDelivery"
+            }
+          }
+        }
+      },
+      "ServerUsageSample": {
+        "type": "object",
+        "description": "One sample of the current server's resource usage.",
+        "additionalProperties": false,
+        "required": [
+          "sampledAt",
+          "cpuUsagePct",
+          "load1",
+          "load5",
+          "load15",
+          "memoryUsedBytes",
+          "memoryTotalBytes",
+          "memoryUsagePct",
+          "diskUsedBytes",
+          "diskTotalBytes",
+          "diskUsagePct"
+        ],
+        "properties": {
+          "sampledAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the sample was taken."
+          },
+          "cpuUsagePct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "CPU usage across all cores as a percentage of the sampling interval."
+          },
+          "load1": {
+            "type": "number",
+            "minimum": 0,
+            "description": "System load average over 1 minute."
+          },
+          "load5": {
+            "type": "number",
+            "minimum": 0,
+            "description": "System load average over 5 minutes."
+          },
+          "load15": {
+            "type": "number",
+            "minimum": 0,
+            "description": "System load average over 15 minutes."
+          },
+          "memoryUsedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Memory in use, excluding reclaimable cache."
+          },
+          "memoryTotalBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Total physical memory."
+          },
+          "memoryUsagePct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Memory in use as a percentage of total memory."
+          },
+          "diskUsedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Used bytes on the root filesystem."
+          },
+          "diskTotalBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Total bytes on the root filesystem."
+          },
+          "diskUsagePct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Used bytes as a percentage of the root filesystem."
+          }
+        }
+      },
+      "ServerUsageSnapshot": {
+        "type": "object",
+        "description": "Recent server resource usage and the latest collected sample.",
+        "additionalProperties": false,
+        "required": [
+          "windowSec",
+          "sampleIntervalSec",
+          "retentionSec",
+          "samples"
+        ],
+        "properties": {
+          "windowSec": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 259200,
+            "description": "The requested lookback window in seconds."
+          },
+          "sampleIntervalSec": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How often the backend collects a sample."
+          },
+          "retentionSec": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How long samples are retained."
+          },
+          "latest": {
+            "$ref": "#/components/schemas/ServerUsageSample"
+          },
+          "samples": {
+            "type": "array",
+            "description": "Samples in the requested window, oldest first, downsampled to at most 360 points.",
+            "items": {
+              "$ref": "#/components/schemas/ServerUsageSample"
             }
           }
         }
