@@ -410,6 +410,24 @@ func TestBuildSummaryKeepsANonQuotaModelStartFailureUnclassified(t *testing.T) {
 	}
 }
 
+func TestBuildSummaryNamesQwenThrottlingAsTPM(t *testing.T) {
+	base := time.Date(2026, 12, 25, 4, 6, 34, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 0, 1)
+	events := []Event{
+		testEvent(EventAICError, StageCall, base, map[string]any{
+			"message": "ai call could not run",
+			"error":   "aicall: start model: session rejected: websocket: close 1007 (invalid payload data): Too many requests. Your requests are being throttled due to system capacity limits. Please try again later.",
+		}),
+	}
+	summary, _ := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeAIModelTPMLimit {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeAIModelTPMLimit)
+	}
+	if summary.Verdict != VerdictNoService {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNoService)
+	}
+}
+
 func TestBuildSummaryAggregatesRestartInterruptions(t *testing.T) {
 	base := time.Date(2026, 12, 21, 8, 37, 44, 0, time.UTC)
 	cdr := testCDR(testCallID(), base, 0, 17)

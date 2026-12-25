@@ -198,6 +198,18 @@ func TestParseLogLineTreatsRClawHTTP200AsSucceeded(t *testing.T) {
 	}
 }
 
+func TestParseLogLineMapsQwenThrottlingToTPM(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 10, logLine(t,
+		`"level":"ERROR","msg":"ai call could not run","callId":"`+parserTestCallID+
+			`","error":"aicall: start model: session rejected: websocket: close 1007 (invalid payload data): Too many requests. Your requests are being throttled due to system capacity limits. Please try again later."`))
+	if !ok {
+		t.Fatal("quota failure was dropped")
+	}
+	if event.Code != EventAIModelTPMLimit || event.Status != "FAILED" {
+		t.Fatalf("event = %s/%s, want %s/FAILED", event.Code, event.Status, EventAIModelTPMLimit)
+	}
+}
+
 func TestParseLogLineCountsAModelTranscriptLength(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 11, logLine(t,
 		`"level":"INFO","msg":"model interaction content","callId":"`+parserTestCallID+

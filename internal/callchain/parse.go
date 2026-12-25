@@ -529,9 +529,16 @@ func truncate(value string, limit int) string {
 
 func isModelQuotaError(message string) bool {
 	lower := strings.ToLower(message)
-	return strings.Contains(lower, "quota exceeded") ||
-		strings.Contains(lower, "quota limit") ||
+	// Match the provider's quotaWords list: qwen closes a throttled session
+	// with "Too many requests" and "throttled due to system capacity limits",
+	// while other vendors use quota, rate-limit and concurrent-limit wording.
+	return strings.Contains(lower, "quota") ||
 		strings.Contains(lower, "rate limit") ||
+		strings.Contains(lower, "rate_limit") ||
+		strings.Contains(lower, "ratelimit") ||
+		strings.Contains(lower, "throttl") ||
+		strings.Contains(lower, "too many requests") ||
+		strings.Contains(lower, "concurrentlimit") ||
 		strings.Contains(lower, "tpm")
 }
 
