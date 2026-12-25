@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { CallChainDiagnosis, CallChainSeverity } from '@/components/call-chain-parts'
 import { PageHeader } from '@/components/page-header'
-import { DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
+import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
 import { Badge } from '@/components/ui/badge'
 import { useNameThisPage } from '@/lib/breadcrumb'
 import { ApiError } from '@/lib/api'
@@ -39,7 +39,9 @@ function CallChainDetail() {
     return <p className="text-xs text-muted-foreground">{describeError(error, t)}</p>
   }
 
-  const { summary, events, anomalies } = data
+  const { summary, events, anomalies, portFlow } = data
+  const portRows = portFlow?.rows ?? []
+  const portWarnings = portFlow?.warnings ?? []
   const timeFormat = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'medium', timeStyle: 'medium',
   })
@@ -250,6 +252,59 @@ function CallChainDetail() {
               </div>
             ))}
           </div>
+        )}
+      </div>
+
+      <div className="mb-4 rounded-md border bg-card p-4">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('callChain.detail.portFlow')}
+        </h2>
+        <p className="mb-3 mt-1 text-xs text-muted-foreground">
+          {t('callChain.detail.portFlowHint')}
+        </p>
+        <DataTable>
+          <THead>
+            <Th>{t('callChain.detail.portFlowColumns.time')}</Th>
+            <Th align="right">{t('callChain.detail.portFlowColumns.sourcePort')}</Th>
+            <Th className="text-center">{t('callChain.detail.portFlowColumns.direction')}</Th>
+            <Th align="right">{t('callChain.detail.portFlowColumns.destinationPort')}</Th>
+            <Th>{t('callChain.detail.portFlowColumns.content')}</Th>
+            <Th>{t('callChain.detail.portFlowColumns.note')}</Th>
+          </THead>
+          <TBody>
+            {portRows.length === 0 && (
+              <TableMessage colSpan={6}>{t('callChain.detail.portFlowEmpty')}</TableMessage>
+            )}
+            {portRows.map((row, index) => (
+              <Tr key={`${row.occurredAt}-${row.sourcePort}-${row.direction}-${row.destinationPort}-${index}`}>
+                <Td className="tabular whitespace-nowrap">
+                  {clockFormat.format(new Date(row.occurredAt))}
+                </Td>
+                <Td align="right" className="tabular whitespace-nowrap">
+                  <span title={row.sourceAddress}>{row.sourcePort}</span>
+                </Td>
+                <Td className="text-center tabular" title={row.direction}>
+                  {row.direction === 'IN' ? '←' : '→'}
+                </Td>
+                <Td align="right" className="tabular whitespace-nowrap">
+                  <span title={row.destinationAddress}>{row.destinationPort}</span>
+                </Td>
+                <Td>
+                  <CellText wrap maxWidth="max-w-64">{row.content}</CellText>
+                </Td>
+                <Td>
+                  <CellText wrap maxWidth="max-w-80">{row.note}</CellText>
+                </Td>
+              </Tr>
+            ))}
+          </TBody>
+        </DataTable>
+        {portWarnings.length > 0 && (
+          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+            {portWarnings.map((warning, index) => (
+              <li key={`${index}-${warning}`}>{warning}</li>
+            ))}
+          </ul>
         )}
       </div>
 
