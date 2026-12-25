@@ -3,6 +3,7 @@
 package callchain
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -425,6 +426,42 @@ func TestBuildSummaryNamesQwenThrottlingAsTPM(t *testing.T) {
 	}
 	if summary.Verdict != VerdictNoService {
 		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNoService)
+	}
+}
+
+func TestBuildSummaryKeepsOneTPMAnomalyForTheQuotaWarningAndError(t *testing.T) {
+	base := time.Date(2026, 12, 25, 4, 6, 34, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 0, 1)
+	warning := "provider refused the session: its quota is spent; campaign admission holds for a minute"
+	detail := "Too many requests. Your requests are being throttled due to system capacity limits. Please try again later."
+	events := []Event{
+		testEvent(EventAICWarning, StageCall, base, map[string]any{
+			"message": warning,
+			"error":   "session rejected: websocket: close 1007: " + detail,
+		}),
+		testEvent(EventAICError, StageCall, base.Add(time.Millisecond), map[string]any{
+			"message": "ai call could not run",
+			"error":   "aicall: start model: session rejected: websocket: close 1007: " + detail,
+		}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if summary.PrimaryIssueCode != CodeAIModelTPMLimit {
+		t.Fatalf("primary issue = %q, want %q", summary.PrimaryIssueCode, CodeAIModelTPMLimit)
+	}
+	count := 0
+	for _, anomaly := range anomalies {
+		if anomaly.Code == CodeAIModelTPMLimit {
+			count++
+		}
+		if anomaly.Code == CodeUnclassifiedWarning || anomaly.Code == CodeUnclassifiedError {
+			t.Fatalf("unexpected unclassified anomaly: %s", anomaly.Code)
+		}
+	}
+	if count != 1 {
+		t.Fatalf("TPM anomalies = %d, want one; codes = %v", count, anomalyCodes(anomalies))
+	}
+	if !strings.Contains(summary.PrimaryIssueText, "aicall: start model") {
+		t.Fatalf("primary issue text = %q, want the error record's evidence", summary.PrimaryIssueText)
 	}
 }
 

@@ -105,6 +105,19 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		}
 		return true
 	}
+	if isModelQuotaWarning(msg) {
+		event.Code = EventAIModelTPMLimit
+		event.Stage = StageAI
+		event.SourceRole, event.TargetRole = "AI_UAS", "QWEN"
+		event.Transport = "WS"
+		event.Status = "FAILED"
+		event.Attributes["message"] = msg
+		event.Attributes["error"] = truncate(valueString(record["error"]), 500)
+		event.Attributes["provider"] = valueString(record["provider"])
+		event.Attributes["model"] = valueString(record["model"])
+		event.Attributes["reason"] = valueString(record["reason"])
+		return true
+	}
 	switch msg {
 	case "invite accepted":
 		event.Code = EventCallInvited
@@ -525,6 +538,11 @@ func truncate(value string, limit int) string {
 	}
 	runes := []rune(value)
 	return string(runes[:limit])
+}
+
+func isModelQuotaWarning(message string) bool {
+	return message == "provider refused the session: its quota is spent; campaign admission holds for a minute" ||
+		message == "provider said its quota is spent during a call; campaign admission holds for a minute"
 }
 
 func isModelQuotaError(message string) bool {

@@ -421,6 +421,29 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 		})
 	}
 
+	// A provider quota refusal reaches the log twice: the warning that the
+	// session was refused and the error that ends the call. Keep one TPM
+	// anomaly per call, preferring the error record's fuller evidence text.
+	tpmIndex := -1
+	addTPM := func(at time.Time, event Event) {
+		message := attrString(event, "message")
+		errorText := attrString(event, "error")
+		evidence := map[string]any{"message": message, "error": errorText}
+		if tpmIndex >= 0 {
+			if message == "ai call could not run" && errorText != "" {
+				anomalies[tpmIndex].Summary = "模型TPM超过阈值：" + errorText
+				anomalies[tpmIndex].Evidence = evidence
+			}
+			return
+		}
+		text := "模型TPM超过阈值"
+		if errorText != "" {
+			text += "：" + errorText
+		}
+		add(CodeAIModelTPMLimit, at, text, evidence)
+		tpmIndex = len(anomalies) - 1
+	}
+
 	// Media: the opening can be generated before any RTP, and the first media
 	// timestamp is the earliest observable point of the caller's audio path.
 	for _, event := range events {
@@ -511,7 +534,9 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 					"error":   attrString(event, "error"),
 				})
 		case EventAICWarning:
-			if attrString(event, "message") == "media never started" {
+			if isModelQuotaWarning(attrString(event, "message")) {
+				addTPM(event.OccurredAt, event)
+			} else if attrString(event, "message") == "media never started" {
 				add(CodeMediaNeverStarted, event.OccurredAt,
 					"AI 30秒听不到话机声音",
 					map[string]any{"message": attrString(event, "message")})
@@ -520,23 +545,13 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 					attrString(event, "message"), map[string]any{"message": attrString(event, "message")})
 			}
 		case EventAIModelTPMLimit:
-			text := "模型TPM超过阈值"
-			if detail := attrString(event, "error"); detail != "" {
-				text += "：" + detail
-			}
-			add(CodeAIModelTPMLimit, event.OccurredAt, text,
-				map[string]any{"error": attrString(event, "error")})
+			addTPM(event.OccurredAt, event)
 		case EventAICError:
 			message := attrString(event, "message")
 			errorText := attrString(event, "error")
 			if message == "ai call could not run" &&
 				(errorText == "" || isModelQuotaError(errorText)) {
-				text := "模型TPM超过阈值"
-				if errorText != "" {
-					text += "：" + errorText
-				}
-				add(CodeAIModelTPMLimit, event.OccurredAt, text,
-					map[string]any{"message": message, "error": errorText})
+				addTPM(event.OccurredAt, event)
 			} else {
 				add(CodeUnclassifiedError, event.OccurredAt, message,
 					map[string]any{"message": message})

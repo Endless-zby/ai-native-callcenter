@@ -119,7 +119,8 @@ The first catalog covers:
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim, and
   `AI_MODEL_TPM_LIMIT` (`模型TPM超过阈值`) when a model session is refused for
-  quota;
+  quota; the provider's quota warning and the start error it becomes are one
+  anomaly for the call;
 - switch/queue: upstream SIP/FS failure, transfer failed or refused, transfer
   never offered, long queue wait; an upstream release cause that did not decide
   the call is an error-level `SIP_UPSTREAM_RELEASE` observation; a queue

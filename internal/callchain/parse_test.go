@@ -210,6 +210,19 @@ func TestParseLogLineMapsQwenThrottlingToTPM(t *testing.T) {
 	}
 }
 
+func TestParseLogLineMapsQuotaWarningToTPM(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 10, logLine(t,
+		`"level":"WARN","msg":"provider refused the session: its quota is spent; campaign admission holds for a minute","callId":"`+parserTestCallID+
+			`","provider":"qwen","model":"qwen-audio-3.1-realtime-plus","status":"CLOSE_1007","reason":"QUOTA_EXCEEDED","error":"session rejected: websocket: close 1007 (invalid payload data): Too many requests. Your requests are being throttled due to system capacity limits. Please try again later."`))
+	if !ok {
+		t.Fatal("quota warning was dropped")
+	}
+	if event.Code != EventAIModelTPMLimit || event.Stage != StageAI || event.Status != "FAILED" {
+		t.Fatalf("event = %s/%s/%s, want %s/%s/FAILED",
+			event.Code, event.Stage, event.Status, EventAIModelTPMLimit, StageAI)
+	}
+}
+
 func TestParseLogLineCountsAModelTranscriptLength(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 11, logLine(t,
 		`"level":"INFO","msg":"model interaction content","callId":"`+parserTestCallID+
