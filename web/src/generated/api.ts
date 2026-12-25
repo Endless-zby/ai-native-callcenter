@@ -3854,10 +3854,14 @@ export interface components {
             rows: components["schemas"]["CallChainPortRow"][];
             warnings: string[];
         };
-        /** @description One captured SIP or RTP link-port row. Source and destination are the flow's two endpoints as first observed; direction says which way this row travelled between them. */
+        /** @description One captured SIP or RTP link-port row. Leg names which call leg the row belongs to (caller, AI bot, or another leg such as an agent, queue or outbound leg) and protocol is SIP or RTP. Source and destination are the actual sender and receiver of this message or RTP direction; direction is relative to FreeSWITCH (IN toward it, OUT from it). */
         CallChainPortRow: {
             /** Format: date-time */
             occurredAt: string;
+            /** @enum {string} */
+            leg: "CALLER" | "AI" | "OTHER";
+            /** @enum {string} */
+            protocol: "SIP" | "RTP";
             sourceAddress: string;
             sourcePort: number;
             /** @enum {string} */

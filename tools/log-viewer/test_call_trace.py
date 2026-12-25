@@ -305,6 +305,62 @@ class CallTraceTest(unittest.TestCase):
             with self.subTest(identifier=identifier), self.assertRaises(ValueError):
                 self.trace(identifier)
 
+    def test_other_legs_are_discovered_and_tagged_with_leg_and_direction(self):
+        agent_channel = "01a2409a-a641-7ab9-a22e-7a51b4ac17df"
+        agent_sip_id = "agent-leg@10.1.91.58"
+        self.rows.extend([
+            {"time": "2026-12-04T10:30:06.700Z", "msg": "rtp started", "callId": CALL_ID,
+             "port": 26434, "remote": "10.1.91.58:20012", "sipCallId": BOT_SIP_ID},
+            {"time": "2026-12-04T10:30:07Z", "event": "PARTY_STATE_CHANGED", "callId": CALL_ID,
+             "channelId": agent_channel, "state": "RINGING"},
+        ])
+        self.write_app()
+        self.switch_lines.extend([
+            f"{BOT_CHANNEL} 2026-12-04 10:30:06.700000 99.00% [DEBUG] switch_core_media.c:8682 "
+            "AUDIO RTP [sofia/external/1001] 10.1.91.58 port 20012 -> 10.1.91.58 port 26434 codec: 0 ms: 20",
+            f"{agent_channel} 2026-12-04 10:30:07.100000 99.00% [INFO] switch_channel.c:1143 "
+            f"New Channel sofia/internal/1087@221.13.23.161:5060 [{agent_channel}]",
+            f"{agent_channel} 2026-12-04 10:30:07.100000 99.00% [INFO] sofia_glue.c:1656 "
+            "sofia/internal/1087@221.13.23.161:5060 sending invite call-id: (null)",
+            f"{agent_channel} 2026-12-04 10:30:07.100000 99.00% [DEBUG] switch_core_media.c:8682 "
+            "AUDIO RTP [sofia/internal/1087@221.13.23.161:5060] 10.1.91.58 port 20996 -> 221.13.23.161 port 10200 codec: 0 ms: 20",
+        ])
+        (self.fs / "freeswitch.log").write_text("\n".join(self.switch_lines) + "\n", encoding="utf-8")
+
+        def agent_packet(first, source, destination, cseq, sip_id=agent_sip_id, frm="6666", to="1087",
+                         stamp="2026-12-04T18:30:07.120+08:00"):
+            headers = {"call-id": [sip_id], "cseq": [cseq], "via": ["SIP/2.0/UDP test;branch=branch-b"],
+                       "from": [f'"{frm}" <sip:{frm}@221.13.23.161>;tag=a'],
+                       "to": [f"<sip:{to}@221.13.23.161:5060>"]}
+            return {"time": stamp, "source": source, "destination": destination, "startLine": first, "headers": headers}
+
+        invite = agent_packet("INVITE sip:1087@221.13.23.161:5060 SIP/2.0", "10.1.91.58:5072",
+                              "221.13.23.161:5060", "1 INVITE")
+        trying = agent_packet("SIP/2.0 100 Trying", "221.13.23.161:5060", "10.1.91.58:5072", "1 INVITE",
+                              stamp="2026-12-04T18:30:07.130+08:00")
+        foreign = agent_packet("INVITE sip:1087@221.13.23.161:5060 SIP/2.0", "10.1.91.58:5072",
+                               "221.13.23.161:5060", "1 INVITE", sip_id="foreign-call", frm="7777",
+                               stamp="2026-12-04T18:30:07.125+08:00")
+        self.write_packets([invite, trying, foreign])
+        result = self.trace()
+        self.assertIn(agent_sip_id, result["sipCallIds"])
+        self.assertNotIn("foreign-call", result["sipCallIds"])
+        self.assertEqual(result["channelLegs"][agent_channel], "OTHER")
+        self.assertEqual(result["channelLegs"][BOT_CHANNEL], "AI")
+        self.assertEqual(result["channelLegs"][CALLER_CHANNEL], "CALLER")
+        agent_events = [event for event in result["events"]
+                        if event.get("event") == "SIP_MESSAGE" and event.get("leg") == "OTHER"]
+        self.assertTrue(agent_events)
+        self.assertTrue(all(event["record"]["headers"]["call-id"][0] == agent_sip_id for event in agent_events))
+        invite_event = next(event for event in agent_events if event["record"]["startLine"].startswith("INVITE "))
+        self.assertEqual(invite_event["direction"], "OUT")
+        trying_event = next(event for event in agent_events if event["record"]["startLine"].startswith("SIP/2.0 100"))
+        self.assertEqual(trying_event["direction"], "IN")
+        caller_invite = next(event for event in result["events"]
+                             if event.get("event") == "SIP_MESSAGE" and event.get("leg") == "CALLER"
+                             and event["record"]["startLine"].startswith("INVITE "))
+        self.assertEqual(caller_invite["direction"], "IN")
+
 
 if __name__ == "__main__":
     unittest.main()

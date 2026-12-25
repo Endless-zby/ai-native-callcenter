@@ -145,6 +145,45 @@ func (e CallChainPortRowDirection) Valid() bool {
 	}
 }
 
+// Defines values for CallChainPortRowLeg.
+const (
+	CallChainPortRowLegAI     CallChainPortRowLeg = "AI"
+	CallChainPortRowLegCALLER CallChainPortRowLeg = "CALLER"
+	CallChainPortRowLegOTHER  CallChainPortRowLeg = "OTHER"
+)
+
+// Valid indicates whether the value is a known member of the CallChainPortRowLeg enum.
+func (e CallChainPortRowLeg) Valid() bool {
+	switch e {
+	case CallChainPortRowLegAI:
+		return true
+	case CallChainPortRowLegCALLER:
+		return true
+	case CallChainPortRowLegOTHER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CallChainPortRowProtocol.
+const (
+	CallChainPortRowProtocolRTP CallChainPortRowProtocol = "RTP"
+	CallChainPortRowProtocolSIP CallChainPortRowProtocol = "SIP"
+)
+
+// Valid indicates whether the value is a known member of the CallChainPortRowProtocol enum.
+func (e CallChainPortRowProtocol) Valid() bool {
+	switch e {
+	case CallChainPortRowProtocolRTP:
+		return true
+	case CallChainPortRowProtocolSIP:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CallState.
 const (
 	CallStateCREATED CallState = "CREATED"
@@ -2218,20 +2257,28 @@ type CallChainPortFlow struct {
 	Warnings []string           `json:"warnings"`
 }
 
-// CallChainPortRow One captured SIP or RTP link-port row. Source and destination are the flow's two endpoints as first observed; direction says which way this row travelled between them.
+// CallChainPortRow One captured SIP or RTP link-port row. Leg names which call leg the row belongs to (caller, AI bot, or another leg such as an agent, queue or outbound leg) and protocol is SIP or RTP. Source and destination are the actual sender and receiver of this message or RTP direction; direction is relative to FreeSWITCH (IN toward it, OUT from it).
 type CallChainPortRow struct {
 	Content            string                    `json:"content"`
 	DestinationAddress string                    `json:"destinationAddress"`
 	DestinationPort    int                       `json:"destinationPort"`
 	Direction          CallChainPortRowDirection `json:"direction"`
+	Leg                CallChainPortRowLeg       `json:"leg"`
 	Note               string                    `json:"note"`
 	OccurredAt         time.Time                 `json:"occurredAt"`
+	Protocol           CallChainPortRowProtocol  `json:"protocol"`
 	SourceAddress      string                    `json:"sourceAddress"`
 	SourcePort         int                       `json:"sourcePort"`
 }
 
 // CallChainPortRowDirection defines model for CallChainPortRow.Direction.
 type CallChainPortRowDirection string
+
+// CallChainPortRowLeg defines model for CallChainPortRow.Leg.
+type CallChainPortRowLeg string
+
+// CallChainPortRowProtocol defines model for CallChainPortRow.Protocol.
+type CallChainPortRowProtocol string
 
 // CallChainStats defines model for CallChainStats.
 type CallChainStats struct {

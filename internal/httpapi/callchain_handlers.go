@@ -226,6 +226,8 @@ func apiCallChainPortFlow(flow callchain.PortFlow) api.CallChainPortFlow {
 	for _, row := range flow.Rows {
 		rows = append(rows, api.CallChainPortRow{
 			OccurredAt:         row.OccurredAt,
+			Leg:                api.CallChainPortRowLeg(row.Leg),
+			Protocol:           api.CallChainPortRowProtocol(row.Protocol),
 			SourceAddress:      row.SourceAddress,
 			SourcePort:         row.SourcePort,
 			Direction:          api.CallChainPortRowDirection(row.Direction),

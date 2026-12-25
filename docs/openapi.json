@@ -13533,11 +13533,26 @@
       },
       "CallChainPortRow": {
         "type": "object",
-        "description": "One captured SIP or RTP link-port row. Source and destination are the flow's two endpoints as first observed; direction says which way this row travelled between them.",
+        "description": "One captured SIP or RTP link-port row. Leg names which call leg the row belongs to (caller, AI bot, or another leg such as an agent, queue or outbound leg) and protocol is SIP or RTP. Source and destination are the actual sender and receiver of this message or RTP direction; direction is relative to FreeSWITCH (IN toward it, OUT from it).",
         "properties": {
           "occurredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "leg": {
+            "type": "string",
+            "enum": [
+              "CALLER",
+              "AI",
+              "OTHER"
+            ]
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "SIP",
+              "RTP"
+            ]
           },
           "sourceAddress": {
             "type": "string"
@@ -13567,6 +13582,8 @@
         },
         "required": [
           "occurredAt",
+          "leg",
+          "protocol",
           "sourceAddress",
           "sourcePort",
           "direction",

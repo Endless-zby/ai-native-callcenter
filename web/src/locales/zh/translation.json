@@ -847,15 +847,20 @@
       "anomalies": "异常",
       "events": "链路事件",
       "portFlow": "所有链路端口",
-      "portFlowHint": "SIP 报文来自现有抓包；RTP 端点来自 FreeSWITCH 日志，仅展示端口、方向和编解码，不含 RTP 包数/SSRC。",
+      "portFlowHint": "SIP 报文来自现有抓包，RTP 端点来自 FreeSWITCH 日志；按链路（来电侧、AI 机器人、其他支路）展示实际源端和目的端端口，同一链路先 SIP 后 RTP，不含 RTP 包数/SSRC。",
       "portFlowEmpty": "暂无 SIP/RTP 链路端口数据。",
       "portFlowColumns": {
         "time": "时间",
-        "sourcePort": "源端口",
-        "direction": "方向",
-        "destinationPort": "目的端口",
+        "leg": "链路",
+        "protocol": "协议",
+        "endpoints": "源 → 目的",
         "content": "报文内容",
         "note": "注释"
+      },
+      "portFlowLegs": {
+        "CALLER": "来电侧",
+        "AI": "AI 机器人",
+        "OTHER": "其他支路"
       },
       "noAnomalies": "该通话没有记录到异常。",
       "openCdr": "查看 CDR、录音和转写",

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from log_blocks import LogBlockIndex
 
@@ -17,7 +17,34 @@ MAX_FS_LOG_LINES = 3000
 MAX_FS_LOG_BYTES = 2 * 1024 * 1024
 SWITCH_LINE = re.compile(r"^(?P<channel>[0-9a-fA-F-]{36})\s+(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+.*?\[(?P<level>DEBUG|INFO|NOTICE|WARNING|ERR|CRIT)\]\s+(?P<message>.*)$")
 CHANNEL_PREFIX = re.compile(r"^([0-9a-fA-F-]{36})\s")
+SIP_URI_USER = re.compile(r"sips?:([^@;>\s]+)", re.IGNORECASE)
+SOFIA_DIAL_USER = re.compile(r"sofia/(?:internal|external|gateway/[^/\s]+)/([A-Za-z0-9_.+-]+)")
+AUDIO_RTP_PORTS = re.compile(r"AUDIO RTP \[[^\]]+\] (\S+) port (\d+) -> (\S+) port (\d+)")
+DIAL_NUMBER = re.compile(r"^\+?\d{2,20}$")
+LEG_CALLER = "CALLER"
+LEG_AI = "AI"
+LEG_OTHER = "OTHER"
 LOG_INDEX = LogBlockIndex(MAX_LINE_BYTES)
+
+
+def _uri_user(value):
+    match = SIP_URI_USER.search(str(value or ""))
+    return match[1].lower() if match else ""
+
+
+def _uri_users(value):
+    return {user.lower() for user in SIP_URI_USER.findall(str(value or ""))}
+
+
+def _dial_users(message):
+    return {user.lower() for user in SOFIA_DIAL_USER.findall(message) if DIAL_NUMBER.match(user)}
+
+
+def _endpoint_ip(value):
+    endpoint = str(value or "")
+    if endpoint.startswith("["):
+        return endpoint[1:].split("]", 1)[0]
+    return endpoint.rsplit(":", 1)[0] if ":" in endpoint else endpoint
 
 
 def _keys(line, source):
@@ -31,6 +58,9 @@ def _keys(line, source):
                 sip_id = re.search(r"call-id: (\S+)", match["message"])
                 if sip_id:
                     keys.add("sip:" + sip_id[1])
+            if "sofia/" in match["message"]:
+                for user in _dial_users(match["message"]):
+                    keys.add("number:" + user)
         else:
             prefix = CHANNEL_PREFIX.match(text)
             if prefix:
@@ -51,6 +81,10 @@ def _keys(line, source):
                 value = value[0] if value else ""
             if prefix and isinstance(value, str) and value:
                 keys.add(prefix + (value if prefix == "sip:" else value.lower()))
+        if source == "sip":
+            for text in (record.get("startLine", ""), _header(headers, "from"), _header(headers, "to")):
+                for user in _uri_users(text):
+                    keys.add("number:" + user)
     return keys
 
 
@@ -351,9 +385,9 @@ def resolve_call_id(log_dir, identifier, fs_log_dir, warnings):
     return found.pop()
 
 
-def _packets(directory, warnings, sip_ids):
+def _packets(directory, warnings, keys):
     for filename, number, line in _matching_lines(_files(directory, "*.jsonl", warnings), warnings,
-                                                "sip", {"sip:" + value for value in sip_ids}):
+                                                "sip", keys):
         yield filename, number, _json(line)
     remaining = MAX_SCAN_BYTES
     for path in _files(directory, "*.sip.json", warnings):
@@ -371,6 +405,69 @@ def _packets(directory, warnings, sip_ids):
                         yield path.name, index, packet
         except (OSError, ValueError, RecursionError):
             warnings.add("部分 SIP 报文文件无法解析，信令链路可能不完整。")
+
+
+def _trace_window(events, fs_logs, started_at, ended_at):
+    invalid = datetime.max.replace(tzinfo=timezone.utc)
+    stamps = []
+    for value in (started_at, ended_at):
+        if value:
+            key = _time_key(str(value))
+            if key[0] != invalid:
+                stamps.append(key[0])
+    for event in events:
+        key = _time_key(str(event.get("time", "")))
+        if key[0] != invalid:
+            stamps.append(key[0])
+    for entry in fs_logs:
+        key = _time_key(str(entry.get("time", "")))
+        if key[0] != invalid:
+            stamps.append(key[0])
+    if not stamps:
+        return None
+    return min(stamps) - timedelta(seconds=2), max(stamps) + timedelta(seconds=5)
+
+
+def _packet_belongs_to_call(packet, headers, call_numbers, switch_ips, window):
+    """Say whether an unlinked capture packet is another leg of this call.
+
+    The switch log writes "(null)" instead of the Call-ID of an INVITE it
+    sends itself, so an agent, queue or outbound leg can only be tied to the
+    call by its numbers and the switch address inside the call's time window.
+    """
+    if not call_numbers or not switch_ips or window is None:
+        return False
+    stamp = _time_key(str(packet.get("time", "")))
+    if stamp[0] == datetime.max.replace(tzinfo=timezone.utc):
+        return False
+    if not (window[0] <= stamp[0] <= window[1]):
+        return False
+    source_ip = _endpoint_ip(packet.get("source", ""))
+    destination_ip = _endpoint_ip(packet.get("destination", ""))
+    if source_ip not in switch_ips and destination_ip not in switch_ips:
+        return False
+    cseq = _header(headers, "cseq").split()
+    if not cseq or cseq[-1].upper() not in {"INVITE", "ACK", "BYE", "CANCEL"}:
+        return False
+    from_user = _uri_user(_header(headers, "from"))
+    to_user = _uri_user(_header(headers, "to"))
+    request_user = _uri_user(packet.get("startLine", ""))
+    return from_user in call_numbers and (to_user in call_numbers or request_user in call_numbers)
+
+
+def _dial_leg(start_line, headers, caller_channel, ai_channel, channel_dial):
+    for user in (_uri_user(start_line), _uri_user(_header(headers, "to")), _uri_user(_header(headers, "from"))):
+        if not user:
+            continue
+        channels = [channel for channel, users in channel_dial.items() if user in users]
+        if not channels:
+            continue
+        if caller_channel and caller_channel.lower() in channels:
+            return LEG_CALLER
+        if ai_channel and ai_channel in channels:
+            return LEG_AI
+        return LEG_OTHER
+    return LEG_OTHER
 
 
 def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone="UTC"):
@@ -402,6 +499,11 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
     fs_log_bytes = 0
     fs_log_truncated = False
     fs_context = {}
+    ai_sip_ids = set()
+    app_rtp_port = 0
+    channel_dial = {}
+    channel_rtp = {}
+    switch_ips = set()
 
     def append(event):
         nonlocal retained_bytes
@@ -442,6 +544,9 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
             channels.add(record["channelId"])
         if isinstance(record.get("sipCallId"), str) and record["sipCallId"]:
             sip_ids.add(record["sipCallId"])
+            ai_sip_ids.add(record["sipCallId"])
+        if record.get("msg") == "rtp started" and isinstance(record.get("port"), int):
+            app_rtp_port = record["port"]
         if record.get("msg") == "invite accepted":
             raw_headers = record.get("headers", {})
             headers = {key.lower(): value for key, value in raw_headers.items()} if isinstance(raw_headers, dict) else {}
@@ -450,6 +555,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
             caller_channel = str(headers.get("x-aicc-channel-id", ""))
             if caller_channel:
                 channels.add(caller_channel)
+            if not app_rtp_port and isinstance(record.get("rtpPort"), int):
+                app_rtp_port = record["rtpPort"]
             has_start = True
         if record.get("msg") == "sip bye sent":
             app_bye = True
@@ -465,6 +572,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         if not ((isinstance(record.get("sipCallId"), str) and record["sipCallId"] in sip_ids)
                 or (isinstance(record.get("channelId"), str) and record["channelId"] in channels)):
             continue
+        if isinstance(record.get("sipCallId"), str) and record["sipCallId"]:
+            ai_sip_ids.add(record["sipCallId"])
         event = _application_event(record, filename, number)
         if event:
             append(event)
@@ -491,6 +600,16 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
             message = text[37:]
             channel_id = text[:36]
             stamp, level = fs_context.get((filename, channel_id.lower()), ("", "DEBUG"))
+        channel_key = channel_id.lower()
+        if "New Channel " in message:
+            dial_users = _dial_users(message)
+            if dial_users:
+                channel_dial.setdefault(channel_key, set()).update(dial_users)
+        if "AUDIO RTP [" in message:
+            rtp_ports = AUDIO_RTP_PORTS.search(message)
+            if rtp_ports:
+                switch_ips.add(rtp_ports[1])
+                channel_rtp.setdefault(channel_key, set()).add((rtp_ports[2], rtp_ports[4]))
         line_bytes = len(text.encode("utf-8"))
         if len(fs_logs) < MAX_FS_LOG_LINES and fs_log_bytes + line_bytes <= MAX_FS_LOG_BYTES:
             fs_logs.append({"time": stamp, "level": level, "channelId": channel_id,
@@ -527,16 +646,56 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
             continue
         append(event)
 
+    call_numbers = set()
+    if caller:
+        call_numbers.add(caller.lower())
+    if callee:
+        call_numbers.add(callee.lower())
+    for users in channel_dial.values():
+        call_numbers.update(users)
+    ai_channel = ""
+    if app_rtp_port:
+        for channel, pairs in channel_rtp.items():
+            if any(remote_port == str(app_rtp_port) for _, remote_port in pairs):
+                ai_channel = channel
+                break
+    if not ai_channel and callee:
+        matches = [channel for channel, users in channel_dial.items()
+                   if callee.lower() in users and channel != caller_channel.lower()]
+        if len(matches) == 1:
+            ai_channel = matches[0]
+    channel_legs = {}
+    for channel in channels:
+        if channel == caller_channel:
+            channel_legs[channel] = LEG_CALLER
+        elif channel.lower() == ai_channel:
+            channel_legs[channel] = LEG_AI
+        else:
+            channel_legs[channel] = LEG_OTHER
+    sip_legs = {}
+    for value in caller_sip_ids:
+        sip_legs[value] = LEG_CALLER
+    for value in ai_sip_ids:
+        sip_legs.setdefault(value, LEG_AI)
+    call_window = _trace_window(events, fs_logs, started_at, released_channels.get(caller_channel))
+    sip_keys = {"sip:" + value for value in sip_ids} | {"number:" + value for value in call_numbers}
+
     request_keys = {}
     packet_rows = []
     packet_keys = set()
-    for filename, number, packet in _packets(sip_log_dir, warnings, sip_ids):
+    for filename, number, packet in _packets(sip_log_dir, warnings, sip_keys):
         headers = packet.get("headers", {})
         if not isinstance(headers, dict):
             continue
         sip_id = _header(headers, "call-id") or _header(headers, "i")
-        if sip_id not in sip_ids:
+        if not sip_id:
             continue
+        if sip_id not in sip_ids:
+            if not _packet_belongs_to_call(packet, headers, call_numbers, switch_ips, call_window):
+                continue
+            sip_ids.add(sip_id)
+            sip_legs[sip_id] = _dial_leg(packet.get("startLine", ""), headers,
+                                         caller_channel, ai_channel, channel_dial)
         first = str(packet.get("startLine", ""))
         if not first.startswith(("INVITE ", "ACK ", "BYE ", "CANCEL ", "SIP/2.0 ")):
             continue
@@ -569,14 +728,32 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         packet_rows.append((event, packet, sip_id, transaction))
 
     packet_rows.sort(key=lambda item: _time_key(item[0]["time"]))
+    fs_endpoints = {}
+    for event, packet, sip_id, transaction in packet_rows:
+        first = str(packet.get("startLine", ""))
+        if sip_id not in fs_endpoints and first.startswith("INVITE "):
+            if sip_id in caller_sip_ids:
+                fs_endpoints[sip_id] = str(packet.get("destination", ""))
+            else:
+                fs_endpoints[sip_id] = str(packet.get("source", ""))
     outgoing = {}
     replies = {}
     for event, packet, sip_id, transaction in packet_rows:
         first = str(packet.get("startLine", ""))
-        leg = "来电侧" if sip_id in caller_sip_ids else "AI／其他支路"
-        event["description"] = leg + " SIP：" + str(packet.get("source", "")) + " → " + str(packet.get("destination", "")) + "；" + first
-        event["sourceAddress"] = str(packet.get("source", ""))
-        event["destinationAddress"] = str(packet.get("destination", ""))
+        leg = sip_legs.get(sip_id, LEG_OTHER)
+        leg_label = {LEG_CALLER: "来电侧", LEG_AI: "AI 机器人", LEG_OTHER: "其他支路"}.get(leg, "其他支路")
+        source = str(packet.get("source", ""))
+        destination = str(packet.get("destination", ""))
+        fs_endpoint = fs_endpoints.get(sip_id, "")
+        if fs_endpoint:
+            direction = "OUT" if source == fs_endpoint else "IN"
+        else:
+            direction = "OUT" if _endpoint_ip(source) in switch_ips else "IN"
+        event["leg"] = leg
+        event["direction"] = direction
+        event["description"] = leg_label + " SIP：" + source + " → " + destination + "；" + first
+        event["sourceAddress"] = source
+        event["destinationAddress"] = destination
         if (sip_id in caller_sip_ids and first.startswith(("BYE ", "CANCEL "))
                 and packet.get("source") == request_keys.get("callerEndpoint")):
             stamp = str(packet.get("time", ""))
@@ -626,6 +803,7 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         termination_evidence = "记录了坐席挂断请求；最终结束方未确认"
     return {"callId": call_id, "callerNumber": caller, "calleeNumber": callee,
             "device": device, "channelIds": sorted(channels), "sipCallIds": sorted(sip_ids),
+            "channelLegs": channel_legs,
             "summary": {"appByeSent": app_bye, "switchByeRequested": switch_bye,
                         "startedAt": started_at, "endedAt": ended_at, "durationSec": duration_sec,
                         "durationBasis": "来电接入至来电通道释放日志",
