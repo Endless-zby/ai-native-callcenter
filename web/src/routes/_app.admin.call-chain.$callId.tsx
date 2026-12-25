@@ -56,6 +56,10 @@ function CallChainDetail() {
     t(`callChain.events.${code}`, { defaultValue: code })
   const domainLabel = (domain?: string) =>
     domain ? t(`callChain.domains.${domain}`, { defaultValue: domain }) : '—'
+  const portLegLabel = (leg: string) =>
+    t(`callChain.detail.portFlowLegs.${leg}`, { defaultValue: leg })
+  const endpoint = (address: string, port: number) =>
+    `${address.includes(':') && !address.startsWith('[') ? `[${address}]` : address}:${port}`
 
   return (
     <>
@@ -265,9 +269,9 @@ function CallChainDetail() {
         <DataTable>
           <THead>
             <Th>{t('callChain.detail.portFlowColumns.time')}</Th>
-            <Th align="right">{t('callChain.detail.portFlowColumns.sourcePort')}</Th>
-            <Th className="text-center">{t('callChain.detail.portFlowColumns.direction')}</Th>
-            <Th align="right">{t('callChain.detail.portFlowColumns.destinationPort')}</Th>
+            <Th>{t('callChain.detail.portFlowColumns.leg')}</Th>
+            <Th>{t('callChain.detail.portFlowColumns.protocol')}</Th>
+            <Th>{t('callChain.detail.portFlowColumns.endpoints')}</Th>
             <Th>{t('callChain.detail.portFlowColumns.content')}</Th>
             <Th>{t('callChain.detail.portFlowColumns.note')}</Th>
           </THead>
@@ -276,21 +280,22 @@ function CallChainDetail() {
               <TableMessage colSpan={6}>{t('callChain.detail.portFlowEmpty')}</TableMessage>
             )}
             {portRows.map((row, index) => (
-              <Tr key={`${row.occurredAt}-${row.sourcePort}-${row.direction}-${row.destinationPort}-${index}`}>
+              <Tr key={`${row.occurredAt}-${row.leg}-${row.sourcePort}-${row.direction}-${row.destinationPort}-${index}`}>
                 <Td className="tabular whitespace-nowrap">
                   {clockFormat.format(new Date(row.occurredAt))}
                 </Td>
-                <Td align="right" className="tabular whitespace-nowrap">
-                  <span title={row.sourceAddress}>{row.sourcePort}</span>
+                <Td className="whitespace-nowrap">
+                  <Badge>{portLegLabel(row.leg)}</Badge>
                 </Td>
-                <Td className="text-center tabular">
-                  {row.direction === 'IN' ? '←' : '→'}
-                </Td>
-                <Td align="right" className="tabular whitespace-nowrap">
-                  <span title={row.destinationAddress}>{row.destinationPort}</span>
+                <Td className="tabular whitespace-nowrap">{row.protocol}</Td>
+                <Td>
+                  <CellText wrap maxWidth="max-w-72">
+                    {endpoint(row.sourceAddress, row.sourcePort)} →{' '}
+                    {endpoint(row.destinationAddress, row.destinationPort)}
+                  </CellText>
                 </Td>
                 <Td>
-                  <CellText wrap maxWidth="max-w-64">{row.content}</CellText>
+                  <CellText wrap maxWidth="max-w-56">{row.content}</CellText>
                 </Td>
                 <Td>
                   <CellText wrap maxWidth="max-w-80">{row.note}</CellText>

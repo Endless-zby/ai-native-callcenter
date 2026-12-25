@@ -57,6 +57,12 @@ example NewRockTech OM20G-4S), source and Contact. The switch's own User-Agent
 and another call's device are never substituted. BYE confirmation requires a
 matching Call-ID, CSeq, Via branch and reverse endpoint pair. Repeated copies
 of the same capture observation are deduplicated; real later retries remain.
+Each captured packet carries the call leg it belongs to (`CALLER`, `AI` or
+`OTHER`) and its direction relative to the switch. Other legs of the same call
+(agent, queue, outbound) are discovered by matching the call's numbers and the
+switch address inside the call's time window, because the switch log writes
+`(null)` for the Call-ID of an INVITE it sends itself; `channelLegs` maps each
+switch channel to its leg for the link-port table.
 Only selected SIP headers are returned; authorization headers and bodies are
 excluded. Keep capture data in a directory reserved for diagnostic evidence.
 
