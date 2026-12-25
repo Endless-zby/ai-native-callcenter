@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { PageHeader } from '@/components/page-header'
 import { CallChainMonitorSection } from '@/components/call-chain-monitor-tasks'
+import { ServerUsageDashboard } from '@/components/server-usage-dashboard'
 import { Field, Input, RecordDialog, Select, useRecordForm } from '@/components/record-dialog'
 import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
 import { Badge } from '@/components/ui/badge'
@@ -281,6 +282,7 @@ function ScheduledTasksPage() {
         )}
       </section>
       <CallChainMonitorSection />
+      <ServerUsageDashboard />
     </>
   )
 }

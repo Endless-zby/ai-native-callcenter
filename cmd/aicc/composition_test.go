@@ -35,6 +35,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/provider/ratemeter"
 	"github.com/rasonyang/ai-native-callcenter/internal/rclaw"
 	"github.com/rasonyang/ai-native-callcenter/internal/scheduledtask"
+	"github.com/rasonyang/ai-native-callcenter/internal/serverusage"
 	"github.com/rasonyang/ai-native-callcenter/internal/sipsession"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
 	"github.com/rasonyang/ai-native-callcenter/internal/telephony"
@@ -635,6 +636,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&store.WebhookStore{},
 		&scheduledtask.Service{},
 		&callchainmonitor.Service{},
+		&serverusage.Service{},
 		httpapi.APIKeys{APIKeyStore: &store.APIKeyStore{}},
 		&sipsession.Service{},
 		&postcall.Service{},

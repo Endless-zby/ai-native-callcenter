@@ -1448,6 +1448,25 @@
       "CANCELLED": "已取消"
     }
   },
+  "serverUsage": {
+    "title": "服务器资源监控",
+    "description": "后台定时采集当前服务器的 CPU、内存、磁盘使用情况，最多保留 3 天历史数据。",
+    "range": "时间范围",
+    "ranges": {
+      "hour": "近 1 小时",
+      "sixHours": "近 6 小时",
+      "day": "近 24 小时",
+      "threeDays": "近 3 天"
+    },
+    "cpu": "CPU 使用率",
+    "memory": "内存使用率",
+    "disk": "根分区磁盘使用率",
+    "loadAverage": "负载均值 {{one}} / {{five}} / {{fifteen}}",
+    "bytesPair": "{{used}} / {{total}}",
+    "collected": "每 {{interval}} 秒采样 · 保留 {{days}} 天 · 最近采集 {{at}}",
+    "empty": "暂无采样数据，后台每 {{interval}} 秒采集一次并保留 {{days}} 天。",
+    "noSamples": "当前时间范围内暂无采样数据。"
+  },
   "webhooks": {
     "title": "Webhook",
     "description": "CDR Webhook：通话结束后投递到哪里、如何过滤，以及投递是否成功。当前版本只有 CALL_FINISHED 一个触发节点。",

@@ -468,6 +468,11 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{"scheduledtasks:read"},
 		KeyScopes:     []string{"scheduledtasks:read"},
 	},
+	"GET /server-usage": {
+		OperationID:   "getServerUsage",
+		SessionScopes: []string{"scheduledtasks:read"},
+		KeyScopes:     []string{"scheduledtasks:read"},
+	},
 	"GET /switch": {
 		OperationID:   "getSwitch",
 		SessionScopes: []string{"switch:read"},

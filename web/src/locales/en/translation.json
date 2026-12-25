@@ -1454,6 +1454,25 @@
       "CANCELLED": "Cancelled"
     }
   },
+  "serverUsage": {
+    "title": "Server resource usage",
+    "description": "Background collection of this server's CPU, memory and disk usage. History is kept for 3 days.",
+    "range": "Time range",
+    "ranges": {
+      "hour": "1 hour",
+      "sixHours": "6 hours",
+      "day": "24 hours",
+      "threeDays": "3 days"
+    },
+    "cpu": "CPU usage",
+    "memory": "Memory usage",
+    "disk": "Root disk usage",
+    "loadAverage": "Load average {{one}} / {{five}} / {{fifteen}}",
+    "bytesPair": "{{used}} / {{total}}",
+    "collected": "Sampled every {{interval}} s · kept for {{days}} days · latest sample {{at}}",
+    "empty": "No samples yet. Usage is sampled every {{interval}} s and kept for {{days}} days.",
+    "noSamples": "No samples in this window yet."
+  },
   "webhooks": {
     "title": "Webhooks",
     "description": "CDR webhooks: where finished calls are sent, how they are filtered, and whether deliveries arrived. CALL_FINISHED is the only trigger in this release.",

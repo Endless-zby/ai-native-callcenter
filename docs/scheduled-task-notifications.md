@@ -7,6 +7,9 @@ configuration and history when the application migrates the database.
 Call-chain monitors are a separate task category with their own tables, API
 and form. See [call-chain-monitor.md](call-chain-monitor.md).
 
+Server resource usage is a built-in background collector with a dashboard on
+the same page. See [server-usage.md](server-usage.md).
+
 ## DSH workbench
 
 Configure the backend environment, then restart the application:

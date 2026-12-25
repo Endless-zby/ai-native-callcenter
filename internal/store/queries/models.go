@@ -735,6 +735,21 @@ type SeqBlock struct {
 	Value int64  `json:"value"`
 }
 
+type ServerUsageSample struct {
+	ID               int64              `json:"id"`
+	SampledAt        pgtype.Timestamptz `json:"sampledAt"`
+	CpuUsagePct      float64            `json:"cpuUsagePct"`
+	Load1            float64            `json:"load1"`
+	Load5            float64            `json:"load5"`
+	Load15           float64            `json:"load15"`
+	MemoryUsedBytes  int64              `json:"memoryUsedBytes"`
+	MemoryTotalBytes int64              `json:"memoryTotalBytes"`
+	MemoryUsagePct   float64            `json:"memoryUsagePct"`
+	DiskUsedBytes    int64              `json:"diskUsedBytes"`
+	DiskTotalBytes   int64              `json:"diskTotalBytes"`
+	DiskUsagePct     float64            `json:"diskUsagePct"`
+}
+
 type Session struct {
 	ID        uuid.UUID          `json:"id"`
 	UserID    uuid.UUID          `json:"userId"`
