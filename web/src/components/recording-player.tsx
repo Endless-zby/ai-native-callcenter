@@ -1,4 +1,4 @@
-import { Loader2, Pause, Play, RotateCcw, RotateCw } from 'lucide-react'
+import { Download, Loader2, Pause, Play, RotateCcw, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -9,11 +9,20 @@ const BAR_COUNT = 72
 const SKIP_SEC = 10
 
 /**
- * One recording, heard in place: a waveform to scrub, transport buttons and
- * the clock. The audio is fetched once — the same bytes draw the waveform and
- * feed playback — so scrubbing never goes back to the server.
+ * One recording, heard in place: a waveform to scrub, transport buttons, an
+ * optional download and the clock. The audio is fetched once — the same bytes
+ * draw the waveform, feed playback and can be downloaded — so neither
+ * scrubbing nor saving goes back to the server.
  */
-export function RecordingPlayer({ src, durationSec = 0 }: { src: string; durationSec?: number }) {
+export function RecordingPlayer({
+  src,
+  durationSec = 0,
+  downloadName,
+}: {
+  src: string
+  durationSec?: number
+  downloadName?: string
+}) {
   const { t } = useTranslation()
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
@@ -174,6 +183,18 @@ export function RecordingPlayer({ src, durationSec = 0 }: { src: string; duratio
         >
           <RotateCw />
         </Button>
+        {downloadName && (
+          <Button asChild size="sm" variant="ghost" className="size-8 p-0">
+            <a
+              href={objectUrl}
+              download={downloadName}
+              title={t('player.download')}
+              aria-label={t('player.download')}
+            >
+              <Download />
+            </a>
+          </Button>
+        )}
         <span className="ml-auto text-xs tabular text-muted-foreground">
           {formatDuration(position)} / {formatDuration(duration)}
         </span>

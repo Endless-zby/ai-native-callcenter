@@ -1041,6 +1041,7 @@
     "pause": "Pause",
     "back10": "Back 10 seconds",
     "forward10": "Forward 10 seconds",
+    "download": "Download recording",
     "seek": "Seek within the recording",
     "failed": "The recording could not be loaded."
   },
