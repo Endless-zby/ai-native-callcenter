@@ -44,8 +44,9 @@ panel carries a warning.
 
 ## 2. Tables
 
-`call_chain_events` is append-only and keyed by a stable `event_key` (source file
-and line, or a queue-event identity). Attributes and raw references are JSONB.
+`call_chain_events` is keyed by a stable `event_key` (source file and line, or a
+queue-event identity). A key is updated in place when the same log line is
+re-parsed under a newer rule set. Attributes and raw references are JSONB.
 
 `call_chain_summary` is the one-row-per-call projection. It holds the ledger
 facts, computed metrics, data quality, hangup party, outcome, verdict, primary
@@ -58,9 +59,10 @@ rule version.
 
 `call_chain_ingest_state` holds log-file byte/line cursors, the CDR ended-at
 cursor and the importer rule version. A rule-version change resets the CDR
-cursor to the lookback so existing summaries are rebuilt under the new rules.
-cursor. The importer uses stable event keys to keep log ingestion idempotent
-after a restart.
+cursor to the lookback and the log cursors of files inside the lookback, so
+events parsed under the old rules are re-derived and existing summaries are
+rebuilt under the new rules. The importer uses stable event keys to keep log
+ingestion idempotent after a restart.
 
 ## 3. Metrics and definitions
 
