@@ -48,13 +48,17 @@ func (s *Server) GetCallChainStats(w http.ResponseWriter, r *http.Request, param
 	writeJSON(w, http.StatusOK, apiCallChainStats(stats))
 }
 
-// GetCallChain returns the summary, ordered events and stored anomalies in one
-// round trip. The original CDR, transcript and recordings stay on GET /cdrs.
-func (s *Server) GetCallChain(w http.ResponseWriter, r *http.Request, callID uuid.UUID) {
+// GetCallChain returns the summary, stored anomalies and, unless disabled by
+// the caller, the ordered events and the link-port table. The optional parts
+// are separate so the detail screen can paint the diagnosis first and load the
+// slow viewer-backed port table and the event list on demand.
+func (s *Server) GetCallChain(w http.ResponseWriter, r *http.Request, callID uuid.UUID, params api.GetCallChainParams) {
 	if s.callChain == nil {
 		writeError(w, http.StatusInternalServerError, CodeStorageDown, "call chain is not configured", nil)
 		return
 	}
+	includeEvents := params.IncludeEvents == nil || *params.IncludeEvents
+	includePortFlow := params.IncludePortFlow == nil || *params.IncludePortFlow
 	summary, err := s.callChain.GetSummary(r.Context(), callID)
 	if err != nil {
 		if errors.Is(err, callchain.ErrNotFound) {
@@ -65,11 +69,18 @@ func (s *Server) GetCallChain(w http.ResponseWriter, r *http.Request, callID uui
 		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot read call chain", nil)
 		return
 	}
-	events, err := s.callChain.LoadEvents(r.Context(), callID)
-	if err != nil {
-		slog.ErrorContext(r.Context(), "cannot read call chain events", "error", err, "callId", callID)
-		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot read call chain events", nil)
-		return
+	outEvents := make([]api.CallChainEvent, 0)
+	if includeEvents {
+		events, err := s.callChain.LoadEvents(r.Context(), callID)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "cannot read call chain events", "error", err, "callId", callID)
+			writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot read call chain events", nil)
+			return
+		}
+		outEvents = make([]api.CallChainEvent, 0, len(events))
+		for _, event := range events {
+			outEvents = append(outEvents, apiCallChainEvent(event))
+		}
 	}
 	anomalies, err := s.callChain.ListAnomalies(r.Context(), callID)
 	if err != nil {
@@ -77,32 +88,32 @@ func (s *Server) GetCallChain(w http.ResponseWriter, r *http.Request, callID uui
 		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot read call chain anomalies", nil)
 		return
 	}
-	outEvents := make([]api.CallChainEvent, 0, len(events))
-	for _, event := range events {
-		outEvents = append(outEvents, apiCallChainEvent(event))
-	}
 	outAnomalies := make([]api.CallChainAnomaly, 0, len(anomalies))
 	for _, anomaly := range anomalies {
 		outAnomalies = append(outAnomalies, apiCallChainAnomaly(anomaly))
 	}
-	portFlow := api.CallChainPortFlow{Rows: []api.CallChainPortRow{}, Warnings: []string{}}
-	if s.callChainPortFlow == nil {
-		portFlow.Warnings = append(portFlow.Warnings, "未配置 SIP/RTP 链路端口数据源。")
-	} else {
-		flow, err := s.callChainPortFlow.Load(r.Context(), callID)
-		if err != nil {
-			slog.WarnContext(r.Context(), "cannot read call-chain port flow",
-				"error", err, "callId", callID)
-			portFlow.Warnings = append(portFlow.Warnings, "读取 SIP/RTP 链路端口失败，请检查日志查看器。")
+	var portFlow *api.CallChainPortFlow
+	if includePortFlow {
+		flow := api.CallChainPortFlow{Rows: []api.CallChainPortRow{}, Warnings: []string{}}
+		if s.callChainPortFlow == nil {
+			flow.Warnings = append(flow.Warnings, "未配置 SIP/RTP 链路端口数据源。")
 		} else {
-			portFlow = apiCallChainPortFlow(flow)
+			loaded, err := s.callChainPortFlow.Load(r.Context(), callID)
+			if err != nil {
+				slog.WarnContext(r.Context(), "cannot read call-chain port flow",
+					"error", err, "callId", callID)
+				flow.Warnings = append(flow.Warnings, "读取 SIP/RTP 链路端口失败，请检查日志查看器。")
+			} else {
+				flow = apiCallChainPortFlow(loaded)
+			}
 		}
+		portFlow = &flow
 	}
 	writeJSON(w, http.StatusOK, api.CallChainDetail{
 		Summary:   apiCallChainSummary(summary),
 		Events:    outEvents,
 		Anomalies: outAnomalies,
-		PortFlow:  &portFlow,
+		PortFlow:  portFlow,
 	})
 }
 

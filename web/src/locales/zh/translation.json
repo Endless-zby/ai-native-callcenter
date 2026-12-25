@@ -851,6 +851,11 @@
       "portFlow": "所有链路端口",
       "portFlowHint": "SIP 报文来自现有抓包，RTP 端点来自 FreeSWITCH 日志；按链路（来电侧、AI 机器人、其他支路）展示实际源端和目的端端口，同一链路先 SIP 后 RTP，不含 RTP 包数/SSRC。",
       "portFlowEmpty": "暂无 SIP/RTP 链路端口数据。",
+      "portFlowLoading": "正在加载链路端口…",
+      "showEvents": "展开链路事件（{{count}} 条）",
+      "hideEvents": "收起链路事件",
+      "eventsLoading": "正在加载链路事件…",
+      "showMoreEvents": "显示更多事件（剩余 {{count}} 条）",
       "portFlowColumns": {
         "time": "时间",
         "leg": "链路",

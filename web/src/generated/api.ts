@@ -2613,7 +2613,7 @@ export interface paths {
         };
         /**
          * One call chain and its anomalies
-         * @description The summary row, every normalized event in time order and every stored anomaly. Use GET /cdrs/{callId} for the original ledger record, transcript and recordings.
+         * @description The summary row, stored anomalies, optionally every normalized event in time order and optionally the link-port table from the call-trace viewer. Both optional parts default to included; pass false to load them separately for a fast first paint. Use GET /cdrs/{callId} for the original ledger record, transcript and recordings.
          */
         get: operations["getCallChain"];
         put?: never;
@@ -10292,7 +10292,12 @@ export interface operations {
     };
     getCallChain: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Include the ordered event list. Defaults to true; false returns an empty list so the summary and anomalies can be shown immediately. */
+                includeEvents?: boolean;
+                /** @description Read the SIP/RTP link-port table from the call-trace viewer. Defaults to true; false omits portFlow so a slow viewer does not delay the rest of the detail. */
+                includePortFlow?: boolean;
+            };
             header?: never;
             path: {
                 callId: string;
