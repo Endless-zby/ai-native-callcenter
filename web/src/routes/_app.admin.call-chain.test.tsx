@@ -184,6 +184,27 @@ describe('call-chain overview', () => {
     expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
   })
 
+  it('excludes backoffice-only calls from user impact and counts them separately', async () => {
+    const postCallStats: CallChainStats = {
+      ...stats,
+      total: 10,
+      verdicts: { NO_SERVICE: 1, DEGRADED: 2, BACKOFFICE_ONLY: 5, NORMAL: 2 },
+    }
+    renderApp('/admin/call-chain', {
+      handle: ({ path, method }) => {
+        if (method !== 'GET') return undefined
+        if (path.startsWith('/call-chain/stats')) return postCallStats
+        if (path.startsWith('/call-chain')) return { items: [summary], total: 1 }
+        return undefined
+      },
+    })
+    expect(await screen.findByText('Post-call errors')).toBeInTheDocument()
+    expect(await screen.findByText('60%')).toBeInTheDocument()
+    expect(screen.getByText('50%')).toBeInTheDocument()
+    expect(screen.getByText('5 calls backoffice-only')).toBeInTheDocument()
+    expect(screen.getByText('1 no service · 2 degraded')).toBeInTheDocument()
+  })
+
   it('sends verdict, issue and call-id filters to the server', async () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findByText('Caller → callee')

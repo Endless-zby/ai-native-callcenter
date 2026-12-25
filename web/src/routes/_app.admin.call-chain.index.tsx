@@ -66,7 +66,9 @@ function CallChainList() {
   const noService = verdicts.NO_SERVICE ?? 0
   const degraded = verdicts.DEGRADED ?? 0
   const userImpact = noService + degraded
+  const postCallErrors = verdicts.BACKOFFICE_ONLY ?? 0
   const calls = statsData?.total ?? 0
+  const impactBase = Math.max(calls - postCallErrors, 0)
   const issueRows = useMemo(
     () => distributionRows(statsData?.primaryIssues),
     [statsData?.primaryIssues],
@@ -269,7 +271,7 @@ function CallChainList() {
         </p>
       )}
 
-      <div className="mb-4 grid grid-cols-4 gap-4">
+      <div className="mb-4 grid grid-cols-5 gap-4">
         <KpiCard
           label={t('callChain.totalCalls')}
           value={statsData ? calls : '—'}
@@ -277,9 +279,14 @@ function CallChainList() {
         />
         <KpiCard
           label={t('callChain.userImpact')}
-          value={calls > 0 ? `${Math.round((userImpact / calls) * 100)}%` : '—'}
+          value={impactBase > 0 ? `${Math.round((userImpact / impactBase) * 100)}%` : '—'}
           note={t('callChain.userImpactNote', { noService, degraded })}
           tone={userImpact > 0 ? '--state-breach' : undefined}
+        />
+        <KpiCard
+          label={t('callChain.postCallErrors')}
+          value={calls > 0 ? `${Math.round((postCallErrors / calls) * 100)}%` : '—'}
+          note={t('callChain.postCallErrorsNote', { count: postCallErrors })}
         />
         <KpiCard
           label={t('callChain.firstMediaP95')}

@@ -599,6 +599,8 @@
     "inWindow": "统计窗口内",
     "userImpact": "用户受影响",
     "userImpactNote": "{{noService}} 未提供服务 · {{degraded}} 体验受损",
+    "postCallErrors": "通话后错误",
+    "postCallErrorsNote": "{{count}} 通仅后台异常",
     "firstMediaP95": "首次收声 P95",
     "firstMediaNote": "均值 {{value}}",
     "firstModelP95": "首次模型回答 P95",
