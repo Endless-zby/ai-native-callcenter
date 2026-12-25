@@ -93,7 +93,7 @@ function ModelAccountsPage() {
   useEffect(() => {
     if (!accounts.data || seeded.current) return
     seeded.current = true
-    setSamples([{
+    setSamples((previous) => previous.length > 0 ? previous : [{
       at: Date.now(),
       accounts: accounts.data.items.map((account) => usageFromAccount(account)),
     }])
