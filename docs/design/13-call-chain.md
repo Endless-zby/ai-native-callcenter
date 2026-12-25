@@ -158,14 +158,19 @@ The additive read API is:
   singular `primaryIssueCode` remains a compatibility alias.
 - `GET /call-chain/stats`: verdict, outcome, hangup, issue, category, code and
   severity distributions plus average/p95 latency metrics for a start window.
-- `GET /call-chain/{callId}`: summary, ordered events, anomalies and an
+- `GET /call-chain/{callId}`: summary, anomalies, ordered events and an
   optional `portFlow` table read from the configured call-trace viewer.
+  `includeEvents` and `includePortFlow` default to true; the detail screen
+  passes false for a fast first paint, loads the slow viewer-backed port table
+  in its own request and fetches events only when the operator expands the
+  collapsed event list.
 
 The generated types are the wire contract. The admin screen is one row per call
 with the call id under its time, the verdict, primary issue, metrics, transfer
 state and hangup party, plus separate warning and error counts, and a details
 page with the facts, anomalies/evidence, the optional all-link-ports table,
-interpreted chain events and a link to the original CDR/recording/transcript.
+interpreted chain events (collapsed by default and rendered in pages of 200)
+and a link to the original CDR/recording/transcript.
 The primary-issue share rows are drill-down controls: selecting one toggles that
 issue in the multi-select filter and scrolls to the list. The list exports the
 rows under its current filters as CSV (paging through the same API). Share rows show the

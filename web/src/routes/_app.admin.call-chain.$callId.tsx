@@ -1,16 +1,22 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { useState } from 'react'
 
 import { CallChainDiagnosis, CallChainSeverity } from '@/components/call-chain-parts'
 import { PageHeader } from '@/components/page-header'
 import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/components/table'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { useNameThisPage } from '@/lib/breadcrumb'
 import { ApiError } from '@/lib/api'
-import { formatMs, useCallChain } from '@/lib/call-chain'
+import {
+  formatMs, useCallChain, useCallChainEvents, useCallChainPortFlow,
+} from '@/lib/call-chain'
 import { describeError } from '@/lib/errors'
 import { requireRole } from '@/lib/guards'
 import { formatDuration } from '@/lib/ledger'
+
+const EVENT_RENDER_STEP = 200
 
 /** One call chain: diagnosis first, then the evidence and the ordered events. */
 export const Route = createFileRoute('/_app/admin/call-chain/$callId')({
@@ -22,6 +28,10 @@ function CallChainDetail() {
   const { callId } = Route.useParams()
   const { t, i18n } = useTranslation()
   const { data, isPending, isError, error } = useCallChain(callId)
+  const [eventsOpen, setEventsOpen] = useState(false)
+  const [visibleEvents, setVisibleEvents] = useState(EVENT_RENDER_STEP)
+  const portFlowQuery = useCallChainPortFlow(callId)
+  const eventsQuery = useCallChainEvents(callId, eventsOpen)
   useNameThisPage(callId)
 
   if (isPending) {
@@ -39,9 +49,12 @@ function CallChainDetail() {
     return <p className="text-xs text-muted-foreground">{describeError(error, t)}</p>
   }
 
-  const { summary, events, anomalies, portFlow } = data
+  const { summary, anomalies } = data
+  const portFlow = portFlowQuery.data?.portFlow
   const portRows = portFlow?.rows ?? []
   const portWarnings = portFlow?.warnings ?? []
+  const events = eventsQuery.data?.events ?? []
+  const shownEvents = events.slice(0, visibleEvents)
   const timeFormat = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'medium', timeStyle: 'medium',
   })
@@ -276,7 +289,15 @@ function CallChainDetail() {
             <Th>{t('callChain.detail.portFlowColumns.note')}</Th>
           </THead>
           <TBody>
-            {portRows.length === 0 && (
+            {portFlowQuery.isPending && (
+              <TableMessage colSpan={6}>{t('callChain.detail.portFlowLoading')}</TableMessage>
+            )}
+            {portFlowQuery.isError && (
+              <TableMessage colSpan={6}>
+                {describeError(portFlowQuery.error, t)}
+              </TableMessage>
+            )}
+            {!portFlowQuery.isPending && !portFlowQuery.isError && portRows.length === 0 && (
               <TableMessage colSpan={6}>{t('callChain.detail.portFlowEmpty')}</TableMessage>
             )}
             {portRows.map((row, index) => (
@@ -314,62 +335,96 @@ function CallChainDetail() {
       </div>
 
       <div className="mb-4">
-        <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {t('callChain.detail.events')}
-        </h2>
-        <DataTable>
-          <THead>
-            <Th>{t('callChain.table.time')}</Th>
-            <Th>{t('callChain.detail.stage')}</Th>
-            <Th>{t('callChain.detail.direction')}</Th>
-            <Th>{t('callChain.detail.event')}</Th>
-            <Th>{t('callChain.detail.status')}</Th>
-          </THead>
-          <TBody>
-            {events.length === 0 && (
-              <TableMessage colSpan={5}>{t('callChain.detail.noEvents')}</TableMessage>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {t('callChain.detail.events')}
+          </h2>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setEventsOpen((open) => !open)
+              setVisibleEvents(EVENT_RENDER_STEP)
+            }}
+          >
+            {eventsOpen
+              ? t('callChain.detail.hideEvents')
+              : t('callChain.detail.showEvents', { count: summary.eventCount })}
+          </Button>
+        </div>
+        {eventsOpen && (
+          <>
+            <DataTable>
+              <THead>
+                <Th>{t('callChain.table.time')}</Th>
+                <Th>{t('callChain.detail.stage')}</Th>
+                <Th>{t('callChain.detail.direction')}</Th>
+                <Th>{t('callChain.detail.event')}</Th>
+                <Th>{t('callChain.detail.status')}</Th>
+              </THead>
+              <TBody>
+                {eventsQuery.isPending && (
+                  <TableMessage colSpan={5}>{t('callChain.detail.eventsLoading')}</TableMessage>
+                )}
+                {eventsQuery.isError && (
+                  <TableMessage colSpan={5}>{describeError(eventsQuery.error, t)}</TableMessage>
+                )}
+                {!eventsQuery.isPending && !eventsQuery.isError && events.length === 0 && (
+                  <TableMessage colSpan={5}>{t('callChain.detail.noEvents')}</TableMessage>
+                )}
+                {shownEvents.map((event, index) => {
+                  const attributes = event.attributes ?? {}
+                  const cause = typeof attributes.cause === 'string' ? attributes.cause : ''
+                  const sipStatus = typeof attributes.sipStatus === 'number' ? attributes.sipStatus : 0
+                  return (
+                    <Tr key={`${event.eventCode}-${event.occurredAt}-${index}`}>
+                      <Td className="tabular whitespace-nowrap">
+                        {clockFormat.format(new Date(event.occurredAt))}
+                      </Td>
+                      <Td>{stageLabel(event.stage)}</Td>
+                      <Td>
+                        <div className="wrap-anywhere">
+                          {roleLabel(event.sourceRole)} → {roleLabel(event.targetRole)}
+                        </div>
+                        {(event.transport || event.protocol) && (
+                          <div className="text-xs text-muted-foreground wrap-anywhere">
+                            {[event.transport, event.protocol].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </Td>
+                      <Td>
+                        <span title={event.eventCode} className="wrap-anywhere">
+                          {eventLabel(event.eventCode)}
+                        </span>
+                      </Td>
+                      <Td>
+                        <span className="wrap-anywhere">{event.status || '—'}</span>
+                        {cause && (
+                          <div className="text-xs text-muted-foreground wrap-anywhere">{cause}</div>
+                        )}
+                        {sipStatus > 0 && (
+                          <div className="text-xs tabular text-muted-foreground">
+                            {t('callChain.sipStatus', { status: sipStatus })}
+                          </div>
+                        )}
+                      </Td>
+                    </Tr>
+                  )
+                })}
+              </TBody>
+            </DataTable>
+            {events.length > visibleEvents && (
+              <Button
+                className="mt-2"
+                size="sm"
+                variant="ghost"
+                onClick={() => setVisibleEvents((count) => count + EVENT_RENDER_STEP)}
+              >
+                {t('callChain.detail.showMoreEvents', { count: events.length - visibleEvents })}
+              </Button>
             )}
-            {events.map((event, index) => {
-              const attributes = event.attributes ?? {}
-              const cause = typeof attributes.cause === 'string' ? attributes.cause : ''
-              const sipStatus = typeof attributes.sipStatus === 'number' ? attributes.sipStatus : 0
-              return (
-              <Tr key={`${event.eventCode}-${event.occurredAt}-${index}`}>
-                <Td className="tabular whitespace-nowrap">
-                  {clockFormat.format(new Date(event.occurredAt))}
-                </Td>
-                <Td>{stageLabel(event.stage)}</Td>
-                <Td>
-                  <div className="wrap-anywhere">
-                    {roleLabel(event.sourceRole)} → {roleLabel(event.targetRole)}
-                  </div>
-                  {(event.transport || event.protocol) && (
-                    <div className="text-xs text-muted-foreground wrap-anywhere">
-                      {[event.transport, event.protocol].filter(Boolean).join(' · ')}
-                    </div>
-                  )}
-                </Td>
-                <Td>
-                  <span title={event.eventCode} className="wrap-anywhere">
-                    {eventLabel(event.eventCode)}
-                  </span>
-                </Td>
-                <Td>
-                  <span className="wrap-anywhere">{event.status || '—'}</span>
-                  {cause && (
-                    <div className="text-xs text-muted-foreground wrap-anywhere">{cause}</div>
-                  )}
-                  {sipStatus > 0 && (
-                    <div className="text-xs tabular text-muted-foreground">
-                      {t('callChain.sipStatus', { status: sipStatus })}
-                    </div>
-                  )}
-                </Td>
-              </Tr>
-              )
-            })}
-          </TBody>
-        </DataTable>
+          </>
+        )}
       </div>
     </>
   )

@@ -5671,6 +5671,15 @@ type GetCallChainStatsParams struct {
 	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// GetCallChainParams defines parameters for GetCallChain.
+type GetCallChainParams struct {
+	// IncludeEvents Include the ordered event list. Defaults to true; false returns an empty list so the summary and anomalies can be shown immediately.
+	IncludeEvents *bool `form:"includeEvents,omitempty" json:"includeEvents,omitempty"`
+
+	// IncludePortFlow Read the SIP/RTP link-port table from the call-trace viewer. Defaults to true; false omits portFlow so a slow viewer does not delay the rest of the detail.
+	IncludePortFlow *bool `form:"includePortFlow,omitempty" json:"includePortFlow,omitempty"`
+}
+
 // ListCallbackReconciliationsParams defines parameters for ListCallbackReconciliations.
 type ListCallbackReconciliationsParams struct {
 	Status *CallbackReconciliationStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -6252,7 +6261,7 @@ type ServerInterface interface {
 	GetCallChainStats(w http.ResponseWriter, r *http.Request, params GetCallChainStatsParams)
 	// GetCallChain One call chain and its anomalies
 	// (GET /call-chain/{callId})
-	GetCallChain(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID)
+	GetCallChain(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID, params GetCallChainParams)
 	// ListCallbackReconciliations Page callback reconciliation jobs
 	// (GET /callback-reconciliations)
 	ListCallbackReconciliations(w http.ResponseWriter, r *http.Request, params ListCallbackReconciliationsParams)
@@ -6876,7 +6885,7 @@ func (_ Unimplemented) GetCallChainStats(w http.ResponseWriter, r *http.Request,
 
 // GetCallChain One call chain and its anomalies
 // (GET /call-chain/{callId})
-func (_ Unimplemented) GetCallChain(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID) {
+func (_ Unimplemented) GetCallChain(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID, params GetCallChainParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8832,8 +8841,37 @@ func (siw *ServerInterfaceWrapper) GetCallChain(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCallChainParams
+
+	// ------------- Optional query parameter "includeEvents" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "includeEvents", r.URL.Query(), &params.IncludeEvents, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "includeEvents"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "includeEvents", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "includePortFlow" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "includePortFlow", r.URL.Query(), &params.IncludePortFlow, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "includePortFlow"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "includePortFlow", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCallChain(w, r, callID)
+		siw.Handler.GetCallChain(w, r, callID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {

@@ -154,12 +154,25 @@ const detail: CallChainDetail = {
   },
 }
 
+function detailFor(path: string): CallChainDetail {
+  const url = new URL(path, 'http://x')
+  const includeEvents = url.searchParams.get('includeEvents') !== 'false'
+  const includePortFlow = url.searchParams.get('includePortFlow') !== 'false'
+  const out: CallChainDetail = {
+    summary: detail.summary,
+    events: includeEvents ? detail.events : [],
+    anomalies: detail.anomalies,
+  }
+  if (includePortFlow) out.portFlow = detail.portFlow
+  return out
+}
+
 function backend() {
   return {
     handle: ({ path, method }: { path: string; method: string }) => {
       if (method !== 'GET') return undefined
       if (path.startsWith('/call-chain/stats')) return stats
-      if (path === `/call-chain/${callId}`) return detail
+      if (path.startsWith(`/call-chain/${callId}`)) return detailFor(path)
       if (path.startsWith('/call-chain')) return { items: [summary], total: 1 }
       return undefined
     },
@@ -300,16 +313,40 @@ describe('call-chain detail', () => {
 
     expect(await screen.findByText('First media 7.2 s')).toBeInTheDocument()
     expect(await screen.findByText('All link ports')).toBeInTheDocument()
+    expect(await screen.findByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')).toBeInTheDocument()
     expect(screen.getAllByText('Caller').length).toBeGreaterThan(0)
     expect(screen.getByText('AI bot')).toBeInTheDocument()
-    expect(screen.getByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')).toBeInTheDocument()
     expect(screen.getAllByText('RTP (PCMU/G.711U, 20ms)').length).toBeGreaterThan(0)
-    expect(screen.getByText('Opening before media')).toBeInTheDocument()
     expect(screen.getByText('The opening played before any inbound media.')).toBeInTheDocument()
-    expect(screen.getByText('NORMAL_TEMPORARY_FAILURE')).toBeInTheDocument()
-    expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
+    expect(screen.getByText('Inbound')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open CDR, recording and transcript' }))
       .toHaveAttribute('href', `/admin/cdr/${callId}`)
-    expect(screen.getByText('Inbound')).toBeInTheDocument()
+    expect(screen.queryByText('NORMAL_TEMPORARY_FAILURE')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show chain events (5)' }))
+    expect(await screen.findByText('NORMAL_TEMPORARY_FAILURE')).toBeInTheDocument()
+    expect(screen.getByText('Opening before media')).toBeInTheDocument()
+    expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
+  })
+
+  it('loads the port table separately and keeps events collapsed until asked', async () => {
+    const app = renderApp(`/admin/call-chain/${callId}`, backend())
+    expect(await screen.findByText('First media 7.2 s')).toBeInTheDocument()
+    await screen.findByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')
+    await waitFor(() => {
+      const detailRequests = app.backend.requests
+        .map((request) => new URL(request.path, 'http://x'))
+        .filter((url) => url.pathname === `/call-chain/${callId}`)
+      expect(detailRequests.some((url) => url.searchParams.get('includePortFlow') === 'true')).toBe(true)
+      expect(detailRequests.some((url) => url.searchParams.get('includeEvents') === 'true')).toBe(false)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show chain events (5)' }))
+    expect(await screen.findByText('NORMAL_TEMPORARY_FAILURE')).toBeInTheDocument()
+    expect(app.backend.requests.some((request) => {
+      const url = new URL(request.path, 'http://x')
+      return url.pathname === `/call-chain/${callId}`
+        && url.searchParams.get('includeEvents') === 'true'
+    })).toBe(true)
   })
 })

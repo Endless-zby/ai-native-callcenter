@@ -52,12 +52,21 @@ export function callChainWindowRange(window: CallChainWindow): { from: string; t
   return { from: from.toISOString(), to: now.toISOString() }
 }
 
+export type CallChainDetailOptions = {
+  includeEvents?: boolean
+  includePortFlow?: boolean
+}
+
 export const callChainApi = {
   list: (filter: CallChainFilter) =>
     request<CallChainList>(`/call-chain${query({ ...filter })}`),
   stats: (from?: string, to?: string) =>
     request<CallChainStats>(`/call-chain/stats${query({ from, to })}`),
-  detail: (callId: string) => request<CallChainDetail>(`/call-chain/${callId}`),
+  detail: (callId: string, options: CallChainDetailOptions = {}) =>
+    request<CallChainDetail>(`/call-chain/${callId}${query({
+      includeEvents: options.includeEvents,
+      includePortFlow: options.includePortFlow,
+    })}`),
 }
 
 export const CALL_CHAIN_KEY = ['call-chain']
@@ -78,14 +87,37 @@ export function useCallChainStats(from?: string, to?: string) {
   })
 }
 
+// A call that has no projection yet will keep answering 404; do not make the
+// page sit on Loading for the query client's retry delay before saying so.
+function retryCallChainDetail(count: number, error: unknown) {
+  return !(error instanceof ApiError && error.status === 404) && count < 1
+}
+
+/** Summary and anomalies only: the fast first paint of the detail screen. */
 export function useCallChain(callId: string) {
   return useQuery({
-    queryKey: [...CALL_CHAIN_KEY, 'detail', callId],
-    queryFn: () => callChainApi.detail(callId),
-    // A call that has no projection yet will keep answering 404; do not make
-    // the page sit on Loading for the query client's retry delay before saying
-    // so.
-    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 1,
+    queryKey: [...CALL_CHAIN_KEY, 'detail', callId, 'summary'],
+    queryFn: () => callChainApi.detail(callId, { includeEvents: false, includePortFlow: false }),
+    retry: retryCallChainDetail,
+  })
+}
+
+/** The slow viewer-backed link-port table, loaded after the diagnosis is visible. */
+export function useCallChainPortFlow(callId: string) {
+  return useQuery({
+    queryKey: [...CALL_CHAIN_KEY, 'detail', callId, 'portFlow'],
+    queryFn: () => callChainApi.detail(callId, { includeEvents: false, includePortFlow: true }),
+    retry: retryCallChainDetail,
+  })
+}
+
+/** The ordered event list, fetched only after the operator expands the section. */
+export function useCallChainEvents(callId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...CALL_CHAIN_KEY, 'detail', callId, 'events'],
+    queryFn: () => callChainApi.detail(callId, { includeEvents: true, includePortFlow: false }),
+    enabled,
+    retry: retryCallChainDetail,
   })
 }
 
