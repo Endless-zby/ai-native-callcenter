@@ -32,9 +32,7 @@ func newFakeChainStore() *fakeChainStore {
 
 func (f *fakeChainStore) IngestEvents(_ context.Context, events []Event) error {
 	for _, event := range events {
-		if _, exists := f.events[event.Key]; !exists {
-			f.events[event.Key] = event
-		}
+		f.events[event.Key] = event
 	}
 	return nil
 }
@@ -160,6 +158,54 @@ func TestServiceRebuildsTheLookbackWhenTheRuleVersionChanges(t *testing.T) {
 
 	if _, ok := store.summaries[callID]; !ok {
 		t.Fatal("the stale CDR cursor was not reset for the rule upgrade")
+	}
+	if got := store.states[stateRule]; got != RuleVersion {
+		t.Fatalf("rule state = %q, want %q", got, RuleVersion)
+	}
+}
+
+func TestServiceReparsesRecentLogsWhenTheRuleVersionChanges(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 5, 53, 0, time.UTC)
+	callID := uuid.Must(uuid.NewV7())
+	dir := t.TempDir()
+	line := fmt.Sprintf(`{"time":%q,"level":"INFO","msg":"RClaw callback sync","callId":%q,"workOrderCount":2,"httpStatus":200,"result":"UNKNOWN","reason":"READ_RESPONSE"}`+"\n",
+		base.Add(2*time.Second).Format(time.RFC3339Nano), callID)
+	path := filepath.Join(dir, "aicc-test.log")
+	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := newFakeChainStore()
+	// An event stored by an older parser: no httpStatus and a failed status.
+	store.events["aicc:aicc-test.log:1"] = Event{
+		CallID: callID, Key: "aicc:aicc-test.log:1", OccurredAt: base.Add(2 * time.Second),
+		Stage: StagePostCall, Code: EventRClawSync, Status: "FAILED",
+		Attributes: map[string]any{"result": "UNKNOWN", "reason": "READ_RESPONSE"},
+	}
+	store.states[stateLog+path] = fmt.Sprintf("%d:2", len(line))
+	store.states[stateCDR] = base.Add(time.Hour).Format(time.RFC3339Nano)
+	store.states[stateRule] = "11"
+	ledger := &fakeChainLedger{cdrs: map[uuid.UUID]CDR{
+		callID: {
+			CallID: callID, StartedAt: base, AnsweredAt: base, EndedAt: base.Add(30 * time.Second),
+			CallType: "INBOUND", FromNumber: "2123", ToNumber: "8003", Status: "ANSWERED",
+			HangupCause: "NORMAL_CLEARING", TotalSec: 30,
+		},
+	}}
+	svc := NewService(store, ledger, dir, time.Hour, time.Second,
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.now = func() time.Time { return base.Add(time.Hour) }
+
+	svc.cycle(context.Background())
+
+	event := store.events["aicc:aicc-test.log:1"]
+	if event.Status != "SUCCEEDED" || event.Attributes["httpStatus"] != 200 {
+		t.Fatalf("re-parsed event = %+v, want SUCCEEDED with httpStatus 200", event)
+	}
+	if got := event.Attributes["workOrderCount"]; got != 2 {
+		t.Fatalf("workOrderCount = %v, want 2", got)
+	}
+	if anomalies := store.anomalies[callID]; len(anomalies) != 0 {
+		t.Fatalf("anomalies = %+v, want none for an HTTP 200 sync", anomalies)
 	}
 	if got := store.states[stateRule]; got != RuleVersion {
 		t.Fatalf("rule state = %q, want %q", got, RuleVersion)
