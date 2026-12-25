@@ -85,10 +85,24 @@ func (s *Server) GetCallChain(w http.ResponseWriter, r *http.Request, callID uui
 	for _, anomaly := range anomalies {
 		outAnomalies = append(outAnomalies, apiCallChainAnomaly(anomaly))
 	}
+	portFlow := api.CallChainPortFlow{Rows: []api.CallChainPortRow{}, Warnings: []string{}}
+	if s.callChainPortFlow == nil {
+		portFlow.Warnings = append(portFlow.Warnings, "未配置 SIP/RTP 链路端口数据源。")
+	} else {
+		flow, err := s.callChainPortFlow.Load(r.Context(), callID)
+		if err != nil {
+			slog.WarnContext(r.Context(), "cannot read call-chain port flow",
+				"error", err, "callId", callID)
+			portFlow.Warnings = append(portFlow.Warnings, "读取 SIP/RTP 链路端口失败，请检查日志查看器。")
+		} else {
+			portFlow = apiCallChainPortFlow(flow)
+		}
+	}
 	writeJSON(w, http.StatusOK, api.CallChainDetail{
 		Summary:   apiCallChainSummary(summary),
 		Events:    outEvents,
 		Anomalies: outAnomalies,
+		PortFlow:  &portFlow,
 	})
 }
 
@@ -205,6 +219,27 @@ func apiCallChainAnomaly(anomaly callchain.Anomaly) api.CallChainAnomaly {
 		Evidence:    callChainMapPtr(anomaly.Evidence),
 		RuleVersion: callChainStringPtr(anomaly.RuleVersion),
 	}
+}
+
+func apiCallChainPortFlow(flow callchain.PortFlow) api.CallChainPortFlow {
+	rows := make([]api.CallChainPortRow, 0, len(flow.Rows))
+	for _, row := range flow.Rows {
+		rows = append(rows, api.CallChainPortRow{
+			OccurredAt:         row.OccurredAt,
+			SourceAddress:      row.SourceAddress,
+			SourcePort:         row.SourcePort,
+			Direction:          api.CallChainPortRowDirection(row.Direction),
+			DestinationAddress: row.DestinationAddress,
+			DestinationPort:    row.DestinationPort,
+			Content:            row.Content,
+			Note:               row.Note,
+		})
+	}
+	warnings := append([]string(nil), flow.Warnings...)
+	if warnings == nil {
+		warnings = []string{}
+	}
+	return api.CallChainPortFlow{Rows: rows, Warnings: warnings}
 }
 
 func apiCallChainStats(stats callchain.Stats) api.CallChainStats {

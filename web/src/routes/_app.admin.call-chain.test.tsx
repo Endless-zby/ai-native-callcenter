@@ -119,7 +119,36 @@ const anomalies: CallChainAnomaly[] = [
   },
 ]
 
-const detail: CallChainDetail = { summary, events, anomalies }
+const detail: CallChainDetail = {
+  summary,
+  events,
+  anomalies,
+  portFlow: {
+    rows: [
+      {
+        occurredAt: at,
+        sourceAddress: '192.0.2.1:5060',
+        sourcePort: 5060,
+        direction: 'OUT',
+        destinationAddress: '10.0.0.1:5080',
+        destinationPort: 5080,
+        content: 'INVITE',
+        note: 'SIP INVITE From: <sip:2123@192.0.2.1:5060>',
+      },
+      {
+        occurredAt: at,
+        sourceAddress: '10.0.0.1:20076',
+        sourcePort: 20076,
+        direction: 'IN',
+        destinationAddress: '198.51.100.1:10074',
+        destinationPort: 10074,
+        content: 'RTP (PCMU/G.711U, 20ms)',
+        note: 'FreeSWITCH RTP 端点 10.0.0.1:20076 ↔ 198.51.100.1:10074',
+      },
+    ],
+    warnings: [],
+  },
+}
 
 function backend() {
   return {
@@ -245,6 +274,9 @@ describe('call-chain detail', () => {
     renderApp(`/admin/call-chain/${callId}`, backend())
 
     expect(await screen.findByText('First media 7.2 s')).toBeInTheDocument()
+    expect(await screen.findByText('All link ports')).toBeInTheDocument()
+    expect(screen.getByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')).toBeInTheDocument()
+    expect(screen.getAllByText('RTP (PCMU/G.711U, 20ms)').length).toBeGreaterThan(0)
     expect(screen.getByText('Opening before media')).toBeInTheDocument()
     expect(screen.getByText('The opening played before any inbound media.')).toBeInTheDocument()
     expect(screen.getByText('NORMAL_TEMPORARY_FAILURE')).toBeInTheDocument()

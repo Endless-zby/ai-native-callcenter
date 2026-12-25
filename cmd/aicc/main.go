@@ -516,6 +516,7 @@ func run() error {
 	go workOrderGenerator.Run(ctx)
 	go hotelDelivery.Run(ctx)
 	callChain := st.CallChain()
+	callChainPortFlow := callchain.NewPortTrace(cfg.CallChainTraceURL)
 	if cfg.CallChainEnabled {
 		importer := callchain.NewService(callChain, callChain, cfg.LogDir,
 			cfg.CallChainLookback, cfg.CallChainInterval, slog.Default())
@@ -689,6 +690,7 @@ func run() error {
 				hotelDelivery,
 				callChain,
 				rclawClient,
+				callChainPortFlow,
 				spa,
 			)
 			return httpapi.New(cfg, deps).Handler()

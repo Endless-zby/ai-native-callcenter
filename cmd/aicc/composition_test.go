@@ -18,6 +18,7 @@ import (
 
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
 	"github.com/rasonyang/ai-native-callcenter/internal/config"
@@ -636,6 +637,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&keenon.Dispatch{},
 		new(store.CallChainStore),
 		&rclaw.Client{},
+		callchain.NewPortTrace(""),
 		http.NewServeMux(),
 	)
 
