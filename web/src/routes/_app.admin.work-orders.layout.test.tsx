@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react'
-import { describe } from 'vitest'
+import { describe, expect } from 'vitest'
 
+import i18n from '@/lib/i18n'
 import type { WorkOrder, WorkOrderRemoteTask } from '@/lib/workorders'
 import { renderApp, waitForRows } from '@/test/app'
 import { expectDialogFits } from '@/test/dialog-layout'
@@ -52,6 +53,15 @@ describe('work order list with ordinary and hostile input', () => {
       order(3, { phoneNumber: digits(40, 1), message: longUrl() }),
     ])
     await waitForRows(3)
+    await expectLayout(ctx)
+  })
+
+  layoutTest('admin/work-orders (full call ID in the filter)', async (ctx) => {
+    render([order(1)])
+    await loaded(1)
+    const input = screen.getByLabelText(i18n.t('workOrders.callId'))
+    fireEvent.change(input, { target: { value: id(101) } })
+    expect(input.scrollWidth).toBeLessThanOrEqual(input.clientWidth + 1)
     await expectLayout(ctx)
   })
 
