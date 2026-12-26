@@ -328,6 +328,8 @@ function CallChainList() {
             t(`callChain.categories.${category}`, { defaultValue: category })
           }
           unitKey="anomalies"
+          collapsible
+          defaultOpen={false}
         />
       </div>
 
