@@ -18,7 +18,6 @@ MAX_FS_LOG_BYTES = 2 * 1024 * 1024
 SWITCH_LINE = re.compile(r"^(?P<channel>[0-9a-fA-F-]{36})\s+(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+.*?\[(?P<level>DEBUG|INFO|NOTICE|WARNING|ERR|CRIT)\]\s+(?P<message>.*)$")
 CHANNEL_PREFIX = re.compile(r"^([0-9a-fA-F-]{36})\s")
 SIP_URI_USER = re.compile(r"sips?:([^@;>\s]+)", re.IGNORECASE)
-SIP_URI_HOST = re.compile(r"sips?:(?:[^@;>\s]+@)?([^;>\s]+)", re.IGNORECASE)
 SOFIA_DIAL_USER = re.compile(r"sofia/(?:internal|external|gateway/[^/\s]+)/([A-Za-z0-9_.+-]+)")
 AUDIO_RTP_PORTS = re.compile(r"AUDIO RTP \[[^\]]+\] (\S+) port (\d+) -> (\S+) port (\d+)")
 DIAL_NUMBER = re.compile(r"^\+?\d{2,20}$")
@@ -35,10 +34,6 @@ def _uri_user(value):
 
 def _uri_users(value):
     return {user.lower() for user in SIP_URI_USER.findall(str(value or ""))}
-
-
-def _uri_hosts(value):
-    return {host.lower() for host in SIP_URI_HOST.findall(str(value or "")) if host}
 
 
 def _dial_users(message):
@@ -90,11 +85,6 @@ def _keys(line, source):
             for text in (record.get("startLine", ""), _header(headers, "from"), _header(headers, "to")):
                 for user in _uri_users(text):
                     keys.add("number:" + user)
-                for host in _uri_hosts(text):
-                    keys.add("number:" + host)
-            cseq = _header(headers, "cseq").split()
-            if cseq:
-                keys.add("method:" + cseq[-1].upper())
             minute = _minute_key(record.get("time"))
             if minute:
                 keys.add(minute)
