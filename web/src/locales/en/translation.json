@@ -852,7 +852,7 @@
       "anomalies": "Anomalies",
       "events": "Chain events",
       "portFlow": "All link ports",
-      "portFlowHint": "SIP messages come from the existing capture; RTP endpoints come from the FreeSWITCH log. Rows show each leg (caller, AI bot, other legs) with the actual source and destination ports, and keep a leg's SIP handshake before its RTP rows; packet counts and SSRC are not shown.",
+      "portFlowHint": "SIP messages come from the existing capture; RTP endpoints come from the FreeSWITCH log. Rows show each leg (caller, AI bot, other legs) with the actual source and destination ports, and keep each leg's SIP handshake (including ACK) before its RTP rows. Global gateway OPTIONS heartbeats and MWI NOTIFYs inside the call window are listed with a note marking them as non-call signaling; packet counts and SSRC are not shown.",
       "portFlowEmpty": "No SIP/RTP link-port data yet.",
       "portFlowLoading": "Loading link ports…",
       "showEvents": "Show chain events ({{count}})",

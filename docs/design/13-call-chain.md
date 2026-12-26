@@ -32,15 +32,21 @@ call-trace viewer at `AICC_CALL_TRACE_URL`; it shows retained SIP observations
 and the FreeSWITCH `AUDIO RTP` log's endpoints, direction and codec for every
 leg. Rows carry the leg (`CALLER`, `AI`, `OTHER`) and protocol (`SIP`, `RTP`),
 show the actual sender and receiver of each message or RTP direction, and keep
-a leg's SIP handshake before its RTP rows: the capture and switch clocks differ
-by milliseconds and FreeSWITCH opens RTP while handling the INVITE, so an RTP
-row that precedes its leg's 2xx response takes the response's time. The viewer
-links other legs (agent, queue, outbound) to the call by the call's numbers and
-the switch address inside the call window, because the switch log writes
-`(null)` instead of the Call-ID of an INVITE it sends itself. RTP packet
-counts, duration and SSRC are not captured. That panel is a live read, not a new
-importer table; without a configured viewer the detail still renders and the
-panel carries a warning.
+a leg's SIP handshake (through ACK when captured) before its RTP rows: the
+capture and switch clocks differ by milliseconds and FreeSWITCH opens RTP while
+handling the INVITE, so an RTP row that precedes its leg's handshake takes the
+handshake's time. The viewer links other legs (agent, queue, outbound) to the
+call by the call's numbers and the switch address inside the call window,
+because the switch log writes `(null)` instead of the Call-ID of an INVITE it
+sends itself; it bounds the window at the caller channel's release (not at
+post-call application logs) and only discovers legs the switch originates, so a
+later inbound call from the same number is not merged. Inside the call window
+the viewer also includes the gateway's periodic SIP OPTIONS heartbeat and the
+periodic MWI NOTIFY sent to the caller endpoint, both marked as `OTHER` with a
+note saying they are global non-call signaling. RTP packet counts, duration and
+SSRC are not captured. That panel is a live read, not a new importer table;
+without a configured viewer the detail still renders and the panel carries a
+warning.
 
 ## 2. Tables
 

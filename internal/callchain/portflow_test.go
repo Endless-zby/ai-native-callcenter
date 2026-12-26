@@ -303,6 +303,73 @@ func TestPortTracePlacesRowsWithoutTimeLast(t *testing.T) {
 	}
 }
 
+func TestPortTraceOrdersRTPAfterLegACKAndKeepsBackgroundNote(t *testing.T) {
+	t.Parallel()
+	payload := `{
+	  "events": [
+	    {"event":"SIP_MESSAGE","time":"2026-12-25T03:01:42.729000+00:00","leg":"CALLER","direction":"IN",
+	     "record":{"time":"2026-12-25T03:01:42.729000+00:00","source":"192.0.2.1:5060","destination":"10.0.0.1:5080",
+	       "startLine":"INVITE sip:8003@10.0.0.1:5080 SIP/2.0","headers":{"cseq":["1 INVITE"]}}},
+	    {"event":"SIP_MESSAGE","time":"2026-12-25T03:01:42.731000+00:00","leg":"CALLER","direction":"OUT",
+	     "record":{"time":"2026-12-25T03:01:42.731000+00:00","source":"10.0.0.1:5080","destination":"192.0.2.1:5060",
+	       "startLine":"SIP/2.0 200 OK","headers":{"cseq":["1 INVITE"]}}},
+	    {"event":"SIP_MESSAGE","time":"2026-12-25T03:01:42.732000+00:00","leg":"AI","direction":"OUT",
+	     "record":{"time":"2026-12-25T03:01:42.732000+00:00","source":"10.0.0.1:5080","destination":"10.0.0.1:6060",
+	       "startLine":"INVITE sip:8003@10.0.0.1:6060 SIP/2.0","headers":{"cseq":["1 INVITE"]}}},
+	    {"event":"SIP_MESSAGE","time":"2026-12-25T03:01:42.733000+00:00","leg":"AI","direction":"IN",
+	     "record":{"time":"2026-12-25T03:01:42.733000+00:00","source":"10.0.0.1:6060","destination":"10.0.0.1:5080",
+	       "startLine":"SIP/2.0 200 OK","headers":{"cseq":["1 INVITE"]}}},
+	    {"event":"SIP_MESSAGE","time":"2026-12-25T03:01:42.734000+00:00","leg":"AI","direction":"OUT",
+	     "record":{"time":"2026-12-25T03:01:42.734000+00:00","source":"10.0.0.1:5080","destination":"10.0.0.1:6060",
+	       "startLine":"ACK sip:aicc@10.0.0.1:6060 SIP/2.0","headers":{"cseq":["1 ACK"]}}},
+	    {"event":"SIP_MESSAGE","time":"2026-12-25T03:01:42.735000+00:00","leg":"CALLER","direction":"IN",
+	     "record":{"time":"2026-12-25T03:01:42.735000+00:00","source":"192.0.2.1:5060","destination":"10.0.0.1:5080",
+	       "startLine":"ACK sip:8003@10.0.0.1:5080 SIP/2.0","headers":{"cseq":["1 ACK"]}}},
+	    {"event":"SIP_MESSAGE","time":"2026-12-25T03:01:42.736000+00:00","leg":"OTHER","direction":"OUT",
+	     "background":true,"backgroundNote":"【全局心跳】FreeSWITCH 每 30 秒探测 AI UAS 的 SIP OPTIONS（非本通话信令）",
+	     "record":{"time":"2026-12-25T03:01:42.736000+00:00","source":"10.0.0.1:5080","destination":"10.0.0.1:6060",
+	       "startLine":"OPTIONS sip:10.0.0.1:6060;transport=udp SIP/2.0","headers":{"cseq":["7 OPTIONS"]}}}
+	  ],
+	  "fsLogs": [
+	    {"time":"2026-12-25T03:01:42.728000+00:00","channelId":"` + portFlowCallerChannel + `",
+	     "message":"AUDIO RTP [sofia/external/2123@192.0.2.1:5060] 10.0.0.1 port 20076 -> 192.0.2.1 port 10074 codec: 0 ms: 20"},
+	    {"time":"2026-12-25T03:01:42.731500+00:00","channelId":"` + portFlowAIChannel + `",
+	     "message":"AUDIO RTP [sofia/external/8003] 10.0.0.1 port 20012 -> 10.0.0.1 port 26434 codec: 0 ms: 20"}
+	  ],
+	  "channelLegs": {"` + portFlowCallerChannel + `":"CALLER","` + portFlowAIChannel + `":"AI"},
+	  "warnings": [], "isTruncated": false
+	}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(payload))
+	}))
+	defer server.Close()
+	flow, err := NewPortTrace(server.URL).Load(context.Background(), uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	position := map[string]int{}
+	var heartbeat PortRow
+	for index, row := range flow.Rows {
+		key := row.Leg + "|" + row.Protocol + "|" + row.Direction + "|" + row.Content
+		if _, exists := position[key]; !exists {
+			position[key] = index
+		}
+		if row.Protocol == PortProtocolSIP && row.Content == "OPTIONS" {
+			heartbeat = row
+		}
+	}
+	if position["AI|SIP|OUT|ACK"] >= position["AI|RTP|OUT|RTP (PCMU/G.711U, 20ms)"] {
+		t.Fatalf("AI RTP must follow AI ACK: %v", position)
+	}
+	if position["CALLER|SIP|IN|ACK"] >= position["CALLER|RTP|OUT|RTP (PCMU/G.711U, 20ms)"] {
+		t.Fatalf("caller RTP must follow caller ACK: %v", position)
+	}
+	if heartbeat.Leg != PortLegOther || !strings.Contains(heartbeat.Note, "全局心跳") ||
+		!strings.Contains(heartbeat.Note, "非本通话信令") {
+		t.Fatalf("heartbeat row = %+v", heartbeat)
+	}
+}
+
 func TestPortTraceWithoutConfigurationIsAnEmptyWarning(t *testing.T) {
 	t.Parallel()
 	flow, err := NewPortTrace("").Load(context.Background(), uuid.New())

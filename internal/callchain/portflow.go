@@ -115,6 +115,8 @@ type capturedEvent struct {
 	Direction          string `json:"direction"`
 	SourceAddress      string `json:"sourceAddress"`
 	DestinationAddress string `json:"destinationAddress"`
+	Background         bool   `json:"background"`
+	BackgroundNote     string `json:"backgroundNote"`
 	Record             struct {
 		Time        string         `json:"time"`
 		Source      string         `json:"source"`
@@ -138,7 +140,8 @@ func buildPortFlow(payload capturedTrace) PortFlow {
 		if !anchor.IsZero() && !rtpRows[i].OccurredAt.IsZero() && rtpRows[i].OccurredAt.Before(anchor) {
 			// The capture clock and the switch log clock differ by a few
 			// milliseconds, and FreeSWITCH opens RTP while it handles the
-			// INVITE. Keep each leg's SIP handshake before its media rows.
+			// INVITE. Keep each leg's SIP handshake (through ACK when it was
+			// captured) before its media rows.
 			rtpRows[i].OccurredAt = anchor
 		}
 	}
@@ -188,14 +191,15 @@ type traceFlow struct {
 }
 
 // sipPortRows returns the SIP rows and, per leg, the time its call was
-// established: the first 2xx answer to an INVITE, or the INVITE itself when
-// no answer was captured.
+// established: the first ACK after a 2xx answer when captured, else the first
+// 2xx answer to an INVITE, else the INVITE itself.
 func sipPortRows(events []capturedEvent) ([]PortRow, map[string]time.Time) {
 	flows := map[string]traceFlow{}
 	rows := make([]PortRow, 0, len(events))
 	type legAnchor struct {
 		invite   time.Time
 		answered time.Time
+		acked    time.Time
 	}
 	legs := map[string]*legAnchor{}
 	for _, event := range events {
@@ -237,6 +241,9 @@ func sipPortRows(events []capturedEvent) ([]PortRow, map[string]time.Time) {
 			at = parseTraceTime(event.Time)
 		}
 		content, note := sipRowText(startLine, event.Record.Headers)
+		if event.Background {
+			note = event.BackgroundNote
+		}
 		rows = append(rows, PortRow{
 			OccurredAt:         at,
 			Leg:                leg,
@@ -263,10 +270,16 @@ func sipPortRows(events []capturedEvent) ([]PortRow, map[string]time.Time) {
 			(anchor.answered.IsZero() || at.Before(anchor.answered)) {
 			anchor.answered = at
 		}
+		if strings.HasPrefix(startLine, "ACK ") && !at.IsZero() &&
+			(anchor.acked.IsZero() || at.Before(anchor.acked)) {
+			anchor.acked = at
+		}
 	}
 	anchors := make(map[string]time.Time, len(legs))
 	for leg, anchor := range legs {
-		if !anchor.answered.IsZero() {
+		if !anchor.acked.IsZero() {
+			anchors[leg] = anchor.acked
+		} else if !anchor.answered.IsZero() {
 			anchors[leg] = anchor.answered
 		} else if !anchor.invite.IsZero() {
 			anchors[leg] = anchor.invite

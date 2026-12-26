@@ -361,6 +361,101 @@ class CallTraceTest(unittest.TestCase):
                              and event["record"]["startLine"].startswith("INVITE "))
         self.assertEqual(caller_invite["direction"], "IN")
 
+    def test_post_call_logs_do_not_pull_in_a_later_call(self):
+        self.switch_lines.append(
+            f"{CALLER_CHANNEL} 2026-12-04 10:30:06.657000 99.83% [DEBUG] switch_core_media.c:8682 "
+            "AUDIO RTP [sofia/external/6666@221.13.23.161:5080] 10.1.91.58 port 20076 -> 221.13.31.75 port 10074 codec: 0 ms: 20")
+        (self.fs / "freeswitch.log").write_text("\n".join(self.switch_lines) + "\n", encoding="utf-8")
+        self.rows.extend([
+            {"time": "2026-12-04T10:30:20.300Z", "event": "PARTY_STATE_CHANGED", "msg": "party state changed",
+             "callId": CALL_ID, "channelId": CALLER_CHANNEL, "state": "RELEASED"},
+            {"time": "2026-12-04T10:31:00Z", "level": "WARN", "msg": "callback reconciliation failed",
+             "callId": CALL_ID},
+        ])
+        self.write_app()
+
+        def later(first, source, destination, cseq, sip_id, stamp):
+            return {
+                "time": stamp, "source": source, "destination": destination, "startLine": first,
+                "headers": {
+                    "call-id": [sip_id], "cseq": [cseq], "via": ["SIP/2.0/UDP test;branch=b-" + sip_id],
+                    "from": ['"6666" <sip:6666@221.13.23.161>;tag=x'],
+                    "to": ["<sip:1001@221.13.23.161:5060>"],
+                    "user-agent": ["DifferentPhone"],
+                },
+            }
+
+        near_invite = later("INVITE sip:1001@221.13.23.161:5060 SIP/2.0", "221.13.31.75:5442",
+                            "10.1.91.58:5080", "1 INVITE", "near-call", "2026-12-04T10:30:22Z")
+        far_invite = later("INVITE sip:1001@221.13.23.161:5060 SIP/2.0", "221.13.31.75:5442",
+                           "10.1.91.58:5080", "1 INVITE", "far-call", "2026-12-04T10:30:40Z")
+        far_bye = later("BYE sip:6666@221.13.31.75:5442 SIP/2.0", "10.1.91.58:5080",
+                        "221.13.31.75:5442", "2 BYE", "far-call", "2026-12-04T10:30:41Z")
+        (self.sip / "capture.jsonl").write_text(
+            "\n".join(json.dumps(packet) for packet in (near_invite, far_invite, far_bye)) + "\n",
+            encoding="utf-8")
+        result = self.trace()
+        self.assertNotIn("near-call", result["sipCallIds"])
+        self.assertNotIn("far-call", result["sipCallIds"])
+        self.assertNotIn("near-call", json.dumps(result))
+        self.assertNotIn("far-call", json.dumps(result))
+
+    def test_background_heartbeat_and_notify_are_marked_and_scoped(self):
+        self.switch_lines.append(
+            f"{CALLER_CHANNEL} 2026-12-04 10:30:06.657000 99.83% [DEBUG] switch_core_media.c:8682 "
+            "AUDIO RTP [sofia/external/6666@221.13.23.161:5080] 10.1.91.58 port 20076 -> 221.13.31.75 port 10074 codec: 0 ms: 20")
+        (self.fs / "freeswitch.log").write_text("\n".join(self.switch_lines) + "\n", encoding="utf-8")
+        self.rows.extend([
+            {"time": "2026-12-04T10:30:06.700Z", "msg": "rtp started", "callId": CALL_ID,
+             "port": 26434, "remote": "10.1.91.58:20012", "sipCallId": BOT_SIP_ID},
+            {"time": "2026-12-04T10:30:20.300Z", "event": "PARTY_STATE_CHANGED", "msg": "party state changed",
+             "callId": CALL_ID, "channelId": CALLER_CHANNEL, "state": "RELEASED"},
+        ])
+        self.write_app()
+
+        def sip(first, source, destination, cseq, sip_id, stamp, frm, to):
+            return {
+                "time": stamp, "source": source, "destination": destination, "startLine": first,
+                "headers": {
+                    "call-id": [sip_id], "cseq": [cseq], "via": ["SIP/2.0/UDP test;branch=b-" + sip_id],
+                    "from": [frm], "to": [to],
+                },
+            }
+
+        packets = [
+            sip("INVITE sip:1001@10.1.91.58:6060 SIP/2.0", "10.1.91.58:5080", "10.1.91.58:6060",
+                "1 INVITE", BOT_SIP_ID, "2026-12-04T10:30:06.700Z",
+                "<sip:6666@221.13.23.161>", "<sip:1001@10.1.91.58:6060>"),
+            sip("OPTIONS sip:10.1.91.58:6060;transport=udp SIP/2.0", "10.1.91.58:5080", "10.1.91.58:6060",
+                "100 OPTIONS", "hb-1", "2026-12-04T10:30:10Z",
+                "<sip:10.1.91.58:6060>", "<sip:10.1.91.58:6060>"),
+            sip("SIP/2.0 200 OK", "10.1.91.58:6060", "10.1.91.58:5080",
+                "100 OPTIONS", "hb-1", "2026-12-04T10:30:10.001Z",
+                "<sip:10.1.91.58:6060>", "<sip:10.1.91.58:6060>"),
+            sip("NOTIFY sip:1087@221.13.31.75:5442 SIP/2.0", "10.1.91.58:5072", "221.13.31.75:5442",
+                "5 NOTIFY", "mwi-1", "2026-12-04T10:30:11Z",
+                "<sip:1087@221.13.23.161>", "<sip:1087@221.13.23.161>"),
+            sip("SIP/2.0 200 OK", "221.13.31.75:5442", "10.1.91.58:5072",
+                "5 NOTIFY", "mwi-1", "2026-12-04T10:30:11.001Z",
+                "<sip:1087@221.13.23.161>", "<sip:1087@221.13.23.161>"),
+            sip("NOTIFY sip:1090@198.51.100.9:5060 SIP/2.0", "10.1.91.58:5072", "198.51.100.9:5060",
+                "6 NOTIFY", "mwi-other", "2026-12-04T10:30:12Z",
+                "<sip:1090@221.13.23.161>", "<sip:1090@221.13.23.161>"),
+            sip("OPTIONS sip:10.1.91.58:6060;transport=udp SIP/2.0", "10.1.91.58:5080", "10.1.91.58:6060",
+                "101 OPTIONS", "hb-after", "2026-12-04T10:30:25Z",
+                "<sip:10.1.91.58:6060>", "<sip:10.1.91.58:6060>"),
+        ]
+        (self.sip / "capture.jsonl").write_text(
+            "\n".join(json.dumps(packet) for packet in packets) + "\n", encoding="utf-8")
+        result = self.trace()
+        background = [event for event in result["events"] if event.get("background")]
+        self.assertEqual(len(background), 4)
+        self.assertTrue(all(event["leg"] == "OTHER" for event in background))
+        self.assertTrue(any("全局心跳" in event["backgroundNote"] for event in background))
+        self.assertTrue(any("全局通知" in event["backgroundNote"] for event in background))
+        self.assertNotIn("mwi-other", json.dumps(result))
+        self.assertNotIn("hb-after", json.dumps(result))
+
 
 if __name__ == "__main__":
     unittest.main()

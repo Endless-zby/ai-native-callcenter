@@ -18,6 +18,7 @@ MAX_FS_LOG_BYTES = 2 * 1024 * 1024
 SWITCH_LINE = re.compile(r"^(?P<channel>[0-9a-fA-F-]{36})\s+(?P<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+.*?\[(?P<level>DEBUG|INFO|NOTICE|WARNING|ERR|CRIT)\]\s+(?P<message>.*)$")
 CHANNEL_PREFIX = re.compile(r"^([0-9a-fA-F-]{36})\s")
 SIP_URI_USER = re.compile(r"sips?:([^@;>\s]+)", re.IGNORECASE)
+SIP_URI_HOST = re.compile(r"sips?:(?:[^@;>\s]+@)?([^;>\s]+)", re.IGNORECASE)
 SOFIA_DIAL_USER = re.compile(r"sofia/(?:internal|external|gateway/[^/\s]+)/([A-Za-z0-9_.+-]+)")
 AUDIO_RTP_PORTS = re.compile(r"AUDIO RTP \[[^\]]+\] (\S+) port (\d+) -> (\S+) port (\d+)")
 DIAL_NUMBER = re.compile(r"^\+?\d{2,20}$")
@@ -34,6 +35,10 @@ def _uri_user(value):
 
 def _uri_users(value):
     return {user.lower() for user in SIP_URI_USER.findall(str(value or ""))}
+
+
+def _uri_hosts(value):
+    return {host.lower() for host in SIP_URI_HOST.findall(str(value or "")) if host}
 
 
 def _dial_users(message):
@@ -85,6 +90,14 @@ def _keys(line, source):
             for text in (record.get("startLine", ""), _header(headers, "from"), _header(headers, "to")):
                 for user in _uri_users(text):
                     keys.add("number:" + user)
+                for host in _uri_hosts(text):
+                    keys.add("number:" + host)
+            cseq = _header(headers, "cseq").split()
+            if cseq:
+                keys.add("method:" + cseq[-1].upper())
+            minute = _minute_key(record.get("time"))
+            if minute:
+                keys.add(minute)
     return keys
 
 
@@ -123,6 +136,23 @@ def _time_key(value):
         return stamp.astimezone(timezone.utc), nanos
     except (ValueError, TypeError, AttributeError, OverflowError):
         return datetime.max.replace(tzinfo=timezone.utc), 0
+
+
+def _minute_key(value):
+    stamp = _time_key(str(value or ""))
+    if stamp[0] == datetime.max.replace(tzinfo=timezone.utc):
+        return ""
+    return "minute:" + stamp[0].strftime("%Y-%m-%dT%H:%M")
+
+
+def _minute_keys(start, end):
+    keys = set()
+    cursor = start.replace(second=0, microsecond=0)
+    last = end.replace(second=0, microsecond=0)
+    while cursor <= last:
+        keys.add("minute:" + cursor.strftime("%Y-%m-%dT%H:%M"))
+        cursor += timedelta(minutes=1)
+    return keys
 
 
 def _event(record, filename, number, source="AICC"):
@@ -409,6 +439,7 @@ def _packets(directory, warnings, keys):
 
 def _trace_window(events, fs_logs, started_at, ended_at):
     invalid = datetime.max.replace(tzinfo=timezone.utc)
+    end_stamp = _time_key(str(ended_at))[0] if ended_at else invalid
     stamps = []
     for value in (started_at, ended_at):
         if value:
@@ -417,11 +448,11 @@ def _trace_window(events, fs_logs, started_at, ended_at):
                 stamps.append(key[0])
     for event in events:
         key = _time_key(str(event.get("time", "")))
-        if key[0] != invalid:
+        if key[0] != invalid and (end_stamp == invalid or key[0] <= end_stamp):
             stamps.append(key[0])
     for entry in fs_logs:
         key = _time_key(str(entry.get("time", "")))
-        if key[0] != invalid:
+        if key[0] != invalid and (end_stamp == invalid or key[0] <= end_stamp):
             stamps.append(key[0])
     if not stamps:
         return None
@@ -447,7 +478,12 @@ def _packet_belongs_to_call(packet, headers, call_numbers, switch_ips, window):
     if source_ip not in switch_ips and destination_ip not in switch_ips:
         return False
     cseq = _header(headers, "cseq").split()
-    if not cseq or cseq[-1].upper() not in {"INVITE", "ACK", "BYE", "CANCEL"}:
+    method = cseq[-1].upper() if cseq else ""
+    if method not in {"INVITE", "ACK", "BYE", "CANCEL"}:
+        return False
+    if method == "INVITE" and source_ip not in switch_ips:
+        # The switch originates every non-caller leg (agent, queue, outbound).
+        # A new inbound INVITE from the caller side is a separate call.
         return False
     from_user = _uri_user(_header(headers, "from"))
     to_user = _uri_user(_header(headers, "to"))
@@ -677,7 +713,8 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
         sip_legs[value] = LEG_CALLER
     for value in ai_sip_ids:
         sip_legs.setdefault(value, LEG_AI)
-    call_window = _trace_window(events, fs_logs, started_at, released_channels.get(caller_channel))
+    call_ended_at = released_channels.get(caller_channel)
+    call_window = _trace_window(events, fs_logs, started_at, call_ended_at)
     sip_keys = {"sip:" + value for value in sip_ids} | {"number:" + value for value in call_numbers}
 
     request_keys = {}
@@ -775,6 +812,74 @@ def call_trace(log_dir, call_id, fs_log_dir=None, sip_log_dir=None, fs_timezone=
                     and packet.get("destination") == request["source"]):
                 replies[transaction] = status
         append(event)
+
+    ai_uas_endpoints = set()
+    for _, packet, sip_id, _ in packet_rows:
+        if sip_id in ai_sip_ids and str(packet.get("startLine", "")).startswith("INVITE "):
+            destination = str(packet.get("destination", ""))
+            if destination:
+                ai_uas_endpoints.add(destination)
+    caller_endpoint = str(device.get("sourceAddress", ""))
+    background_start = _time_key(str(started_at))[0] if started_at else (call_window[0] if call_window else None)
+    background_end = _time_key(str(call_ended_at))[0] if call_ended_at else (call_window[1] if call_window else None)
+    if (sip_log_dir is not None and background_start and background_end
+            and background_end >= background_start):
+        background_keys = _minute_keys(background_start, background_end)
+        if background_keys:
+            for filename, number, packet in _packets(sip_log_dir, warnings, background_keys):
+                headers = packet.get("headers", {})
+                if not isinstance(headers, dict):
+                    continue
+                cseq = _header(headers, "cseq").split()
+                method = cseq[-1].upper() if cseq else ""
+                if method not in {"OPTIONS", "NOTIFY"}:
+                    continue
+                sip_id = _header(headers, "call-id") or _header(headers, "i")
+                if not sip_id:
+                    continue
+                stamp = _time_key(str(packet.get("time", "")))
+                if stamp[0] == datetime.max.replace(tzinfo=timezone.utc):
+                    continue
+                if not (background_start <= stamp[0] <= background_end):
+                    continue
+                source = str(packet.get("source", ""))
+                destination = str(packet.get("destination", ""))
+                first = str(packet.get("startLine", ""))
+                is_request = not first.startswith("SIP/2.0 ")
+                if method == "OPTIONS":
+                    if source not in ai_uas_endpoints and destination not in ai_uas_endpoints:
+                        continue
+                    kind = "heartbeat"
+                    note = ("【全局心跳】FreeSWITCH 每 30 秒探测 AI UAS 的 SIP OPTIONS（非本通话信令）"
+                            if is_request else
+                            "【全局心跳】AI UAS 对网关心跳的 SIP 200 OK 响应（非本通话信令）")
+                else:
+                    if not caller_endpoint or caller_endpoint not in (source, destination):
+                        continue
+                    kind = "notify"
+                    note = ("【全局通知】FreeSWITCH 每 60 秒发送的 MWI NOTIFY（非本通话信令）"
+                            if is_request else
+                            "【全局通知】MWI NOTIFY 的 SIP 200 OK 响应（非本通话信令）")
+                packet_key = json.dumps([packet.get("time"), source, destination, first, headers], sort_keys=True)
+                if packet_key in packet_keys:
+                    continue
+                if len(events) >= MAX_EVENTS:
+                    warnings.add("事件达到 10000 条上限，链路不完整。")
+                    break
+                packet_keys.add(packet_key)
+                record = {key: packet[key] for key in ("time", "source", "destination", "startLine") if key in packet}
+                record["headers"] = {key: value for key, value in headers.items()
+                                     if isinstance(key, str) and key.lower() in {"call-id", "cseq", "user-agent", "server", "contact", "via", "route", "record-route", "from", "to", "reason"}}
+                kind_label = "全局心跳" if kind == "heartbeat" else "全局通知"
+                background_event = {
+                    "time": str(packet.get("time", "")), "source": "SIP 报文", "event": "SIP_MESSAGE",
+                    "description": "其他支路 SIP（" + kind_label + "）：" + source + " → " + destination + "；" + first,
+                    "level": "INFO", "logFile": filename, "line": number, "record": record,
+                    "leg": LEG_OTHER, "direction": "OUT" if is_request else "IN",
+                    "sourceAddress": source, "destinationAddress": destination,
+                    "background": True, "backgroundKind": kind, "backgroundNote": note,
+                }
+                append(background_event)
 
     if not has_start:
         warnings.add("未找到本通电话的起始 INVITE，主被叫或支路关联可能缺失。")
