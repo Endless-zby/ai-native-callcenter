@@ -23,26 +23,21 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/store/queries"
 )
 
-type DeliveryReviewer interface {
-	DeliveryEligible(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string) (bool, error)
-}
-
 type WorkOrderLedger interface {
 	GetCDR(context.Context, uuid.UUID) (store.CDR, error)
-	ListCallbackMessagesForCall(context.Context, uuid.UUID) ([]string, error)
+	ListDeliveryWorkOrderMessagesForCall(context.Context, uuid.UUID) ([]string, error)
 }
 
 type Dispatch struct {
-	client   *Client
-	pool     *pgxpool.Pool
-	q        *queries.Queries
-	ledger   WorkOrderLedger
-	reviewer DeliveryReviewer
-	log      *slog.Logger
+	client *Client
+	pool   *pgxpool.Pool
+	q      *queries.Queries
+	ledger WorkOrderLedger
+	log    *slog.Logger
 }
 
-func NewDispatch(client *Client, pool *pgxpool.Pool, ledger WorkOrderLedger, reviewer DeliveryReviewer, log *slog.Logger) *Dispatch {
-	return &Dispatch{client: client, pool: pool, q: queries.New(pool), ledger: ledger, reviewer: reviewer, log: log}
+func NewDispatch(client *Client, pool *pgxpool.Pool, ledger WorkOrderLedger, log *slog.Logger) *Dispatch {
+	return &Dispatch{client: client, pool: pool, q: queries.New(pool), ledger: ledger, log: log}
 }
 
 func (d *Dispatch) Queries() *queries.Queries { return d.q }
@@ -126,23 +121,9 @@ func (d *Dispatch) dispatch(parent context.Context, order queries.HotelDeliveryO
 		d.retry(parent, order, "READ_CDR_FAILED", err)
 		return
 	}
-	if cdr.FlowID == nil {
-		d.preparation(parent, order, "SKIPPED", "NO_CONFIRMED_DELIVERABLE")
+	if !d.prepareWorkOrder(ctx, parent, cdr, &order) {
 		return
 	}
-	if order.Remark == "" && !d.prepareWorkOrder(ctx, parent, cdr, &order) {
-		return
-	}
-	eligible, err := d.reviewer.DeliveryEligible(ctx, order.CallID, *cdr.FlowID, order.FlowRevisionID, order.Remark)
-	if err != nil {
-		d.retry(parent, order, "DELIVERY_REVIEW_FAILED", err)
-		return
-	}
-	if !eligible {
-		d.preparation(parent, order, "SKIPPED", "NO_CONFIRMED_DELIVERABLE")
-		return
-	}
-	log.InfoContext(ctx, LogPrefix+"delivery eligibility confirmed", "flowRevisionId", order.FlowRevisionID)
 
 	cred := CredentialsFor(hotel)
 	points, err := d.client.Points(ctx, cred, order.SceneCode, order.CaseType)
@@ -215,9 +196,13 @@ func (d *Dispatch) orderLogger(order queries.HotelDeliveryOrder) *slog.Logger {
 }
 
 func (d *Dispatch) prepareWorkOrder(ctx, parent context.Context, cdr store.CDR, order *queries.HotelDeliveryOrder) bool {
-	messages, err := d.ledger.ListCallbackMessagesForCall(ctx, order.CallID)
+	messages, err := d.ledger.ListDeliveryWorkOrderMessagesForCall(ctx, order.CallID)
 	if err != nil {
-		d.retry(parent, *order, "READ_CALLBACKS_FAILED", err)
+		d.retry(parent, *order, "READ_DELIVERY_WORK_ORDERS_FAILED", err)
+		return false
+	}
+	if len(messages) == 0 {
+		d.preparation(parent, *order, "SKIPPED", "NO_DELIVERY_WORK_ORDER")
 		return false
 	}
 	room, remark, count, reason := rclaw.Prepare(cdr, messages)
@@ -236,7 +221,7 @@ func (d *Dispatch) prepareWorkOrder(ctx, parent context.Context, cdr store.CDR, 
 		return false
 	}
 	order.RoomNumber, order.Remark = room, remark
-	d.orderLogger(*order).InfoContext(ctx, LogPrefix+"work order prepared", "roomNumber", room, "messageCount", count,
+	d.orderLogger(*order).InfoContext(ctx, LogPrefix+"delivery work order prepared", "roomNumber", room, "messageCount", count,
 		"remarkBytes", len(remark))
 	return true
 }

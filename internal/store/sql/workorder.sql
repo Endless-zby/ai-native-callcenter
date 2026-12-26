@@ -128,6 +128,12 @@ FROM work_orders
 WHERE call_id = $1
 ORDER BY created_at, id;
 
+-- name: ListDeliveryWorkOrderMessagesForCall :many
+SELECT message
+FROM work_orders
+WHERE call_id = $1 AND category = 'DELIVERY'
+ORDER BY created_at, id;
+
 -- name: CountWorkOrders :one
 SELECT count(*)
 FROM work_orders

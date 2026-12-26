@@ -513,7 +513,7 @@ func run() error {
 	go syncer.Run(ctx)
 	callbackRepair := callbackReconciler(cfg, st, catalogSvc, hub, slog.Default(), nil)
 	workOrderGenerator := workorder.New(st.Ledger(), st, slog.Default(), syncer.Enqueue)
-	hotelDelivery := keenon.NewDispatch(keenon.New(slog.Default()), st.Pool, st.Ledger(), callbackRepair, slog.Default())
+	hotelDelivery := keenon.NewDispatch(keenon.New(slog.Default()), st.Pool, st.Ledger(), slog.Default())
 	go callbackRepair.Run(ctx)
 	go workOrderGenerator.Run(ctx)
 	go hotelDelivery.Run(ctx)
