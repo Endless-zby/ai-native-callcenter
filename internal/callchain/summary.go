@@ -498,7 +498,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 			}
 		case EventUnbackedClaim:
 			add(CodeAIUnbackedClaim, event.OccurredAt,
-				"机器人声称已办理（"+attrString(event, "claim")+"），但没有调用工具",
+				"机器人声称办理（"+attrString(event, "claim")+"）但未调用工具(不一定准确，请人工核实)",
 				map[string]any{"claim": attrString(event, "claim"), "turn": attrInt(event, "turn")})
 		case EventRClawSync:
 			result := attrString(event, "result")
