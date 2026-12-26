@@ -2617,6 +2617,8 @@ type CallChainStats struct {
 	AvgQueueWaitSec   *float32        `json:"avgQueueWaitSec,omitempty"`
 	AvgTalkSec        *float32        `json:"avgTalkSec,omitempty"`
 	AvgTotalSec       *float32        `json:"avgTotalSec,omitempty"`
+	Callees           *map[string]int `json:"callees,omitempty"`
+	Callers           *map[string]int `json:"callers,omitempty"`
 	ErrorCalls        *int            `json:"errorCalls,omitempty"`
 	HangupParties     *map[string]int `json:"hangupParties,omitempty"`
 	Outcomes          *map[string]int `json:"outcomes,omitempty"`
@@ -5632,9 +5634,15 @@ type ListCallChainParams struct {
 	SIPCallID *string             `form:"sipCallId,omitempty" json:"sipCallId,omitempty"`
 
 	// Number Substring of either end's number.
-	Number      *string             `form:"number,omitempty" json:"number,omitempty"`
-	Caller      *string             `form:"caller,omitempty" json:"caller,omitempty"`
-	Callee      *string             `form:"callee,omitempty" json:"callee,omitempty"`
+	Number *string `form:"number,omitempty" json:"number,omitempty"`
+	Caller *string `form:"caller,omitempty" json:"caller,omitempty"`
+	Callee *string `form:"callee,omitempty" json:"callee,omitempty"`
+
+	// Callers Return calls whose caller number is any of these exact values. Repeat the parameter for multiple values.
+	Callers *[]string `form:"callers,omitempty" json:"callers,omitempty"`
+
+	// Callees Return calls whose callee number is any of these exact values. Repeat the parameter for multiple values.
+	Callees     *[]string           `form:"callees,omitempty" json:"callees,omitempty"`
 	DID         *string             `form:"did,omitempty" json:"did,omitempty"`
 	QueueID     *openapi_types.UUID `form:"queueId,omitempty" json:"queueId,omitempty"`
 	AgentID     *openapi_types.UUID `form:"agentId,omitempty" json:"agentId,omitempty"`
@@ -8362,6 +8370,32 @@ func (siw *ServerInterfaceWrapper) ListCallChain(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callee"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callee", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callers" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callers", r.URL.Query(), &params.Callers, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callers"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callers", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callees" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callees", r.URL.Query(), &params.Callees, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callees"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callees", Err: err})
 		}
 		return
 	}

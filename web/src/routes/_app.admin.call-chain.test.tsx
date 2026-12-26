@@ -61,6 +61,8 @@ const stats: CallChainStats = {
   anomalyCategories: { MEDIA: 2, AI: 1 },
   anomalyCodes: { MEDIA_NO_INBOUND_BEFORE_OPENING: 1 },
   severities: { ERROR: 1 },
+  callers: { '2123': 1, '3501': 1 },
+  callees: { '8003': 2, '8004': 1 },
   errorCalls: 1,
   warnCalls: 0,
   avgFirstMediaMs: 7204,
@@ -286,6 +288,30 @@ describe('call-chain overview', () => {
         .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING', 'SIP_UPSTREAM_FAILURE'])
     })
     expect(screen.getByLabelText('Primary issue')).toHaveTextContent('2 selected')
+  })
+
+  it('filters by multiple callers and callees', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+
+    fireEvent.click(screen.getByLabelText('Caller'))
+    fireEvent.click(await screen.findByRole('checkbox', { name: '2123' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '3501' }))
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.pathname).toBe('/call-chain')
+      expect(url.searchParams.getAll('callers')).toEqual(['2123', '3501'])
+    })
+
+    fireEvent.click(screen.getByLabelText('Callee'))
+    fireEvent.click(await screen.findByRole('checkbox', { name: '8003' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '8004' }))
+    await waitFor(() => {
+      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      expect(url.pathname).toBe('/call-chain')
+      expect(url.searchParams.getAll('callers')).toEqual(['2123', '3501'])
+      expect(url.searchParams.getAll('callees')).toEqual(['8003', '8004'])
+    })
   })
 
   it('opens the detail page from anywhere on the row', async () => {

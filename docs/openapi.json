@@ -10631,6 +10631,32 @@
             }
           },
           {
+            "name": "callers",
+            "in": "query",
+            "description": "Return calls whose caller number is any of these exact values. Repeat the parameter for multiple values.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "callees",
+            "in": "query",
+            "description": "Return calls whose callee number is any of these exact values. Repeat the parameter for multiple values.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
             "name": "did",
             "in": "query",
             "schema": {
@@ -15038,6 +15064,18 @@
             }
           },
           "severities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "callers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "callees": {
             "type": "object",
             "additionalProperties": {
               "type": "integer"

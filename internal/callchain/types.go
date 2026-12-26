@@ -237,6 +237,8 @@ type Filter struct {
 	Number              string
 	Caller              string
 	Callee              string
+	Callers             []string
+	Callees             []string
 	DID                 string
 	QueueID             *uuid.UUID
 	AgentID             *uuid.UUID
@@ -270,6 +272,8 @@ type Stats struct {
 	AnomalyCategories map[string]int
 	AnomalyCodes      map[string]int
 	Severities        map[string]int
+	Callers           map[string]int
+	Callees           map[string]int
 	// ErrorCalls and WarnCalls count calls, not anomaly rows: a call with any
 	// user-facing error goes to ErrorCalls (and not WarnCalls), a call whose
 	// only user-facing anomalies are warnings goes to WarnCalls. Calls whose

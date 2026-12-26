@@ -122,6 +122,7 @@ func callChainFilter(params api.ListCallChainParams) callchain.Filter {
 		From: params.From, To: params.To, CallID: params.CallID,
 		SIPCallID: stringOr(params.SIPCallID), Number: stringOr(params.Number),
 		Caller: stringOr(params.Caller), Callee: stringOr(params.Callee),
+		Callers: callChainValues(params.Callers), Callees: callChainValues(params.Callees),
 		DID: stringOr(params.DID), QueueID: params.QueueID, AgentID: params.AgentID,
 		CallType: stringOr(params.CallType), Status: stringOr(params.Status),
 		Outcome: stringOr(params.Outcome), Verdict: stringOr(params.Verdict),
@@ -134,6 +135,19 @@ func callChainFilter(params api.ListCallChainParams) callchain.Filter {
 		MinQueueWaitSec: params.MinQueueWaitSec,
 		Limit:           intOr(params.Limit, 50), Offset: intOr(params.Offset, 0),
 	}
+}
+
+func callChainValues(values *[]string) []string {
+	out := make([]string, 0)
+	if values == nil {
+		return out
+	}
+	for _, value := range *values {
+		if value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 func callChainIssueCodes(params api.ListCallChainParams) []string {
@@ -264,6 +278,8 @@ func apiCallChainStats(stats callchain.Stats) api.CallChainStats {
 		AnomalyCategories: callChainIntMapPtr(stats.AnomalyCategories),
 		AnomalyCodes:      callChainIntMapPtr(stats.AnomalyCodes),
 		Severities:        callChainIntMapPtr(stats.Severities),
+		Callers:           callChainIntMapPtr(stats.Callers),
+		Callees:           callChainIntMapPtr(stats.Callees),
 		ErrorCalls:        callChainIntPtr(stats.ErrorCalls),
 		WarnCalls:         callChainIntPtr(stats.WarnCalls),
 		AvgFirstMediaMs:   callChainFloat32Ptr(stats.AvgFirstMediaMs),

@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw } from 'lucide-react'
 
-import { CallChainDiagnosis, DistributionCard, IssueMultiSelect } from '@/components/call-chain-parts'
+import {
+  CallChainDiagnosis, DistributionCard, FilterMultiSelect, IssueMultiSelect,
+} from '@/components/call-chain-parts'
 import { KpiCard } from '@/components/kpi-card'
 import { PageHeader } from '@/components/page-header'
 import { Pager } from '@/components/pager'
@@ -38,6 +40,8 @@ function CallChainList() {
   const [window, setWindow] = useState<CallChainWindow>('today')
   const [verdict, setVerdict] = useState('')
   const [issues, setIssues] = useState<string[]>([])
+  const [callers, setCallers] = useState<string[]>([])
+  const [callees, setCallees] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [exporting, setExporting] = useState(false)
@@ -50,12 +54,14 @@ function CallChainList() {
     const next: CallChainFilter = { from, to, limit: PAGE_SIZE, offset: page * PAGE_SIZE }
     if (verdict) next.verdict = verdict
     if (issues.length > 0) next.primaryIssueCodes = issues
+    if (callers.length > 0) next.callers = callers
+    if (callees.length > 0) next.callees = callees
     if (searchText) {
       if (UUID.test(searchText)) next.callId = searchText
       else next.number = searchText
     }
     return next
-  }, [from, to, verdict, issues, searchText, page])
+  }, [from, to, verdict, issues, callers, callees, searchText, page])
 
   const list = useCallChainList(filter)
   const stats = useCallChainStats(from, to)
@@ -83,6 +89,20 @@ function CallChainList() {
       label: t(`callChain.codes.${code}`, { defaultValue: code }),
     }))
   }, [issueRows, issues, t])
+  const callerOptions = useMemo(() => {
+    const counts = new Map(Object.entries(statsData?.callers ?? {}))
+    for (const number of callers) if (!counts.has(number)) counts.set(number, 0)
+    return [...counts.entries()]
+      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+      .map(([value]) => ({ value, label: value }))
+  }, [statsData?.callers, callers])
+  const calleeOptions = useMemo(() => {
+    const counts = new Map(Object.entries(statsData?.callees ?? {}))
+    for (const number of callees) if (!counts.has(number)) counts.set(number, 0)
+    return [...counts.entries()]
+      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+      .map(([value]) => ({ value, label: value }))
+  }, [statsData?.callees, callees])
   const verdictOptions = [
     { value: '', label: t('callChain.allVerdicts') },
     ...['NORMAL', 'DEGRADED', 'NO_SERVICE', 'BACKOFFICE_ONLY', 'DATA_INCOMPLETE', 'IN_PROGRESS'].map(
@@ -181,6 +201,14 @@ function CallChainList() {
     setIssues(next)
     setPage(0)
   }
+  const changeCallers = (next: string[]) => {
+    setCallers(next)
+    setPage(0)
+  }
+  const changeCallees = (next: string[]) => {
+    setCallees(next)
+    setPage(0)
+  }
   const toggleIssue = (code: string) => {
     setIssues((current) => (
       current.includes(code)
@@ -239,6 +267,31 @@ function CallChainList() {
         </div>
         <div className="w-60">
           <IssueMultiSelect options={issueOptions} selected={issues} onChange={changeIssues} />
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="w-36">
+            <FilterMultiSelect
+              options={callerOptions}
+              selected={callers}
+              onChange={changeCallers}
+              ariaLabel={t('callChain.callerFilter')}
+              placeholder={t('callChain.allCallers')}
+              clearLabel={t('callChain.allCallers')}
+              selectedLabel={(count) => t('callChain.selectedCallers', { count })}
+            />
+          </div>
+          <span aria-hidden="true" className="text-sm text-muted-foreground">→</span>
+          <div className="w-36">
+            <FilterMultiSelect
+              options={calleeOptions}
+              selected={callees}
+              onChange={changeCallees}
+              ariaLabel={t('callChain.calleeFilter')}
+              placeholder={t('callChain.allCallees')}
+              clearLabel={t('callChain.allCallees')}
+              selectedLabel={(count) => t('callChain.selectedCallees', { count })}
+            />
+          </div>
         </div>
         <Input
           className="h-8 w-64"

@@ -11,21 +11,29 @@ import type { CallChainSummary } from '@/lib/call-chain'
 import { formatDuration } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
 
-export function IssueMultiSelect({
+export function FilterMultiSelect({
   options,
   selected,
   onChange,
+  ariaLabel,
+  placeholder,
+  clearLabel,
+  selectedLabel,
 }: {
   options: Array<{ value: string; label: string }>
   selected: string[]
   onChange: (next: string[]) => void
+  ariaLabel: string
+  placeholder: string
+  clearLabel: string
+  selectedLabel: (count: number) => string
 }) {
   const { t } = useTranslation()
   const triggerLabel = selected.length === 0
-    ? t('callChain.allIssues')
+    ? placeholder
     : selected.length === 1
       ? options.find((option) => option.value === selected[0])?.label ?? selected[0]
-      : t('callChain.selectedIssues', { count: selected.length })
+      : selectedLabel(selected.length)
   const toggle = (value: string) => {
     onChange(selected.includes(value)
       ? selected.filter((item) => item !== value)
@@ -38,7 +46,7 @@ export function IssueMultiSelect({
           type="button"
           variant="outline"
           className="h-8 w-full justify-between bg-card px-2 font-normal"
-          aria-label={t('callChain.issueFilter')}
+          aria-label={ariaLabel}
         >
           <span className="truncate">{triggerLabel}</span>
           <ChevronDown className="text-muted-foreground" />
@@ -80,13 +88,36 @@ export function IssueMultiSelect({
                 onClick={() => onChange([])}
                 className="w-full rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
               >
-                {t('callChain.allIssues')}
+                {clearLabel}
               </button>
             </>
           )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  )
+}
+
+export function IssueMultiSelect({
+  options,
+  selected,
+  onChange,
+}: {
+  options: Array<{ value: string; label: string }>
+  selected: string[]
+  onChange: (next: string[]) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <FilterMultiSelect
+      options={options}
+      selected={selected}
+      onChange={onChange}
+      ariaLabel={t('callChain.issueFilter')}
+      placeholder={t('callChain.allIssues')}
+      clearLabel={t('callChain.allIssues')}
+      selectedLabel={(count) => t('callChain.selectedIssues', { count })}
+    />
   )
 }
 

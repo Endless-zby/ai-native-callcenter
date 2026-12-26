@@ -4370,6 +4370,12 @@ export interface components {
             severities?: {
                 [key: string]: number;
             };
+            callers?: {
+                [key: string]: number;
+            };
+            callees?: {
+                [key: string]: number;
+            };
             errorCalls?: number;
             warnCalls?: number;
             avgFirstMediaMs?: number;
@@ -11003,6 +11009,10 @@ export interface operations {
                 number?: string;
                 caller?: string;
                 callee?: string;
+                /** @description Return calls whose caller number is any of these exact values. Repeat the parameter for multiple values. */
+                callers?: string[];
+                /** @description Return calls whose callee number is any of these exact values. Repeat the parameter for multiple values. */
+                callees?: string[];
                 did?: string;
                 queueId?: string;
                 agentId?: string;
