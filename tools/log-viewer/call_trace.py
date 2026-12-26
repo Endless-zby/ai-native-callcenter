@@ -139,7 +139,10 @@ def _time_key(value):
 
 
 def _minute_key(value):
-    stamp = _time_key(str(value or ""))
+    text = str(value or "")
+    if len(text) >= 16 and (text.endswith("Z") or text.endswith("+00:00") or text.endswith("-00:00") or text.endswith("+0000")):
+        return "minute:" + text[:16]
+    stamp = _time_key(text)
     if stamp[0] == datetime.max.replace(tzinfo=timezone.utc):
         return ""
     return "minute:" + stamp[0].strftime("%Y-%m-%dT%H:%M")
