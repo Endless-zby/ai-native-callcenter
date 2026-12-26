@@ -333,6 +333,52 @@ describe('call-chain overview', () => {
     })
   })
 
+  it('applies preset filters from the statistic cards and anomaly categories', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+    await screen.findAllByText('AI opening finished, user heard nothing')
+
+    fireEvent.click(screen.getByRole('button', { name: /^Errors / }))
+    await waitFor(() => {
+      expect(lastUrl(app, '/call-chain').searchParams.get('hasError')).toBe('true')
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('hasError')).toBe('true')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /^Post-call errors / }))
+    await waitFor(() => {
+      const url = lastUrl(app, '/call-chain')
+      expect(url.searchParams.get('verdict')).toBe('BACKOFFICE_ONLY')
+      expect(url.searchParams.get('hasError')).toBeNull()
+      const statsUrl = lastUrl(app, '/call-chain/stats')
+      expect(statsUrl.searchParams.get('verdict')).toBe('BACKOFFICE_ONLY')
+      expect(statsUrl.searchParams.get('hasError')).toBeNull()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /^Warnings / }))
+    await waitFor(() => {
+      const url = lastUrl(app, '/call-chain')
+      expect(url.searchParams.get('hasWarningOnly')).toBe('true')
+      expect(url.searchParams.get('verdict')).toBeNull()
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('hasWarningOnly')).toBe('true')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anomaly categories' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter by category: Media' }))
+    await waitFor(() => {
+      expect(lastUrl(app, '/call-chain').searchParams.get('anomalyCategory')).toBe('MEDIA')
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('anomalyCategory')).toBe('MEDIA')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /^Calls / }))
+    await waitFor(() => {
+      const url = lastUrl(app, '/call-chain')
+      expect(url.searchParams.get('hasError')).toBeNull()
+      expect(url.searchParams.get('hasWarningOnly')).toBeNull()
+      expect(url.searchParams.get('anomalyCategory')).toBeNull()
+      expect(url.searchParams.get('verdict')).toBeNull()
+    })
+  })
+
   it('opens the detail page from anywhere on the row', async () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findAllByText('AI opening finished, user heard nothing')

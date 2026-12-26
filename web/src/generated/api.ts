@@ -11027,6 +11027,12 @@ export interface operations {
                 primaryIssueCodes?: string[];
                 /** @description Calls that have at least one anomaly of this code. */
                 anomalyCode?: string;
+                /** @description Calls that have at least one anomaly in this category. */
+                anomalyCategory?: string;
+                /** @description Return calls with at least one ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls. */
+                hasError?: boolean;
+                /** @description Return calls with WARN anomalies and no ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls. */
+                hasWarningOnly?: boolean;
                 severity?: string;
                 isTransferred?: boolean;
                 isHumanAnswered?: boolean;
@@ -11090,6 +11096,12 @@ export interface operations {
                 primaryIssueCodes?: string[];
                 /** @description Calls that have at least one anomaly of this code. */
                 anomalyCode?: string;
+                /** @description Calls that have at least one anomaly in this category. */
+                anomalyCategory?: string;
+                /** @description Return calls with at least one ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls. */
+                hasError?: boolean;
+                /** @description Return calls with WARN anomalies and no ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls. */
+                hasWarningOnly?: boolean;
                 severity?: string;
                 isTransferred?: boolean;
                 isHumanAnswered?: boolean;

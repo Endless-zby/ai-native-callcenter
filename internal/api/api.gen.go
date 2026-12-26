@@ -5659,7 +5659,16 @@ type ListCallChainParams struct {
 	PrimaryIssueCodes *[]string `form:"primaryIssueCodes,omitempty" json:"primaryIssueCodes,omitempty"`
 
 	// AnomalyCode Calls that have at least one anomaly of this code.
-	AnomalyCode         *string `form:"anomalyCode,omitempty" json:"anomalyCode,omitempty"`
+	AnomalyCode *string `form:"anomalyCode,omitempty" json:"anomalyCode,omitempty"`
+
+	// AnomalyCategory Calls that have at least one anomaly in this category.
+	AnomalyCategory *string `form:"anomalyCategory,omitempty" json:"anomalyCategory,omitempty"`
+
+	// HasError Return calls with at least one ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls.
+	HasError *bool `form:"hasError,omitempty" json:"hasError,omitempty"`
+
+	// HasWarningOnly Return calls with WARN anomalies and no ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls.
+	HasWarningOnly      *bool   `form:"hasWarningOnly,omitempty" json:"hasWarningOnly,omitempty"`
 	Severity            *string `form:"severity,omitempty" json:"severity,omitempty"`
 	IsTransferred       *bool   `form:"isTransferred,omitempty" json:"isTransferred,omitempty"`
 	IsHumanAnswered     *bool   `form:"isHumanAnswered,omitempty" json:"isHumanAnswered,omitempty"`
@@ -5708,7 +5717,16 @@ type GetCallChainStatsParams struct {
 	PrimaryIssueCodes *[]string `form:"primaryIssueCodes,omitempty" json:"primaryIssueCodes,omitempty"`
 
 	// AnomalyCode Calls that have at least one anomaly of this code.
-	AnomalyCode         *string `form:"anomalyCode,omitempty" json:"anomalyCode,omitempty"`
+	AnomalyCode *string `form:"anomalyCode,omitempty" json:"anomalyCode,omitempty"`
+
+	// AnomalyCategory Calls that have at least one anomaly in this category.
+	AnomalyCategory *string `form:"anomalyCategory,omitempty" json:"anomalyCategory,omitempty"`
+
+	// HasError Return calls with at least one ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls.
+	HasError *bool `form:"hasError,omitempty" json:"hasError,omitempty"`
+
+	// HasWarningOnly Return calls with WARN anomalies and no ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls.
+	HasWarningOnly      *bool   `form:"hasWarningOnly,omitempty" json:"hasWarningOnly,omitempty"`
 	Severity            *string `form:"severity,omitempty" json:"severity,omitempty"`
 	IsTransferred       *bool   `form:"isTransferred,omitempty" json:"isTransferred,omitempty"`
 	IsHumanAnswered     *bool   `form:"isHumanAnswered,omitempty" json:"isHumanAnswered,omitempty"`
@@ -8581,6 +8599,45 @@ func (siw *ServerInterfaceWrapper) ListCallChain(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// ------------- Optional query parameter "anomalyCategory" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "anomalyCategory", r.URL.Query(), &params.AnomalyCategory, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "anomalyCategory"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "anomalyCategory", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hasError" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hasError", r.URL.Query(), &params.HasError, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hasError"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hasError", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hasWarningOnly" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hasWarningOnly", r.URL.Query(), &params.HasWarningOnly, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hasWarningOnly"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hasWarningOnly", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "severity" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -9119,6 +9176,45 @@ func (siw *ServerInterfaceWrapper) GetCallChainStats(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "anomalyCode"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "anomalyCode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "anomalyCategory" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "anomalyCategory", r.URL.Query(), &params.AnomalyCategory, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "anomalyCategory"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "anomalyCategory", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hasError" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hasError", r.URL.Query(), &params.HasError, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hasError"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hasError", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hasWarningOnly" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hasWarningOnly", r.URL.Query(), &params.HasWarningOnly, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hasWarningOnly"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hasWarningOnly", Err: err})
 		}
 		return
 	}

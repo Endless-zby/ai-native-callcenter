@@ -249,11 +249,14 @@ type Filter struct {
 	HangupParty         string
 	PrimaryIssueCodes   []string
 	AnomalyCode         string
+	AnomalyCategory     string
 	Severity            string
 	IsTransferred       *bool
 	IsHumanAnswered     *bool
 	HasUserImpact       *bool
 	HasBackofficeImpact *bool
+	HasError            *bool
+	HasWarningOnly      *bool
 	MinFirstMediaMs     *int
 	MinFirstModelMs     *int
 	MinQueueWaitSec     *int
@@ -281,14 +284,14 @@ type Stats struct {
 	ErrorCalls      int
 	WarnCalls       int
 	AvgFirstMediaMs *float64
-	P95FirstMediaMs   *float64
-	AvgFirstModelMs   *float64
-	P95FirstModelMs   *float64
-	AvgBotSec         *float64
-	AvgTalkSec        *float64
-	AvgQueueWaitSec   *float64
-	P95QueueWaitSec   *float64
-	AvgTotalSec       *float64
+	P95FirstMediaMs *float64
+	AvgFirstModelMs *float64
+	P95FirstModelMs *float64
+	AvgBotSec       *float64
+	AvgTalkSec      *float64
+	AvgQueueWaitSec *float64
+	P95QueueWaitSec *float64
+	AvgTotalSec     *float64
 }
 
 // Store is the persistence side the importer writes. Reader is the query side

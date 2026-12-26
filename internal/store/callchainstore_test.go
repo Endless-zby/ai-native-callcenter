@@ -45,6 +45,26 @@ func TestCallChainPrimaryIssueFilterUsesAny(t *testing.T) {
 	}
 }
 
+func TestCallChainStatCategoryAndCategoryFilters(t *testing.T) {
+	hasError := true
+	hasWarningOnly := true
+	where, args := summaryWhere(callchain.Filter{
+		HasError: &hasError, HasWarningOnly: &hasWarningOnly, AnomalyCategory: "MEDIA",
+	})
+	if len(args) != 3 {
+		t.Fatalf("args = %d, want 3 (hasError, hasWarningOnly, anomalyCategory)", len(args))
+	}
+	for _, condition := range []string{
+		"a.category = $1",
+		"(s.error_count > 0 AND s.verdict <> 'BACKOFFICE_ONLY') = $2",
+		"(s.warn_count > 0 AND s.error_count = 0 AND s.verdict <> 'BACKOFFICE_ONLY') = $3",
+	} {
+		if !strings.Contains(where, condition) {
+			t.Fatalf("where = %q, missing %q", where, condition)
+		}
+	}
+}
+
 func TestCallChainStoreRoundTripAndIdempotency(t *testing.T) {
 	_, _, pool := workspaceStore(t)
 	ctx := context.Background()

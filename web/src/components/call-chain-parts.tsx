@@ -242,6 +242,7 @@ export function DistributionCard({
   unitKey,
   onSelect,
   selectedKeys,
+  filterLabelFor,
   collapsible = false,
   defaultOpen = true,
 }: {
@@ -252,6 +253,8 @@ export function DistributionCard({
   /** When present, each row becomes a drill-down control. */
   onSelect?: (key: string) => void
   selectedKeys?: string[]
+  /** Accessible label of a drill-down row; defaults to the primary-issue wording. */
+  filterLabelFor?: (label: string) => string
   /** When true, the rows start according to defaultOpen and the header toggles them. */
   collapsible?: boolean
   defaultOpen?: boolean
@@ -332,7 +335,9 @@ export function DistributionCard({
                     type="button"
                     onClick={() => onSelect(key)}
                     aria-pressed={selectedKeys?.includes(key) ?? false}
-                    aria-label={t('callChain.filterByIssue', { issue: label })}
+                    aria-label={filterLabelFor
+                      ? filterLabelFor(label)
+                      : t('callChain.filterByIssue', { issue: label })}
                     className={cn(
                       'w-full rounded-sm border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
                       selectedKeys?.includes(key) ? 'bg-muted' : 'hover:bg-muted/60',

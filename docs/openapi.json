@@ -10744,6 +10744,30 @@
             }
           },
           {
+            "name": "anomalyCategory",
+            "in": "query",
+            "description": "Calls that have at least one anomaly in this category.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hasError",
+            "in": "query",
+            "description": "Return calls with at least one ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasWarningOnly",
+            "in": "query",
+            "description": "Return calls with WARN anomalies and no ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "severity",
             "in": "query",
             "schema": {
@@ -11036,6 +11060,30 @@
             "description": "Calls that have at least one anomaly of this code.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "anomalyCategory",
+            "in": "query",
+            "description": "Calls that have at least one anomaly in this category.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hasError",
+            "in": "query",
+            "description": "Return calls with at least one ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasWarningOnly",
+            "in": "query",
+            "description": "Return calls with WARN anomalies and no ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls.",
+            "schema": {
+              "type": "boolean"
             }
           },
           {

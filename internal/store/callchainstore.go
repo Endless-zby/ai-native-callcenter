@@ -618,6 +618,9 @@ func summaryWhere(filter callchain.Filter) (string, []any) {
 	if filter.AnomalyCode != "" {
 		add("EXISTS (SELECT 1 FROM call_chain_anomalies a WHERE a.call_id = s.call_id AND a.code = " + next(filter.AnomalyCode) + ")")
 	}
+	if filter.AnomalyCategory != "" {
+		add("EXISTS (SELECT 1 FROM call_chain_anomalies a WHERE a.call_id = s.call_id AND a.category = " + next(filter.AnomalyCategory) + ")")
+	}
 	if filter.Severity != "" {
 		add("s.highest_severity = " + next(filter.Severity))
 	}
@@ -632,6 +635,12 @@ func summaryWhere(filter callchain.Filter) (string, []any) {
 	}
 	if filter.HasBackofficeImpact != nil {
 		add("s.has_backoffice_impact = " + next(*filter.HasBackofficeImpact))
+	}
+	if filter.HasError != nil {
+		add("(s.error_count > 0 AND s.verdict <> 'BACKOFFICE_ONLY') = " + next(*filter.HasError))
+	}
+	if filter.HasWarningOnly != nil {
+		add("(s.warn_count > 0 AND s.error_count = 0 AND s.verdict <> 'BACKOFFICE_ONLY') = " + next(*filter.HasWarningOnly))
 	}
 	if filter.MinFirstMediaMs != nil {
 		add("s.first_media_ms >= " + next(*filter.MinFirstMediaMs))

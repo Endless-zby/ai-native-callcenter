@@ -40,6 +40,9 @@ function CallChainList() {
   const [window, setWindow] = useState<CallChainWindow>('today')
   const [verdict, setVerdict] = useState('')
   const [issues, setIssues] = useState<string[]>([])
+  const [anomalyCategory, setAnomalyCategory] = useState('')
+  const [hasError, setHasError] = useState(false)
+  const [hasWarningOnly, setHasWarningOnly] = useState(false)
   const [callers, setCallers] = useState<string[]>([])
   const [callees, setCallees] = useState<string[]>([])
   const [search, setSearch] = useState('')
@@ -54,6 +57,9 @@ function CallChainList() {
     const next: CallChainStatsFilter = { from, to }
     if (verdict) next.verdict = verdict
     if (issues.length > 0) next.primaryIssueCodes = issues
+    if (anomalyCategory) next.anomalyCategory = anomalyCategory
+    if (hasError) next.hasError = true
+    if (hasWarningOnly) next.hasWarningOnly = true
     if (callers.length > 0) next.callers = callers
     if (callees.length > 0) next.callees = callees
     if (searchText) {
@@ -61,7 +67,10 @@ function CallChainList() {
       else next.number = searchText
     }
     return next
-  }, [from, to, verdict, issues, callers, callees, searchText])
+  }, [
+    from, to, verdict, issues, anomalyCategory, hasError, hasWarningOnly,
+    callers, callees, searchText,
+  ])
   const filter = useMemo<CallChainFilter>(
     () => ({ ...statsFilter, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
     [statsFilter, page],
@@ -225,6 +234,9 @@ function CallChainList() {
         : [...current, code]
     ))
     setVerdict('')
+    setAnomalyCategory('')
+    setHasError(false)
+    setHasWarningOnly(false)
     setSearch('')
     setPage(0)
     requestAnimationFrame(() => {
@@ -233,6 +245,44 @@ function CallChainList() {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' })
       }
     })
+  }
+  const toggleAnomalyCategory = (category: string) => {
+    setAnomalyCategory((current) => (current === category ? '' : category))
+    setPage(0)
+  }
+  // The KPI cards are mutually exclusive presets: choosing one replaces the
+  // others' conditions (and the verdict they own), choosing it again clears it.
+  const toggleErrorCalls = () => {
+    const next = !hasError
+    setHasError(next)
+    setHasWarningOnly(false)
+    if (next) setVerdict('')
+    setPage(0)
+  }
+  const togglePostCallErrors = () => {
+    const next = verdict === 'BACKOFFICE_ONLY' ? '' : 'BACKOFFICE_ONLY'
+    setVerdict(next)
+    setHasError(false)
+    setHasWarningOnly(false)
+    setPage(0)
+  }
+  const toggleWarnCalls = () => {
+    const next = !hasWarningOnly
+    setHasWarningOnly(next)
+    setHasError(false)
+    if (next) setVerdict('')
+    setPage(0)
+  }
+  const clearFilters = () => {
+    setVerdict('')
+    setIssues([])
+    setAnomalyCategory('')
+    setHasError(false)
+    setHasWarningOnly(false)
+    setCallers([])
+    setCallees([])
+    setSearch('')
+    setPage(0)
   }
   const changeWindow = (next: string) => {
     setWindow(next as CallChainWindow)
@@ -335,22 +385,29 @@ function CallChainList() {
           label={t('callChain.totalCalls')}
           value={statsData ? calls : '—'}
           note={t('callChain.inWindow')}
+          onClick={clearFilters}
         />
         <KpiCard
           label={t('callChain.errorCalls')}
           value={calls > 0 ? `${Math.round((errorCalls / calls) * 100)}%` : '—'}
           note={t('callChain.errorCallsNote', { count: errorCalls })}
           tone={errorCalls > 0 ? '--state-breach' : undefined}
+          onClick={toggleErrorCalls}
+          active={hasError}
         />
         <KpiCard
           label={t('callChain.postCallErrors')}
           value={calls > 0 ? `${Math.round((postCallErrors / calls) * 100)}%` : '—'}
           note={t('callChain.postCallErrorsNote', { count: postCallErrors })}
+          onClick={togglePostCallErrors}
+          active={verdict === 'BACKOFFICE_ONLY'}
         />
         <KpiCard
           label={t('callChain.warnCalls')}
           value={calls > 0 ? `${Math.round((warnCalls / calls) * 100)}%` : '—'}
           note={t('callChain.warnCallsNote', { count: warnCalls })}
+          onClick={toggleWarnCalls}
+          active={hasWarningOnly}
         />
         <KpiCard
           label={t('callChain.firstMediaP95')}
@@ -390,6 +447,9 @@ function CallChainList() {
             t(`callChain.categories.${category}`, { defaultValue: category })
           }
           unitKey="anomalies"
+          onSelect={toggleAnomalyCategory}
+          selectedKeys={anomalyCategory ? [anomalyCategory] : []}
+          filterLabelFor={(label) => t('callChain.filterByCategory', { category: label })}
           collapsible
           defaultOpen={false}
         />
