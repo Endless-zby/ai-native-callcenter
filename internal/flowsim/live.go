@@ -4,10 +4,10 @@ package flowsim
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
+	"github.com/rasonyang/ai-native-callcenter/internal/textllm"
 )
 
 // Settings of a real tier 2 run. They are read only by the simulator (the
@@ -32,10 +32,6 @@ const (
 	// which does not need the bot's model, and it is called as often as the
 	// bot is.
 	DefaultCallerModel = "qwen-turbo"
-
-	// chatPath is DashScope's OpenAI-compatible chat API under the host the
-	// qwen realtime profile already names.
-	chatPath = "/compatible-mode/v1"
 )
 
 // Live is what a real tier 2 run needs.
@@ -74,7 +70,7 @@ func ResolveLive(getenv func(string) string, endpointFlag, botFlag, callerFlag s
 			source = profile.Endpoint
 		}
 	}
-	base, err := chatBase(source)
+	base, err := textllm.ChatBase(source)
 	if err != nil {
 		return Live{}, err
 	}
@@ -84,27 +80,6 @@ func ResolveLive(getenv func(string) string, endpointFlag, botFlag, callerFlag s
 		BotModel:    firstNonEmpty(botFlag, getenv(EnvBotModel), DefaultBotModel),
 		CallerModel: firstNonEmpty(callerFlag, getenv(EnvCallerModel), DefaultCallerModel),
 	}, nil
-}
-
-// chatBase turns an endpoint into the chat API base. An endpoint that already
-// carries a path (a full chat base given explicitly) is kept; a bare host or a
-// realtime URL gets the compatible-mode path, over https.
-func chatBase(endpoint string) (string, error) {
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("the chat endpoint %q is not a URL", endpoint)
-	}
-	switch u.Scheme {
-	case "wss":
-		u.Scheme = "https"
-	case "ws":
-		u.Scheme = "http"
-	}
-	if strings.Contains(u.Path, "/realtime") || u.Path == "" || u.Path == "/" {
-		u.Path = chatPath
-	}
-	u.RawQuery, u.Fragment = "", ""
-	return strings.TrimSuffix(u.String(), "/"), nil
 }
 
 // Chats builds the bot and caller clients, both capped by one shared budget.

@@ -31,10 +31,9 @@ import (
 )
 
 const (
-	PromptVersion     = "CALLBACK_RECONCILE_V6"
-	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-	textModelName     = "deepseek-v4.1-flash"
-	defaultTimeout    = 20 * time.Second
+	PromptVersion  = "CALLBACK_RECONCILE_V6"
+	textModelName  = "deepseek-v4.1-flash"
+	defaultTimeout = 20 * time.Second
 	// V2 sends only the deliverable list from the flow. Keep a conservative
 	// ceiling for long calls; the renderer drops the oldest transcript lines
 	// while preserving later corrections and cancellations.
@@ -49,6 +48,30 @@ const (
 
 // ModelName is the text model used by reconciliation and startup diagnostics.
 func ModelName() string { return textModelName }
+
+// textModelBase resolves the Chat Completions base from the selected model
+// account. The account endpoint is the realtime URL used by the voice path;
+// textllm.ChatBase turns its host into the compatible-mode HTTP API. An empty
+// endpoint follows the model account's usual "use the deployment default".
+func textModelBase(account modelconfig.Account) (string, error) {
+	endpoint := strings.TrimSpace(account.Endpoint)
+	if endpoint == "" {
+		endpoint = provider.QwenProfile().Endpoint
+	}
+	base, err := textllm.ChatBase(endpoint)
+	if err != nil {
+		return "", fmt.Errorf("resolve text model endpoint for model account %s: %w", account.ID, err)
+	}
+	return base, nil
+}
+
+func textModelClient(account modelconfig.Account) (*textllm.HTTP, error) {
+	base, err := textModelBase(account)
+	if err != nil {
+		return nil, err
+	}
+	return textllm.New(textllm.Config{Endpoint: base, Model: textModelName, APIKey: account.APIKey}, nil)
+}
 
 // Ledger is the finished-call data the reconciler reads.
 type Ledger interface {
@@ -259,9 +282,7 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return fmt.Errorf("read first enabled qwen model account: %w", err)
 	}
-	llm, err := textllm.New(textllm.Config{
-		Endpoint: textModelEndpoint, Model: textModelName, APIKey: account.APIKey,
-	}, nil)
+	llm, err := textModelClient(account)
 	if err != nil {
 		return fmt.Errorf("build text model: %w", err)
 	}

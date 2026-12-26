@@ -122,7 +122,7 @@ func (f fakeAccounts) FirstEnabledAccount(context.Context, string) (modelconfig.
 func testService(ledger Ledger, accounts Accounts, model textllm.Client) *Service {
 	s := New(ledger, accounts, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	if model != nil {
-		s.newModel = func(string) (textllm.Client, error) { return model, nil }
+		s.newModel = func(modelconfig.Account) (textllm.Client, error) { return model, nil }
 	}
 	return s
 }
