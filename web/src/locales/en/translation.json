@@ -2100,6 +2100,8 @@
       "NO_MESSAGE": "The call has no work order content",
       "READ_CDR_FAILED": "Could not load the call record",
       "READ_CALLBACKS_FAILED": "Could not load the call's work order messages",
+      "READ_DELIVERY_WORK_ORDERS_FAILED": "Could not load the delivery work orders",
+      "NO_DELIVERY_WORK_ORDER": "No delivery work order",
       "ROOM_MISMATCH": "Work order and call refer to different rooms",
       "DELIVERY_DISABLED": "Delivery was disabled",
       "CONFIGURATION_CHANGED": "Dispatch settings changed",

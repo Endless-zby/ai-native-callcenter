@@ -71,6 +71,10 @@ func TestWorkOrderGenerationIsAtomicAndInheritsCallTaskStatus(t *testing.T) {
 		total != 1 || len(rows) != 1 || rows[0].Message != "送两瓶水到713" {
 		t.Fatalf("delivery filter = %d / %d, %v", len(rows), total, err)
 	}
+	if messages, err := ledger.ListDeliveryWorkOrderMessagesForCall(ctx, callID); err != nil ||
+		len(messages) != 1 || messages[0] != "送两瓶水到713" {
+		t.Fatalf("delivery messages = %q, %v", messages, err)
+	}
 	if rows, total, err = ledger.ListWorkOrders(ctx, "", "", &callID, 50, 0); err != nil ||
 		total != 2 || len(rows) != 2 {
 		t.Fatalf("call filter = %d / %d, %v", len(rows), total, err)

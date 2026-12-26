@@ -313,6 +313,13 @@ func (l *LedgerStore) ListWorkOrderMessagesForCall(ctx context.Context, callID u
 	return l.q.ListWorkOrderMessagesForCall(ctx, callID)
 }
 
+// ListDeliveryWorkOrderMessagesForCall reads the reconstructed delivery work
+// orders in generation order. The robot delivery order's remark and room come
+// from these rows only, never from the callbacks or the other categories.
+func (l *LedgerStore) ListDeliveryWorkOrderMessagesForCall(ctx context.Context, callID uuid.UUID) ([]string, error) {
+	return l.q.ListDeliveryWorkOrderMessagesForCall(ctx, callID)
+}
+
 // GetWorkOrderByID reads one work order, including the platform snapshot
 // used when a remote task query needs the work order's call and platform.
 func (l *LedgerStore) GetWorkOrderByID(ctx context.Context, id uuid.UUID) (WorkOrder, error) {

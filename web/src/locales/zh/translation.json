@@ -2086,6 +2086,8 @@
       "NO_MESSAGE": "该通电话没有可用于配送的工单内容",
       "READ_CDR_FAILED": "无法读取通话记录",
       "READ_CALLBACKS_FAILED": "无法读取该通电话的工单内容",
+      "READ_DELIVERY_WORK_ORDERS_FAILED": "无法读取送物工单",
+      "NO_DELIVERY_WORK_ORDER": "没有送物工单",
       "ROOM_MISMATCH": "工单房号与通话房号不一致",
       "DELIVERY_DISABLED": "该酒店已停用配送",
       "CONFIGURATION_CHANGED": "派单配置已变更",

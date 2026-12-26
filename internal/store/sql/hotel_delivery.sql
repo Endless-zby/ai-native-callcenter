@@ -30,6 +30,7 @@ JOIN cdrs c ON c.call_id = j.call_id
 WHERE h.is_delivery_enabled AND c.ended_at >= h.delivery_enabled_at
   AND j.status = 'DONE' AND j.model_output IS NOT NULL AND j.flow_revision_id IS NOT NULL
   AND EXISTS (SELECT 1 FROM callbacks cb WHERE cb.call_id = j.call_id AND btrim(cb.message) <> '')
+  AND EXISTS (SELECT 1 FROM work_orders wo WHERE wo.call_id = j.call_id AND wo.category = 'DELIVERY')
   AND NOT EXISTS (SELECT 1 FROM hotel_delivery_orders o WHERE o.call_id = j.call_id)
 ORDER BY j.completed_at, j.call_id
 LIMIT 100
