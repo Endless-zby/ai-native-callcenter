@@ -5678,7 +5678,45 @@ type GetCallChainStatsParams struct {
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
 
 	// To RFC 3339 window end, applied to the call start.
-	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+	To        *time.Time          `form:"to,omitempty" json:"to,omitempty"`
+	CallID    *openapi_types.UUID `form:"callId,omitempty" json:"callId,omitempty"`
+	SIPCallID *string             `form:"sipCallId,omitempty" json:"sipCallId,omitempty"`
+
+	// Number Substring of either end's number.
+	Number *string `form:"number,omitempty" json:"number,omitempty"`
+	Caller *string `form:"caller,omitempty" json:"caller,omitempty"`
+	Callee *string `form:"callee,omitempty" json:"callee,omitempty"`
+
+	// Callers Return calls whose caller number is any of these exact values. Repeat the parameter for multiple values.
+	Callers *[]string `form:"callers,omitempty" json:"callers,omitempty"`
+
+	// Callees Return calls whose callee number is any of these exact values. Repeat the parameter for multiple values.
+	Callees     *[]string           `form:"callees,omitempty" json:"callees,omitempty"`
+	DID         *string             `form:"did,omitempty" json:"did,omitempty"`
+	QueueID     *openapi_types.UUID `form:"queueId,omitempty" json:"queueId,omitempty"`
+	AgentID     *openapi_types.UUID `form:"agentId,omitempty" json:"agentId,omitempty"`
+	CallType    *string             `form:"callType,omitempty" json:"callType,omitempty"`
+	Status      *string             `form:"status,omitempty" json:"status,omitempty"`
+	Outcome     *string             `form:"outcome,omitempty" json:"outcome,omitempty"`
+	Verdict     *string             `form:"verdict,omitempty" json:"verdict,omitempty"`
+	HangupParty *string             `form:"hangupParty,omitempty" json:"hangupParty,omitempty"`
+
+	// PrimaryIssueCode Single-value alias for primaryIssueCodes; retained for older clients.
+	PrimaryIssueCode *string `form:"primaryIssueCode,omitempty" json:"primaryIssueCode,omitempty"`
+
+	// PrimaryIssueCodes Return calls whose primary issue is any of these stable codes. Repeat the parameter for multiple values.
+	PrimaryIssueCodes *[]string `form:"primaryIssueCodes,omitempty" json:"primaryIssueCodes,omitempty"`
+
+	// AnomalyCode Calls that have at least one anomaly of this code.
+	AnomalyCode         *string `form:"anomalyCode,omitempty" json:"anomalyCode,omitempty"`
+	Severity            *string `form:"severity,omitempty" json:"severity,omitempty"`
+	IsTransferred       *bool   `form:"isTransferred,omitempty" json:"isTransferred,omitempty"`
+	IsHumanAnswered     *bool   `form:"isHumanAnswered,omitempty" json:"isHumanAnswered,omitempty"`
+	HasUserImpact       *bool   `form:"hasUserImpact,omitempty" json:"hasUserImpact,omitempty"`
+	HasBackofficeImpact *bool   `form:"hasBackofficeImpact,omitempty" json:"hasBackofficeImpact,omitempty"`
+	MinFirstMediaMs     *int    `form:"minFirstMediaMs,omitempty" json:"minFirstMediaMs,omitempty"`
+	MinFirstModelMs     *int    `form:"minFirstModelMs,omitempty" json:"minFirstModelMs,omitempty"`
+	MinQueueWaitSec     *int    `form:"minQueueWaitSec,omitempty" json:"minQueueWaitSec,omitempty"`
 }
 
 // GetCallChainParams defines parameters for GetCallChain.
@@ -8847,6 +8885,344 @@ func (siw *ServerInterfaceWrapper) GetCallChainStats(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sipCallId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sipCallId", r.URL.Query(), &params.SIPCallID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sipCallId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sipCallId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "number" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "number", r.URL.Query(), &params.Number, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "number"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "caller" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "caller", r.URL.Query(), &params.Caller, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "caller"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "caller", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callee" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callee", r.URL.Query(), &params.Callee, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callee"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callee", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callers" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callers", r.URL.Query(), &params.Callers, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callers"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callers", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callees" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callees", r.URL.Query(), &params.Callees, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callees"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callees", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "did" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "did", r.URL.Query(), &params.DID, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "did"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "did", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "queueId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "queueId", r.URL.Query(), &params.QueueID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "queueId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "queueId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "agentId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "agentId", r.URL.Query(), &params.AgentID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "agentId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callType", r.URL.Query(), &params.CallType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callType", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "outcome" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "outcome", r.URL.Query(), &params.Outcome, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "outcome"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "outcome", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "verdict" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "verdict", r.URL.Query(), &params.Verdict, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "verdict"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "verdict", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hangupParty" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hangupParty", r.URL.Query(), &params.HangupParty, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hangupParty"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hangupParty", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "primaryIssueCode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "primaryIssueCode", r.URL.Query(), &params.PrimaryIssueCode, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "primaryIssueCode"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "primaryIssueCode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "primaryIssueCodes" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "primaryIssueCodes", r.URL.Query(), &params.PrimaryIssueCodes, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "primaryIssueCodes"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "primaryIssueCodes", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "anomalyCode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "anomalyCode", r.URL.Query(), &params.AnomalyCode, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "anomalyCode"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "anomalyCode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "isTransferred" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "isTransferred", r.URL.Query(), &params.IsTransferred, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "isTransferred"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "isTransferred", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "isHumanAnswered" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "isHumanAnswered", r.URL.Query(), &params.IsHumanAnswered, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "isHumanAnswered"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "isHumanAnswered", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hasUserImpact" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hasUserImpact", r.URL.Query(), &params.HasUserImpact, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hasUserImpact"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hasUserImpact", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hasBackofficeImpact" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hasBackofficeImpact", r.URL.Query(), &params.HasBackofficeImpact, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hasBackofficeImpact"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hasBackofficeImpact", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "minFirstMediaMs" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minFirstMediaMs", r.URL.Query(), &params.MinFirstMediaMs, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minFirstMediaMs"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minFirstMediaMs", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "minFirstModelMs" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minFirstModelMs", r.URL.Query(), &params.MinFirstModelMs, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minFirstModelMs"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minFirstModelMs", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "minQueueWaitSec" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minQueueWaitSec", r.URL.Query(), &params.MinQueueWaitSec, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minQueueWaitSec"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minQueueWaitSec", Err: err})
 		}
 		return
 	}

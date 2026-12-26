@@ -10868,7 +10868,7 @@
           "call-chain"
         ],
         "summary": "Call-chain distribution and latency aggregates",
-        "description": "Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window.",
+        "description": "Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window and query filters.",
         "parameters": [
           {
             "name": "from",
@@ -10886,6 +10886,215 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sipCallId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "description": "Substring of either end's number.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "caller",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callee",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callers",
+            "in": "query",
+            "description": "Return calls whose caller number is any of these exact values. Repeat the parameter for multiple values.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "callees",
+            "in": "query",
+            "description": "Return calls whose callee number is any of these exact values. Repeat the parameter for multiple values.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "did",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "queueId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "callType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "verdict",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hangupParty",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "primaryIssueCode",
+            "in": "query",
+            "description": "Single-value alias for primaryIssueCodes; retained for older clients.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "primaryIssueCodes",
+            "in": "query",
+            "description": "Return calls whose primary issue is any of these stable codes. Repeat the parameter for multiple values.",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "anomalyCode",
+            "in": "query",
+            "description": "Calls that have at least one anomaly of this code.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isTransferred",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "isHumanAnswered",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasUserImpact",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasBackofficeImpact",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "minFirstMediaMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "minFirstModelMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "minQueueWaitSec",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
             }
           }
         ],

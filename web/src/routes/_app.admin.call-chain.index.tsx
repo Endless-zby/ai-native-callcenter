@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input'
 import {
   CALL_CHAIN_KEY, callChainWindowRange, distributionRows, formatMs,
   callChainApi, useCallChainList, useCallChainStats,
-  type CallChainFilter, type CallChainSummary, type CallChainWindow,
+  type CallChainFilter, type CallChainStatsFilter, type CallChainSummary, type CallChainWindow,
 } from '@/lib/call-chain'
 import { describeError } from '@/lib/errors'
 import { requireRole } from '@/lib/guards'
@@ -50,8 +50,8 @@ function CallChainList() {
   const { from, to } = useMemo(() => callChainWindowRange(window), [window])
   const searchText = search.trim()
 
-  const filter = useMemo<CallChainFilter>(() => {
-    const next: CallChainFilter = { from, to, limit: PAGE_SIZE, offset: page * PAGE_SIZE }
+  const statsFilter = useMemo<CallChainStatsFilter>(() => {
+    const next: CallChainStatsFilter = { from, to }
     if (verdict) next.verdict = verdict
     if (issues.length > 0) next.primaryIssueCodes = issues
     if (callers.length > 0) next.callers = callers
@@ -61,13 +61,22 @@ function CallChainList() {
       else next.number = searchText
     }
     return next
-  }, [from, to, verdict, issues, callers, callees, searchText, page])
+  }, [from, to, verdict, issues, callers, callees, searchText])
+  const filter = useMemo<CallChainFilter>(
+    () => ({ ...statsFilter, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    [statsFilter, page],
+  )
+  // Facet options stay on the time window alone so picking one value never
+  // removes the other choices from its own dropdown.
+  const facetFilter = useMemo<CallChainStatsFilter>(() => ({ from, to }), [from, to])
 
   const list = useCallChainList(filter)
-  const stats = useCallChainStats(from, to)
+  const stats = useCallChainStats(statsFilter)
+  const facetStats = useCallChainStats(facetFilter)
   const rows = list.data?.items ?? []
   const total = list.data?.total ?? 0
   const statsData = stats.data
+  const facetData = facetStats.data
   const verdicts = statsData?.verdicts ?? {}
   const postCallErrors = verdicts.BACKOFFICE_ONLY ?? 0
   const errorCalls = statsData?.errorCalls ?? 0
@@ -82,27 +91,27 @@ function CallChainList() {
     [statsData?.anomalyCategories],
   )
   const issueOptions = useMemo(() => {
-    const codes = new Set(issueRows.map(([code]) => code))
+    const codes = new Set(Object.keys(facetData?.primaryIssues ?? {}))
     for (const code of issues) codes.add(code)
     return [...codes].map((code) => ({
       value: code,
       label: t(`callChain.codes.${code}`, { defaultValue: code }),
     }))
-  }, [issueRows, issues, t])
+  }, [facetData?.primaryIssues, issues, t])
   const callerOptions = useMemo(() => {
-    const counts = new Map(Object.entries(statsData?.callers ?? {}))
+    const counts = new Map(Object.entries(facetData?.callers ?? {}))
     for (const number of callers) if (!counts.has(number)) counts.set(number, 0)
     return [...counts.entries()]
       .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
       .map(([value]) => ({ value, label: value }))
-  }, [statsData?.callers, callers])
+  }, [facetData?.callers, callers])
   const calleeOptions = useMemo(() => {
-    const counts = new Map(Object.entries(statsData?.callees ?? {}))
+    const counts = new Map(Object.entries(facetData?.callees ?? {}))
     for (const number of callees) if (!counts.has(number)) counts.set(number, 0)
     return [...counts.entries()]
       .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
       .map(([value]) => ({ value, label: value }))
-  }, [statsData?.callees, callees])
+  }, [facetData?.callees, callees])
   const verdictOptions = [
     { value: '', label: t('callChain.allVerdicts') },
     ...['NORMAL', 'DEGRADED', 'NO_SERVICE', 'BACKOFFICE_ONLY', 'DATA_INCOMPLETE', 'IN_PROGRESS'].map(
@@ -315,9 +324,9 @@ function CallChainList() {
         </Button>
       </div>
 
-      {(stats.isError || list.isError || exportError != null) && (
+      {(stats.isError || facetStats.isError || list.isError || exportError != null) && (
         <p className="mb-4 text-xs text-muted-foreground">
-          {describeError(stats.error ?? list.error ?? exportError, t)}
+          {describeError(stats.error ?? facetStats.error ?? list.error ?? exportError, t)}
         </p>
       )}
 

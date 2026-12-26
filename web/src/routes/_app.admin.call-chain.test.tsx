@@ -171,6 +171,14 @@ function detailFor(path: string): CallChainDetail {
   return out
 }
 
+function lastUrl(app: ReturnType<typeof renderApp>, pathname: string): URL {
+  const match = [...app.backend.requests].reverse().find((request) => {
+    const url = new URL(request.path, 'http://x')
+    return url.pathname === pathname
+  })
+  return new URL(match!.path, 'http://x')
+}
+
 function backend() {
   return {
     handle: ({ path, method }: { path: string; method: string }) => {
@@ -242,9 +250,8 @@ describe('call-chain overview', () => {
 
     fireEvent.change(screen.getByLabelText('Verdict'), { target: { value: 'NO_SERVICE' } })
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
-      expect(url.pathname).toBe('/call-chain')
-      expect(url.searchParams.get('verdict')).toBe('NO_SERVICE')
+      expect(lastUrl(app, '/call-chain').searchParams.get('verdict')).toBe('NO_SERVICE')
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('verdict')).toBe('NO_SERVICE')
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Primary issues' }))
@@ -253,19 +260,26 @@ describe('call-chain overview', () => {
       name: 'AI opening finished, user heard nothing',
     }))
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      const url = lastUrl(app, '/call-chain')
       expect(url.searchParams.getAll('primaryIssueCodes'))
         .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING'])
       expect(url.searchParams.get('primaryIssueCode')).toBeNull()
+      const statsUrl = lastUrl(app, '/call-chain/stats')
+      expect(statsUrl.searchParams.getAll('primaryIssueCodes'))
+        .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING'])
+      expect(statsUrl.searchParams.get('verdict')).toBe('NO_SERVICE')
     })
 
     fireEvent.change(screen.getByPlaceholderText('Caller, callee or call ID'), {
       target: { value: callId },
     })
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      const url = lastUrl(app, '/call-chain')
       expect(url.searchParams.get('callId')).toBe(callId)
       expect(url.searchParams.get('number')).toBeNull()
+      const statsUrl = lastUrl(app, '/call-chain/stats')
+      expect(statsUrl.searchParams.get('callId')).toBe(callId)
+      expect(statsUrl.searchParams.get('number')).toBeNull()
     })
   })
 
@@ -283,8 +297,10 @@ describe('call-chain overview', () => {
       name: 'Upstream SIP / switch failure',
     }))
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      const url = lastUrl(app, '/call-chain')
       expect(url.searchParams.getAll('primaryIssueCodes'))
+        .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING', 'SIP_UPSTREAM_FAILURE'])
+      expect(lastUrl(app, '/call-chain/stats').searchParams.getAll('primaryIssueCodes'))
         .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING', 'SIP_UPSTREAM_FAILURE'])
     })
     expect(screen.getByLabelText('Primary issue')).toHaveTextContent('2 selected')
@@ -298,19 +314,22 @@ describe('call-chain overview', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: '2123' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '3501' }))
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
-      expect(url.pathname).toBe('/call-chain')
+      const url = lastUrl(app, '/call-chain')
       expect(url.searchParams.getAll('callers')).toEqual(['2123', '3501'])
+      expect(lastUrl(app, '/call-chain/stats').searchParams.getAll('callers'))
+        .toEqual(['2123', '3501'])
     })
 
     fireEvent.click(screen.getByLabelText('Callee'))
     fireEvent.click(await screen.findByRole('checkbox', { name: '8003' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '8004' }))
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
-      expect(url.pathname).toBe('/call-chain')
+      const url = lastUrl(app, '/call-chain')
       expect(url.searchParams.getAll('callers')).toEqual(['2123', '3501'])
       expect(url.searchParams.getAll('callees')).toEqual(['8003', '8004'])
+      const statsUrl = lastUrl(app, '/call-chain/stats')
+      expect(statsUrl.searchParams.getAll('callers')).toEqual(['2123', '3501'])
+      expect(statsUrl.searchParams.getAll('callees')).toEqual(['8003', '8004'])
     })
   })
 

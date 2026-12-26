@@ -19,6 +19,9 @@ export type CallChainStats = components['schemas']['CallChainStats']
 /** The query of GET /call-chain, as the contract declares it. */
 export type CallChainFilter = NonNullable<operations['listCallChain']['parameters']['query']>
 
+/** The query of GET /call-chain/stats: the same filters without pagination. */
+export type CallChainStatsFilter = NonNullable<operations['getCallChainStats']['parameters']['query']>
+
 export type CallChainWindow = 'today' | '24h' | '7d' | '30d'
 
 function query(params: Record<string, string | number | boolean | string[] | undefined>): string {
@@ -60,8 +63,8 @@ export type CallChainDetailOptions = {
 export const callChainApi = {
   list: (filter: CallChainFilter) =>
     request<CallChainList>(`/call-chain${query({ ...filter })}`),
-  stats: (from?: string, to?: string) =>
-    request<CallChainStats>(`/call-chain/stats${query({ from, to })}`),
+  stats: (filter: CallChainStatsFilter) =>
+    request<CallChainStats>(`/call-chain/stats${query({ ...filter })}`),
   detail: (callId: string, options: CallChainDetailOptions = {}) =>
     request<CallChainDetail>(`/call-chain/${callId}${query({
       includeEvents: options.includeEvents,
@@ -79,10 +82,10 @@ export function useCallChainList(filter: CallChainFilter) {
   })
 }
 
-export function useCallChainStats(from?: string, to?: string) {
+export function useCallChainStats(filter: CallChainStatsFilter) {
   return useQuery({
-    queryKey: [...CALL_CHAIN_KEY, 'stats', from, to],
-    queryFn: () => callChainApi.stats(from, to),
+    queryKey: [...CALL_CHAIN_KEY, 'stats', filter],
+    queryFn: () => callChainApi.stats(filter),
     placeholderData: (previous) => previous,
   })
 }
