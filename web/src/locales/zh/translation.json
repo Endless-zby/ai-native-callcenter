@@ -753,7 +753,7 @@
       "AI_MODEL_TPM_LIMIT": "模型TPM超过阈值",
       "AI_TOOL_FAILED": "工具执行失败",
       "AI_TOOL_GUARD_REFUSAL": "工具调用被保护拒绝",
-      "AI_UNBACKED_CLAIM": "声称办理但未调用工具",
+      "AI_UNBACKED_CLAIM": "声称办理但未调用工具(不一定准确，请人工核实)",
       "SIP_UPSTREAM_FAILURE": "上游 SIP/交换机异常结束",
       "SIP_UPSTREAM_RELEASE": "上游 SIP/交换机结束原因",
       "QUEUE_NO_OFFER": "转人工无人接听",

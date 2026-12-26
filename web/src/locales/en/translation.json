@@ -758,7 +758,7 @@
       "AI_MODEL_TPM_LIMIT": "Model TPM exceeds threshold",
       "AI_TOOL_FAILED": "Tool failed",
       "AI_TOOL_GUARD_REFUSAL": "Tool call refused by guard",
-      "AI_UNBACKED_CLAIM": "Claim without a tool call",
+      "AI_UNBACKED_CLAIM": "Claim without a tool call (may be inaccurate, verify manually)",
       "SIP_UPSTREAM_FAILURE": "Upstream SIP / switch failure",
       "SIP_UPSTREAM_RELEASE": "Upstream SIP / switch release",
       "QUEUE_NO_OFFER": "Transfer never offered",

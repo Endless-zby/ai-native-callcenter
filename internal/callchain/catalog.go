@@ -61,7 +61,7 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "14"
+	RuleVersion = "15"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
@@ -173,7 +173,7 @@ var catalog = map[string]Definition{
 		UserImpact: ImpactExperience, ProblemDomain: DomainFlowTool, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeAIUnbackedClaim: {
-		Code: CodeAIUnbackedClaim, Title: "机器人声称已办理但未调用工具",
+		Code: CodeAIUnbackedClaim, Title: "机器人声称办理但未调用工具(不一定准确，请人工核实)",
 		Category: "AI", Stage: StageAI, Source: "AICC", Severity: SeverityWarn,
 		UserImpact: ImpactExperience, ProblemDomain: DomainFlowTool, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
