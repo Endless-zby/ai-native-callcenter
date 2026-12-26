@@ -595,6 +595,49 @@ func TestBuildSummaryDistinguishesCDROnlyDataFromANormalCall(t *testing.T) {
 	}
 }
 
+func TestBuildSummaryIgnoresCallbackMessageValidationFailure(t *testing.T) {
+	base := time.Date(2026, 12, 26, 4, 53, 44, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 10, 0)
+	events := []Event{
+		testEvent(EventCallInvited, StageCall, base, nil),
+		testEvent(EventCallbackReconcile, StagePostCall, base.Add(9*time.Second),
+			map[string]any{"error": `callback message contains unsupported number "88888"`, "attempt": 1}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if len(anomalies) != 0 {
+		t.Fatalf("anomalies = %v, want none", anomalyCodes(anomalies))
+	}
+	if summary.Verdict != VerdictNormal || summary.PrimaryIssueCode != "" {
+		t.Fatalf("verdict/primary = %s/%q, want %s/empty",
+			summary.Verdict, summary.PrimaryIssueCode, VerdictNormal)
+	}
+	if summary.EventCount != 1 {
+		t.Fatalf("event count = %d, want 1 (validation failure excluded)", summary.EventCount)
+	}
+	stale := Anomaly{Code: CodeCallbackReconcileFailed,
+		Evidence: map[string]any{"error": `callback message contains unsupported number "88888"`}}
+	if !IsIgnoredAnomaly(stale) {
+		t.Fatal("stale callback validation anomaly was not ignored")
+	}
+}
+
+func TestBuildSummaryKeepsATextModelCallbackFailure(t *testing.T) {
+	base := time.Date(2026, 12, 26, 4, 53, 44, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 10, 0)
+	events := []Event{
+		testEvent(EventCallInvited, StageCall, base, nil),
+		testEvent(EventCallbackReconcile, StagePostCall, base.Add(9*time.Second),
+			map[string]any{"error": "text model: context deadline exceeded", "attempt": 1}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if !hasAnomaly(anomalies, CodeCallbackReconcileFailed) {
+		t.Fatalf("anomalies = %v, want %s", anomalyCodes(anomalies), CodeCallbackReconcileFailed)
+	}
+	if summary.Verdict != VerdictBackofficeOnly {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictBackofficeOnly)
+	}
+}
+
 func TestBuildSummaryLeavesAHealthyCallNormal(t *testing.T) {
 	base := time.Date(2026, 12, 23, 9, 6, 0, 0, time.UTC)
 	cdr := testCDR(testCallID(), base, 10, 0)

@@ -79,6 +79,9 @@ func (s *Server) GetCallChain(w http.ResponseWriter, r *http.Request, callID uui
 		}
 		outEvents = make([]api.CallChainEvent, 0, len(events))
 		for _, event := range events {
+			if callchain.IsIgnoredEvent(event) {
+				continue
+			}
 			outEvents = append(outEvents, apiCallChainEvent(event))
 		}
 	}
@@ -90,6 +93,9 @@ func (s *Server) GetCallChain(w http.ResponseWriter, r *http.Request, callID uui
 	}
 	outAnomalies := make([]api.CallChainAnomaly, 0, len(anomalies))
 	for _, anomaly := range anomalies {
+		if callchain.IsIgnoredAnomaly(anomaly) {
+			continue
+		}
 		outAnomalies = append(outAnomalies, apiCallChainAnomaly(anomaly))
 	}
 	var portFlow *api.CallChainPortFlow

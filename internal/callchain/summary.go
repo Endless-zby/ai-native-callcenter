@@ -22,7 +22,14 @@ const (
 // one, and the queue journey into the single row the dashboard searches. It
 // also returns the newly derived anomaly set; callers persist both together.
 func BuildSummary(callID uuid.UUID, events []Event, cdr *CDR, queueEvents []QueueEvent) (Summary, []Anomaly) {
-	events = append([]Event(nil), events...)
+	filtered := make([]Event, 0, len(events))
+	for _, event := range events {
+		if IsIgnoredEvent(event) {
+			continue
+		}
+		filtered = append(filtered, event)
+	}
+	events = filtered
 	sort.SliceStable(events, func(i, j int) bool {
 		if !events[i].OccurredAt.Equal(events[j].OccurredAt) {
 			return events[i].OccurredAt.Before(events[j].OccurredAt)
