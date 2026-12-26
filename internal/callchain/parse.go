@@ -13,6 +13,11 @@ import (
 	"github.com/google/uuid"
 )
 
+// silenceClosingMessage is the flow engine's WARN when its built-in NO_INPUT
+// fallback moves a call to the closing target. The caller hears the goodbye and
+// the call ends normally, so the line becomes a named event, never an anomaly.
+const silenceClosingMessage = "phase declares no NO_INPUT rule; closing the call after repeated silence"
+
 // ParseLogLine maps one AICC JSON log line to one high-signal chain event.
 // Debug and routine provider traffic returns false. A call-scoped WARN/ERROR
 // that has no dedicated mapping still returns an AICC_WARNING/AICC_ERROR event
@@ -422,6 +427,14 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.Stage = StageAI
 		event.SourceRole, event.TargetRole = "AI_UAS", "CALLER"
 		event.Transport = "RTP"
+	case silenceClosingMessage:
+		event.Code = EventSilenceClosing
+		event.Stage = StageHangup
+		event.SourceRole, event.TargetRole = "AICC", "CALL"
+		event.Attributes["message"] = msg
+		event.Attributes["node"] = valueString(record["node"])
+		event.Attributes["count"] = valueInt(record["count"])
+		event.Attributes["target"] = valueString(record["target"])
 	case "model interaction content":
 		return mapModelInteraction(event, record)
 	default:

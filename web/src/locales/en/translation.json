@@ -820,6 +820,7 @@
       "BOT_GOODBYE_WITHOUT_TOOL": "Goodbye without tool",
       "BOT_GOODBYE_GRACE_HANGUP": "Hangup after goodbye",
       "DEAD_AIR": "Dead air",
+      "SILENCE_CLOSING": "Closing after repeated silence",
       "AICC_WARNING": "AICC warning",
       "AICC_ERROR": "AICC error",
       "WORKFLOW_DECISION": "Workflow decision"

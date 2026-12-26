@@ -534,9 +534,15 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 					"error":   attrString(event, "error"),
 				})
 		case EventAICWarning:
-			if isModelQuotaWarning(attrString(event, "message")) {
+			message := attrString(event, "message")
+			// Older stored events predate the named SILENCE_CLOSING event; the
+			// fallback is a normal ending, so neither form is an anomaly.
+			if message == silenceClosingMessage {
+				continue
+			}
+			if isModelQuotaWarning(message) {
 				addTPM(event.OccurredAt, event)
-			} else if attrString(event, "message") == "media never started" {
+			} else if message == "media never started" {
 				add(CodeMediaNeverStarted, event.OccurredAt,
 					"AI 30秒听不到话机声音",
 					map[string]any{"message": attrString(event, "message")})

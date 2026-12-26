@@ -411,6 +411,29 @@ func TestBuildSummaryKeepsANonQuotaModelStartFailureUnclassified(t *testing.T) {
 	}
 }
 
+func TestBuildSummaryDoesNotFlagTheRepeatedSilenceClosing(t *testing.T) {
+	base := time.Date(2026, 12, 26, 4, 12, 34, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 71, 0)
+	events := []Event{
+		testEvent(EventFirstMedia, StageMedia, base, map[string]any{"answerToFirstMediaMs": 160}),
+		testEvent(EventDeadAir, StageAI, base.Add(54*time.Second), nil),
+		// Summaries rebuilt from logs stored before the named event still carry
+		// the generic warning; neither form may become an anomaly.
+		testEvent(EventAICWarning, StageCall, base.Add(66*time.Second),
+			map[string]any{"message": silenceClosingMessage}),
+		testEvent(EventSilenceClosing, StageHangup, base.Add(66*time.Second), nil),
+		testEvent(EventAIBYESSent, StageHangup, base.Add(71*time.Second), nil),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if len(anomalies) != 0 || summary.AbnormalCount != 0 || summary.WarnCount != 0 {
+		t.Fatalf("anomalies = %+v (counts %d/%d), want none",
+			anomalies, summary.AbnormalCount, summary.WarnCount)
+	}
+	if summary.Verdict != VerdictNormal {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNormal)
+	}
+}
+
 func TestBuildSummaryNamesQwenThrottlingAsTPM(t *testing.T) {
 	base := time.Date(2026, 12, 25, 4, 6, 34, 0, time.UTC)
 	cdr := testCDR(testCallID(), base, 0, 1)

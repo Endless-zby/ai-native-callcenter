@@ -815,6 +815,7 @@
       "BOT_GOODBYE_WITHOUT_TOOL": "无工具告别",
       "BOT_GOODBYE_GRACE_HANGUP": "告别后挂断",
       "DEAD_AIR": "静默提示",
+      "SILENCE_CLOSING": "连续静音后结束通话",
       "AICC_WARNING": "AICC 警告",
       "AICC_ERROR": "AICC 错误",
       "WORKFLOW_DECISION": "流程判定"

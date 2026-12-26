@@ -75,6 +75,7 @@ const (
 	EventGoodbyeWithoutTool   = "BOT_GOODBYE_WITHOUT_TOOL"
 	EventGoodbyeGraceHangup   = "BOT_GOODBYE_GRACE_HANGUP"
 	EventDeadAir              = "DEAD_AIR"
+	EventSilenceClosing       = "SILENCE_CLOSING"
 	EventAICWarning           = "AICC_WARNING"
 	EventAICError             = "AICC_ERROR"
 	EventWorkflowDecision     = "WORKFLOW_DECISION"
