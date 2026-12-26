@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -27,7 +28,6 @@ import (
 )
 
 const (
-	textModelEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 	textModelName     = "deepseek-v4.1-flash"
 	defaultPoll       = 5 * time.Second
 	defaultTimeout    = 2 * time.Minute
@@ -37,6 +37,30 @@ const (
 
 // ModelName is the text model used by reconstruction.
 func ModelName() string { return textModelName }
+
+// textModelBase resolves the Chat Completions base from the selected model
+// account. The account endpoint is the realtime URL used by the voice path;
+// textllm.ChatBase turns its host into the compatible-mode HTTP API. An empty
+// endpoint follows the model account's usual "use the deployment default".
+func textModelBase(account modelconfig.Account) (string, error) {
+	endpoint := strings.TrimSpace(account.Endpoint)
+	if endpoint == "" {
+		endpoint = provider.QwenProfile().Endpoint
+	}
+	base, err := textllm.ChatBase(endpoint)
+	if err != nil {
+		return "", fmt.Errorf("resolve text model endpoint for model account %s: %w", account.ID, err)
+	}
+	return base, nil
+}
+
+func textModelClient(account modelconfig.Account) (textllm.Client, error) {
+	base, err := textModelBase(account)
+	if err != nil {
+		return nil, err
+	}
+	return textllm.New(textllm.Config{Endpoint: base, Model: textModelName, APIKey: account.APIKey}, nil)
+}
 
 type Ledger interface {
 	EnqueueWorkOrderGeneration(context.Context, uuid.UUID) error
@@ -62,7 +86,7 @@ type Service struct {
 	wake        chan struct{}
 	wg          sync.WaitGroup
 	budget      int
-	newModel    func(string) (textllm.Client, error)
+	newModel    func(modelconfig.Account) (textllm.Client, error)
 	onGenerated func(uuid.UUID)
 }
 
@@ -73,11 +97,7 @@ func New(ledger Ledger, accounts Accounts, log *slog.Logger, onGenerated func(uu
 	return &Service{
 		ledger: ledger, accounts: accounts, log: log, workerID: newWorkerID(), onGenerated: onGenerated,
 		slots: make(chan struct{}, 2), wake: make(chan struct{}, 1), budget: defaultBudget,
-		newModel: func(apiKey string) (textllm.Client, error) {
-			return textllm.New(textllm.Config{
-				Endpoint: textModelEndpoint, Model: textModelName, APIKey: apiKey,
-			}, nil)
-		},
+		newModel: textModelClient,
 	}
 }
 
@@ -196,7 +216,7 @@ func (s *Service) reconstruct(ctx context.Context, claim store.WorkOrderGenerati
 	if err != nil {
 		return fmt.Errorf("read first enabled qwen model account: %w", err)
 	}
-	llm, err := s.newModel(account.APIKey)
+	llm, err := s.newModel(account)
 	if err != nil {
 		return fmt.Errorf("build text model: %w", err)
 	}

@@ -69,7 +69,7 @@ func (s *Service) DeliveryEligible(ctx context.Context, callID, flowID, revision
 	if err != nil {
 		return false, err
 	}
-	llm, err := textllm.New(textllm.Config{Endpoint: textModelEndpoint, Model: textModelName, APIKey: account.APIKey}, nil)
+	llm, err := textModelClient(account)
 	if err != nil {
 		return false, err
 	}
