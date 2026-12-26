@@ -164,6 +164,24 @@ func TestParseLogLineReadsTheFSCauseFromAPartyRelease(t *testing.T) {
 	}
 }
 
+func TestParseLogLineSkipsCallbackMessageValidationFailure(t *testing.T) {
+	_, ok := ParseLogLine("aicc-test.log", 20, logLine(t,
+		`"level":"ERROR","msg":"callback reconciliation failed","callId":"`+parserTestCallID+
+			`","attempt":1,"error":"callback message contains unsupported number \"88888\""`))
+	if ok {
+		t.Fatal("callback message validation failure was not skipped")
+	}
+}
+
+func TestParseLogLineKeepsATextModelFailure(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 21, logLine(t,
+		`"level":"ERROR","msg":"callback reconciliation failed","callId":"`+parserTestCallID+
+			`","attempt":1,"error":"text model: context deadline exceeded"`))
+	if !ok || event.Code != EventCallbackReconcile {
+		t.Fatalf("event = %s, ok = %v; want %s", event.Code, ok, EventCallbackReconcile)
+	}
+}
+
 func TestParseLogLineReadsRClawWorkOrderCountAndOldCallbackCount(t *testing.T) {
 	for name, fields := range map[string]string{
 		"new work-order log": `"level":"INFO","msg":"RClaw callback sync","callId":"` + parserTestCallID +

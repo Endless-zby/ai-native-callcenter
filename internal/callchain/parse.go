@@ -31,6 +31,10 @@ func ParseLogLine(file string, lineNo int, raw []byte) (Event, bool) {
 		return Event{}, false
 	}
 	msg := valueString(record["msg"])
+	if msg == "callback reconciliation failed" &&
+		isIgnoredCallbackReconcileError(valueString(record["error"])) {
+		return Event{}, false
+	}
 	level := strings.ToUpper(valueString(record["level"]))
 	event := Event{
 		CallID:     callID,
