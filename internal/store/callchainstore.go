@@ -461,6 +461,12 @@ func (s *CallChainStore) Stats(ctx context.Context, filter callchain.Filter) (ca
 	if err := s.groupAnomalies(ctx, where, args, "a.severity", stats.Severities); err != nil {
 		return stats, err
 	}
+	if err := s.store.Pool.QueryRow(ctx, `SELECT
+		count(*) FILTER (WHERE s.error_count > 0 AND s.verdict <> 'BACKOFFICE_ONLY'),
+		count(*) FILTER (WHERE s.warn_count > 0 AND s.error_count = 0 AND s.verdict <> 'BACKOFFICE_ONLY')
+		FROM call_chain_summary s`+where, args...).Scan(&stats.ErrorCalls, &stats.WarnCalls); err != nil {
+		return stats, err
+	}
 	return stats, nil
 }
 

@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useMemo, useRef, useState } from 'react'
@@ -33,8 +33,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function CallChainList() {
   const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [window, setWindow] = useState<CallChainWindow>('7d')
+  const [window, setWindow] = useState<CallChainWindow>('today')
   const [verdict, setVerdict] = useState('')
   const [issues, setIssues] = useState<string[]>([])
   const [search, setSearch] = useState('')
@@ -47,8 +48,7 @@ function CallChainList() {
 
   const filter = useMemo<CallChainFilter>(() => {
     const next: CallChainFilter = { from, to, limit: PAGE_SIZE, offset: page * PAGE_SIZE }
-    if (verdict === '__impact') next.hasUserImpact = true
-    else if (verdict) next.verdict = verdict
+    if (verdict) next.verdict = verdict
     if (issues.length > 0) next.primaryIssueCodes = issues
     if (searchText) {
       if (UUID.test(searchText)) next.callId = searchText
@@ -63,12 +63,10 @@ function CallChainList() {
   const total = list.data?.total ?? 0
   const statsData = stats.data
   const verdicts = statsData?.verdicts ?? {}
-  const noService = verdicts.NO_SERVICE ?? 0
-  const degraded = verdicts.DEGRADED ?? 0
-  const userImpact = noService + degraded
   const postCallErrors = verdicts.BACKOFFICE_ONLY ?? 0
+  const errorCalls = statsData?.errorCalls ?? 0
+  const warnCalls = statsData?.warnCalls ?? 0
   const calls = statsData?.total ?? 0
-  const impactBase = Math.max(calls - postCallErrors, 0)
   const issueRows = useMemo(
     () => distributionRows(statsData?.primaryIssues),
     [statsData?.primaryIssues],
@@ -87,7 +85,6 @@ function CallChainList() {
   }, [issueRows, issues, t])
   const verdictOptions = [
     { value: '', label: t('callChain.allVerdicts') },
-    { value: '__impact', label: t('callChain.userImpactFilter') },
     ...['NORMAL', 'DEGRADED', 'NO_SERVICE', 'BACKOFFICE_ONLY', 'DATA_INCOMPLETE', 'IN_PROGRESS'].map(
       (value) => ({
         value,
@@ -271,22 +268,27 @@ function CallChainList() {
         </p>
       )}
 
-      <div className="mb-4 grid grid-cols-5 gap-4">
+      <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label={t('callChain.totalCalls')}
           value={statsData ? calls : '—'}
           note={t('callChain.inWindow')}
         />
         <KpiCard
-          label={t('callChain.userImpact')}
-          value={impactBase > 0 ? `${Math.round((userImpact / impactBase) * 100)}%` : '—'}
-          note={t('callChain.userImpactNote', { noService, degraded })}
-          tone={userImpact > 0 ? '--state-breach' : undefined}
+          label={t('callChain.errorCalls')}
+          value={calls > 0 ? `${Math.round((errorCalls / calls) * 100)}%` : '—'}
+          note={t('callChain.errorCallsNote', { count: errorCalls })}
+          tone={errorCalls > 0 ? '--state-breach' : undefined}
         />
         <KpiCard
           label={t('callChain.postCallErrors')}
           value={calls > 0 ? `${Math.round((postCallErrors / calls) * 100)}%` : '—'}
           note={t('callChain.postCallErrorsNote', { count: postCallErrors })}
+        />
+        <KpiCard
+          label={t('callChain.warnCalls')}
+          value={calls > 0 ? `${Math.round((warnCalls / calls) * 100)}%` : '—'}
+          note={t('callChain.warnCallsNote', { count: warnCalls })}
         />
         <KpiCard
           label={t('callChain.firstMediaP95')}
@@ -316,6 +318,8 @@ function CallChainList() {
           unitKey="calls"
           onSelect={toggleIssue}
           selectedKeys={issues}
+          collapsible
+          defaultOpen={false}
         />
         <DistributionCard
           title={t('callChain.anomalyCategories')}
@@ -348,13 +352,21 @@ function CallChainList() {
           {rows.map((row) => {
             const started = row.startedAt ? new Date(row.startedAt) : null
             return (
-              <Tr key={row.callId}>
+              <Tr
+                key={row.callId}
+                className="cursor-pointer"
+                onClick={() => void navigate({
+                  to: '/admin/call-chain/$callId',
+                  params: { callId: row.callId },
+                })}
+              >
                 <Td className="tabular">
                   <Link
                     to="/admin/call-chain/$callId"
                     params={{ callId: row.callId }}
                     className="text-foreground hover:text-primary"
                     title={row.callId}
+                    onClick={(event) => event.stopPropagation()}
                   >
                     {started ? timeFormat.format(started) : '—'}
                   </Link>

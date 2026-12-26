@@ -54,6 +54,8 @@ const stats: CallChainStats = {
   hangupParties: { CALLER: 1 },
   primaryIssues: { MEDIA_NO_INBOUND_BEFORE_OPENING: 1 },
   anomalyCategories: { MEDIA: 1 },
+  errorCalls: 1,
+  warnCalls: 0,
   avgFirstMediaMs: 7204,
   p95FirstMediaMs: 7204,
   avgFirstModelMs: 3831,

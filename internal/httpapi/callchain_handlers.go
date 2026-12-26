@@ -264,6 +264,8 @@ func apiCallChainStats(stats callchain.Stats) api.CallChainStats {
 		AnomalyCategories: callChainIntMapPtr(stats.AnomalyCategories),
 		AnomalyCodes:      callChainIntMapPtr(stats.AnomalyCodes),
 		Severities:        callChainIntMapPtr(stats.Severities),
+		ErrorCalls:        callChainIntPtr(stats.ErrorCalls),
+		WarnCalls:         callChainIntPtr(stats.WarnCalls),
 		AvgFirstMediaMs:   callChainFloat32Ptr(stats.AvgFirstMediaMs),
 		P95FirstMediaMs:   callChainFloat32Ptr(stats.P95FirstMediaMs),
 		AvgFirstModelMs:   callChainFloat32Ptr(stats.AvgFirstModelMs),
@@ -275,6 +277,8 @@ func apiCallChainStats(stats callchain.Stats) api.CallChainStats {
 		AvgTotalSec:       callChainFloat32Ptr(stats.AvgTotalSec),
 	}
 }
+
+func callChainIntPtr(value int) *int { return &value }
 
 func callChainStringPtr(value string) *string { return &value }
 

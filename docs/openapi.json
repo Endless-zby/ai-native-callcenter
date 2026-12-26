@@ -15043,6 +15043,12 @@
               "type": "integer"
             }
           },
+          "errorCalls": {
+            "type": "integer"
+          },
+          "warnCalls": {
+            "type": "integer"
+          },
           "avgFirstMediaMs": {
             "type": "number"
           },

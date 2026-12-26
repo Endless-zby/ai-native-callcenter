@@ -2617,6 +2617,7 @@ type CallChainStats struct {
 	AvgQueueWaitSec   *float32        `json:"avgQueueWaitSec,omitempty"`
 	AvgTalkSec        *float32        `json:"avgTalkSec,omitempty"`
 	AvgTotalSec       *float32        `json:"avgTotalSec,omitempty"`
+	ErrorCalls        *int            `json:"errorCalls,omitempty"`
 	HangupParties     *map[string]int `json:"hangupParties,omitempty"`
 	Outcomes          *map[string]int `json:"outcomes,omitempty"`
 	P95FirstMediaMs   *float32        `json:"p95FirstMediaMs,omitempty"`
@@ -2626,6 +2627,7 @@ type CallChainStats struct {
 	Severities        *map[string]int `json:"severities,omitempty"`
 	Total             int             `json:"total"`
 	Verdicts          *map[string]int `json:"verdicts,omitempty"`
+	WarnCalls         *int            `json:"warnCalls,omitempty"`
 }
 
 // CallChainSummary One call's persisted diagnosis row. Optional fields are omitted when the evidence is unavailable; primaryIssueText is the human-readable conclusion.

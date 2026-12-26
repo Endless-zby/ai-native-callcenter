@@ -4370,6 +4370,8 @@ export interface components {
             severities?: {
                 [key: string]: number;
             };
+            errorCalls?: number;
+            warnCalls?: number;
             avgFirstMediaMs?: number;
             p95FirstMediaMs?: number;
             avgFirstModelMs?: number;

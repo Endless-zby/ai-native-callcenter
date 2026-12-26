@@ -102,11 +102,12 @@ export function useCallChain(callId: string) {
   })
 }
 
-/** The slow viewer-backed link-port table, loaded after the diagnosis is visible. */
-export function useCallChainPortFlow(callId: string) {
+/** The slow viewer-backed link-port table, fetched only after the operator expands the section. */
+export function useCallChainPortFlow(callId: string, enabled: boolean) {
   return useQuery({
     queryKey: [...CALL_CHAIN_KEY, 'detail', callId, 'portFlow'],
     queryFn: () => callChainApi.detail(callId, { includeEvents: false, includePortFlow: true }),
+    enabled,
     retry: retryCallChainDetail,
   })
 }

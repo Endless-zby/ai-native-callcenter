@@ -270,7 +270,13 @@ type Stats struct {
 	AnomalyCategories map[string]int
 	AnomalyCodes      map[string]int
 	Severities        map[string]int
-	AvgFirstMediaMs   *float64
+	// ErrorCalls and WarnCalls count calls, not anomaly rows: a call with any
+	// user-facing error goes to ErrorCalls (and not WarnCalls), a call whose
+	// only user-facing anomalies are warnings goes to WarnCalls. Calls whose
+	// only anomalies are post-call/backoffice are counted by their verdict.
+	ErrorCalls      int
+	WarnCalls       int
+	AvgFirstMediaMs *float64
 	P95FirstMediaMs   *float64
 	AvgFirstModelMs   *float64
 	P95FirstModelMs   *float64
