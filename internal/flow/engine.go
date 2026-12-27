@@ -42,12 +42,8 @@ type Engine struct {
 	isCallerAwaitingReply bool
 	// isToolReplyNext records that the last completed turn made a tool call,
 	// so the next one answers the tool's result rather than the caller.
-	isToolReplyNext bool
-	// blockedCorrections counts explicit corrections since the last tool result.
-	// A successful or failed tool call is still observable progress for this
-	// conversational backstop, so either one starts a fresh attempt.
-	blockedCorrections     int
-	blockedNoToolTurns     int
+	isToolReplyNext        bool
+	blocked                blockedProgress
 	lastTransitionAnnounce string
 
 	// isInToolBatch is set between BeginToolBatch and EndToolBatch: the tool
@@ -323,8 +319,7 @@ func (e *Engine) OnToolResult(tool string, args, result map[string]any) string {
 	// is over, and whatever the caller said before the tool call has had its
 	// answer (see OnBotTurnDone).
 	e.resetTurnsWithoutTool()
-	e.blockedCorrections = 0
-	e.blockedNoToolTurns = 0
+	e.blocked = blockedProgress{}
 	e.isCallerAwaitingReply = false
 	e.slots["noInput.count"] = 0
 
@@ -443,25 +438,8 @@ func (e *Engine) OnCallerSpoke(transcript string) (string, string) {
 		return "", ""
 	}
 	if blocked := e.spec.Global.BlockedHandling; blocked != nil && e.current.id != blocked.Target {
-		lower := strings.ToLower(transcript)
-		if containsAny(lower, blocked.FrustrationMarkers) {
-			return e.enterBlockedHandling(blocked, transcript)
-		}
-		if containsAny(lower, blocked.CorrectionMarkers) {
-			e.blockedCorrections++
-		} else {
-			e.blockedCorrections = 0
-		}
-		correctionLimit := blocked.CorrectionLimit
-		if correctionLimit <= 0 {
-			correctionLimit = 2
-		}
-		stalledReplyLimit := blocked.StalledReplyLimit
-		if stalledReplyLimit <= 0 {
-			stalledReplyLimit = 2
-		}
-		if e.blockedCorrections >= correctionLimit ||
-			(e.blockedNoToolTurns >= stalledReplyLimit && containsAny(lower, blocked.RepeatMarkers)) {
+		if reason := e.blocked.observe(blocked, transcript); reason != "" {
+			e.log.Info("offering help after a blocked exchange", "node", e.current.id, "reason", reason)
 			return e.enterBlockedHandling(blocked, transcript)
 		}
 	}
@@ -478,8 +456,7 @@ func (e *Engine) enterBlockedHandling(blocked *BlockedHandling, transcript strin
 	subject := blockedSubject(transcript)
 	e.slots[blocked.SubjectSlot] = subject
 	e.slots["supportFallbackOfferMade"] = "true"
-	e.blockedCorrections = 0
-	e.blockedNoToolTurns = 0
+	e.blocked = blockedProgress{}
 	e.lastTransitionAnnounce = blocked.Announce.For(e.lang)
 	return e.enter(blocked.Target), e.lastTransitionAnnounce
 }
@@ -554,8 +531,8 @@ func (e *Engine) OnBotTurnDone(isToolCall, isInterrupted bool) bool {
 		e.isCallerAwaitingReply = false
 	case e.isCallerAwaitingReply:
 		e.isCallerAwaitingReply = false
-		if !e.current.IsTerminal {
-			e.blockedNoToolTurns++
+		if blocked := e.spec.Global.BlockedHandling; blocked != nil && !e.current.IsTerminal && e.current.id != blocked.Target {
+			e.blocked.replied()
 		}
 		if !e.current.IsTerminal && e.spec.Global.MaxTurnsWithoutTool > 0 {
 			e.turnsWithoutTool++
