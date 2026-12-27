@@ -211,3 +211,33 @@ func recordTurnUnanswered(log *slog.Logger, providerName string, waitMs int64, r
 	log.Info("caller turn went unanswered",
 		"waitMs", waitMs, "reason", reason, "provider", providerName)
 }
+
+// vadSpeechEndEnergyThreshold is the mean-square level (linear PCM16, as
+// media.Law.MeanSquare reads it) above which an uplink frame counts as the
+// caller still speaking. About -40 dBFS RMS: above typical line noise and
+// below speech. It dates the caller's last voiced frame for
+// aicc_vad_speech_end_lag_ms and never alters audio or a VAD decision.
+const vadSpeechEndEnergyThreshold = 100_000
+
+// vadSpeechEndMaxLagMs is the longest gap between the last voiced uplink
+// frame and speech_stopped recorded as a sample. A longer gap means the event
+// did not follow that speech (a noise-triggered stop, a stale timestamp) and
+// is dropped.
+const vadSpeechEndMaxLagMs = 10_000
+
+// recordSpeechEndLag publishes how long after the caller's last voiced uplink
+// frame the provider reported speech_stopped. It consumes the timestamp, so
+// one stretch of speech yields at most one sample; nothing is recorded when no
+// voiced frame was sent since the last stop or the gap is out of range.
+func (s *Session) recordSpeechEndLag() {
+	last := s.lastNonSilentUplinkNano.Swap(0)
+	if last == 0 {
+		return
+	}
+	lagMs := s.vadLagNow().Sub(time.Unix(0, last)).Milliseconds()
+	if lagMs < 0 || lagMs > vadSpeechEndMaxLagMs {
+		return
+	}
+	obs.RecordVADSpeechEndLag(s.providerName, lagMs)
+	s.log.Info("vad speech end lag", "lagMs", lagMs, "provider", s.providerName)
+}

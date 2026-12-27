@@ -331,6 +331,8 @@ func (s *Session) actOnStop(u *utterance) {
 
 // onSpeechStopped handles the provider reporting the end of an utterance.
 func (s *Session) onSpeechStopped(itemID string) {
+	// Measured on arrival, before any hold or cap can delay the turn timer.
+	s.recordSpeechEndLag()
 	s.noteCallerStopped(itemID)
 	if !s.isHolding() {
 		s.mu.Lock()

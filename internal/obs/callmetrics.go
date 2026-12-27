@@ -24,6 +24,7 @@ import (
 // prefix.
 var (
 	turnLatency        metric.Int64Histogram
+	vadSpeechEndLag    metric.Int64Histogram
 	callsActive        metric.Int64UpDownCounter
 	rtpLateTicks       metric.Int64Counter
 	rtpFramesSent      metric.Int64Counter
@@ -116,6 +117,19 @@ func init() {
 		metric.WithUnit("ms"),
 		metric.WithExplicitBucketBoundaries(100, 200, 300, 400, 500, 700, 900,
 			1200, 1600, 2000, 3000, 5000),
+	)
+	// The other half of the caller's wait: from the last uplink frame that
+	// still carried speech to the provider reporting speech_stopped. It
+	// includes the provider's VAD silence hold, the network round trip and the
+	// uplink clock's slot jitter, and is measurement only.
+	vadSpeechEndLag, _ = meter.Int64Histogram("aicc_vad_speech_end_lag_ms",
+		metric.WithDescription("Per caller utterance: the last non-silent uplink frame "+
+			"sent to the provider to receiving speech_stopped, in milliseconds, by "+
+			"provider. Includes the VAD's silence hold, network round trip and uplink "+
+			"clock jitter. Measurement only; audio and VAD decisions are untouched."),
+		metric.WithUnit("ms"),
+		metric.WithExplicitBucketBoundaries(100, 200, 300, 400, 500, 600, 700, 800,
+			1000, 1500, 2000, 3000),
 	)
 	callsActive, _ = meter.Int64UpDownCounter("aicc_calls_active",
 		metric.WithDescription("Calls currently up. SWITCH counts every call the switch "+
@@ -456,6 +470,18 @@ func RecordTurnLatency(provider string, ms int64) {
 		return
 	}
 	turnLatency.Record(context.Background(), ms,
+		metric.WithAttributes(attribute.String("provider", provider)))
+}
+
+// RecordVADSpeechEndLag publishes how long after the caller's last non-silent
+// uplink frame the provider reported speech_stopped. It complements
+// RecordTurnLatency, which starts at speech_stopped and excludes the VAD's
+// silence hold.
+func RecordVADSpeechEndLag(provider string, ms int64) {
+	if vadSpeechEndLag == nil || ms < 0 {
+		return
+	}
+	vadSpeechEndLag.Record(context.Background(), ms,
 		metric.WithAttributes(attribute.String("provider", provider)))
 }
 
