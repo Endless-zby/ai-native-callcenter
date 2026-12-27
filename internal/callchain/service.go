@@ -313,6 +313,12 @@ func (s *Service) rebuild(ctx context.Context, callID uuid.UUID) error {
 	if cdrPtr == nil && len(events) == 0 {
 		return nil
 	}
+	events, changed := markPostCallEvents(events, cdrPtr)
+	if len(changed) > 0 {
+		if err := s.store.IngestEvents(ctx, changed); err != nil {
+			return err
+		}
+	}
 	summary, anomalies := BuildSummary(callID, events, cdrPtr, queueEvents)
 	return s.store.SaveResult(ctx, summary, anomalies)
 }

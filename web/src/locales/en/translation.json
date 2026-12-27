@@ -771,7 +771,9 @@
       "CALL_MAX_DURATION": "Maximum call duration",
       "SERVICE_RESTART_CALL_INTERRUPTED": "Call interrupted by service restart",
       "UNCLASSIFIED_WARNING": "Unclassified warning",
-      "UNCLASSIFIED_ERROR": "Unclassified error"
+      "UNCLASSIFIED_ERROR": "Unclassified error",
+      "POST_CALL_WARNING": "Post-call warning",
+      "POST_CALL_ERROR": "Post-call error"
     },
     "events": {
       "CALL_INVITED": "Call invited",

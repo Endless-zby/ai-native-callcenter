@@ -93,6 +93,8 @@ const (
 	CodeServiceRestartCallInterrupted = "SERVICE_RESTART_CALL_INTERRUPTED"
 	CodeUnclassifiedWarning           = "UNCLASSIFIED_WARNING"
 	CodeUnclassifiedError             = "UNCLASSIFIED_ERROR"
+	CodePostCallWarning               = "POST_CALL_WARNING"
+	CodePostCallError                 = "POST_CALL_ERROR"
 )
 
 // Definition is one row of the anomaly catalog. The importer and the UI both
@@ -241,6 +243,16 @@ var catalog = map[string]Definition{
 		Code: CodeUnclassifiedError, Title: "未分类 AICC 错误",
 		Category: "SYSTEM", Stage: StageCall, Source: "AICC", Severity: SeverityError,
 		UserImpact: ImpactBackoffice, ProblemDomain: DomainSystem, Confidence: "LOW", RuleVersion: RuleVersion,
+	},
+	CodePostCallWarning: {
+		Code: CodePostCallWarning, Title: "通话后警告",
+		Category: "POST_CALL", Stage: StagePostCall, Source: "AICC", Severity: SeverityWarn,
+		UserImpact: ImpactBackoffice, ProblemDomain: DomainPostCall, Confidence: "LOW", RuleVersion: RuleVersion,
+	},
+	CodePostCallError: {
+		Code: CodePostCallError, Title: "通话后错误",
+		Category: "POST_CALL", Stage: StagePostCall, Source: "AICC", Severity: SeverityError,
+		UserImpact: ImpactBackoffice, ProblemDomain: DomainPostCall, Confidence: "LOW", RuleVersion: RuleVersion,
 	},
 }
 

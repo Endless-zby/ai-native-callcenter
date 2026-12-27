@@ -36,6 +36,7 @@ func BuildSummary(callID uuid.UUID, events []Event, cdr *CDR, queueEvents []Queu
 		}
 		return events[i].Key < events[j].Key
 	})
+	events, _ = markPostCallEvents(events, cdr)
 	summary := Summary{CallID: callID, DataQuality: DataQualityNone}
 	applyCDR(&summary, cdr)
 	applyEvents(&summary, events, queueEvents)
@@ -554,7 +555,11 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 					"AI 30秒听不到话机声音",
 					map[string]any{"message": attrString(event, "message")})
 			} else {
-				add(CodeUnclassifiedWarning, event.OccurredAt,
+				code := CodeUnclassifiedWarning
+				if event.Stage == StagePostCall {
+					code = CodePostCallWarning
+				}
+				add(code, event.OccurredAt,
 					attrString(event, "message"), map[string]any{"message": attrString(event, "message")})
 			}
 		case EventAIModelTPMLimit:
@@ -566,7 +571,11 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 				(errorText == "" || isModelQuotaError(errorText)) {
 				addTPM(event.OccurredAt, event)
 			} else {
-				add(CodeUnclassifiedError, event.OccurredAt, message,
+				code := CodeUnclassifiedError
+				if event.Stage == StagePostCall {
+					code = CodePostCallError
+				}
+				add(code, event.OccurredAt, message,
 					map[string]any{"message": message})
 			}
 		}

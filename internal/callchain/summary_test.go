@@ -651,6 +651,71 @@ func TestBuildSummaryLeavesAHealthyCallNormal(t *testing.T) {
 	}
 }
 
+func TestBuildSummaryMarksPostCallWarningsAndErrorsAsPostCall(t *testing.T) {
+	base := time.Date(2026, 12, 26, 7, 0, 0, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 30, 0)
+	events := []Event{
+		testEvent(EventAICWarning, StageCall, base.Add(10*time.Second),
+			map[string]any{"message": "media went dead", "level": "WARN"}),
+		testEvent(EventAICWarning, StageCall, base.Add(40*time.Second),
+			map[string]any{"message": "removed explicitly refused callback requests", "level": "WARN"}),
+		testEvent(EventAICError, StageCall, base.Add(41*time.Second),
+			map[string]any{"message": "post-call transcription: failed", "level": "ERROR"}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	for _, code := range []string{CodePostCallWarning, CodePostCallError} {
+		var found *Anomaly
+		for i := range anomalies {
+			if anomalies[i].Code == code {
+				found = &anomalies[i]
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("anomalies = %v, want %s", anomalyCodes(anomalies), code)
+		}
+		if found.Category != "POST_CALL" || found.Stage != StagePostCall ||
+			found.UserImpact != ImpactBackoffice {
+			t.Fatalf("anomaly %s = category %q stage %q impact %q, want POST_CALL/POST_CALL/%s",
+				code, found.Category, found.Stage, found.UserImpact, ImpactBackoffice)
+		}
+	}
+	if !hasAnomaly(anomalies, CodeUnclassifiedWarning) {
+		t.Fatalf("call-phase warning was lost; codes = %v", anomalyCodes(anomalies))
+	}
+	if summary.PrimaryIssueCode != CodePostCallError || summary.PrimaryProblemStage != StagePostCall ||
+		summary.PrimaryProblemDomain != DomainPostCall {
+		t.Fatalf("primary = %q/%q/%q, want %s/%s/%s",
+			summary.PrimaryIssueCode, summary.PrimaryProblemStage, summary.PrimaryProblemDomain,
+			CodePostCallError, StagePostCall, DomainPostCall)
+	}
+	if summary.Verdict != VerdictBackofficeOnly || summary.HasUserImpact || !summary.HasBackofficeImpact {
+		t.Fatalf("verdict/impact = %s user:%v backoffice:%v, want %s/false/true",
+			summary.Verdict, summary.HasUserImpact, summary.HasBackofficeImpact, VerdictBackofficeOnly)
+	}
+}
+
+func TestBuildSummaryKeepsPostCallWarningsOutOfUserImpact(t *testing.T) {
+	base := time.Date(2026, 12, 26, 7, 0, 0, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 30, 0)
+	events := []Event{
+		testEvent(EventAICWarning, StageCall, base.Add(40*time.Second),
+			map[string]any{"message": "removed explicitly refused callback requests", "level": "WARN"}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if !hasAnomaly(anomalies, CodePostCallWarning) {
+		t.Fatalf("anomalies = %v, want %s", anomalyCodes(anomalies), CodePostCallWarning)
+	}
+	if summary.PrimaryIssueCode != CodePostCallWarning ||
+		summary.PrimaryProblemDomain != DomainPostCall ||
+		summary.Verdict != VerdictBackofficeOnly ||
+		summary.HasUserImpact || !summary.HasBackofficeImpact {
+		t.Fatalf("summary = primary %q domain %q verdict %s user:%v backoffice:%v",
+			summary.PrimaryIssueCode, summary.PrimaryProblemDomain, summary.Verdict,
+			summary.HasUserImpact, summary.HasBackofficeImpact)
+	}
+}
+
 func hasAnomaly(anomalies []Anomaly, code string) bool {
 	for _, anomaly := range anomalies {
 		if anomaly.Code == code {
