@@ -153,7 +153,8 @@ type Event struct {
 	// orchestrator in this package reads it.
 	soFar responseSoFar
 
-	// answered, on a TOOL_CALL, is the caller utterance the call's response
+	// answered identifies the utterance on a final CUSTOMER_SAID. On a
+	// TOOL_CALL it is the caller utterance the call's response
 	// answers (caller_turns.go), nil when the caller had said nothing it could;
 	// calledAt is when the call arrived. Read at emit, like cut. Only the
 	// orchestrator in this package reads them (the lead guard, #612).
@@ -416,6 +417,10 @@ type Session struct {
 	// turnAnswers is the caller utterance the turn in progress answers, set by
 	// beginTurn (caller_turns.go); nil when there is none.
 	turnAnswers *callerTurn
+	// A blocked-handling offer replaces only the natural reply to this
+	// utterance. Its final transcript can arrive on either side of beginTurn.
+	blockedReply *callerTurn
+	isSpokenLine bool
 	// isAsideOwed says SpeakAside asked for a line and no turn has started
 	// since; asideTurn is the turn that said the latest aside, zero for none.
 	// See SpeakAside.
@@ -1521,13 +1526,46 @@ func (s *Session) MuteTurn(turn int, tool string) {
 	if turn == 0 || s.turnSeq != turn {
 		return
 	}
+	s.muteTurnLocked(tool)
+}
+
+const blockedReplyMute = "blocked handling"
+
+// replaceBlockedReply fences off an automatic answer even if the provider
+// completes it normally after SpeakText sends a cancel. Never mute an
+// application line or a reply to a different utterance.
+func (s *Session) replaceBlockedReply(caller *callerTurn) {
+	if caller == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turnAnswers != caller {
+		if s.turnAnswers == nil || s.turnAnswers.seq < caller.seq {
+			s.blockedReply = caller
+		}
+		return
+	}
+	if !s.isSpokenLine && (s.isResponding || (s.framesQueued > 0 && s.leg.Pending() > 0)) {
+		s.muteTurnLocked(blockedReplyMute)
+	}
+}
+
+func (s *Session) muteTurnLocked(tool string) {
 	isGenerating := s.isResponding
-	s.mutedTurn = turn
+	s.mutedTurn = s.turnSeq
 	if isGenerating {
 		s.isCutOff = true
 	}
 	// The turn goes on if it is still being generated: not its end.
-	playedMs, _, cleared := s.stopPlaybackLocked(false)
+	playedMs, cleared := 0, 0
+	if tool != blockedReplyMute || s.framesQueued > 0 {
+		playedMs, _, cleared = s.stopPlaybackLocked(false)
+	} else {
+		// No frames of this answer have reached the leg. A queued tail
+		// belongs to an earlier turn.
+		s.framer.reset()
+	}
 	s.muteLog = &muteRecord{tool: tool, playedMs: playedMs, flushedMs: cleared * frameDurationMs}
 	if !isGenerating {
 		s.logMuted()
@@ -1538,6 +1576,13 @@ func (s *Session) MuteTurn(turn int, tool string) {
 // mu.
 func (s *Session) logMuted() {
 	if s.muteLog == nil {
+		return
+	}
+	if s.muteLog.tool == blockedReplyMute {
+		s.log.Info("muted the automatic reply replaced by a blocked-handling offer",
+			"turn", s.mutedTurn, "playedMs", s.muteLog.playedMs, "flushedMs", s.muteLog.flushedMs,
+			"droppedChunks", s.cutOffChunks)
+		s.muteLog = nil
 		return
 	}
 	if s.muteLog.tool == openingReplayMute {
@@ -1652,6 +1697,7 @@ func (s *Session) beginTurn(isSpokenLine, isLineAskedAgain bool) {
 	s.turnTextHasDeltas = false
 	s.turnToolCalls = 0
 	s.turnAnswers = s.answeredCallerTurnLocked()
+	s.isSpokenLine = isSpokenLine
 	if s.isReplayOwed && isSpokenLine {
 		s.isReplayOwed = false
 		s.replayTurn = s.turnSeq
@@ -1680,6 +1726,12 @@ func (s *Session) beginTurn(isSpokenLine, isLineAskedAgain bool) {
 				"chunks", s.cutOffChunks)
 		}
 		s.isCutOff, s.cutOffChunks = false, 0
+	}
+	if s.blockedReply != nil {
+		if !isSpokenLine && s.turnAnswers == s.blockedReply {
+			s.muteTurnLocked(blockedReplyMute)
+		}
+		s.blockedReply = nil
 	}
 	if s.isNextTurnMuted {
 		// After the reset above: this turn's audio is dropped through the same

@@ -884,6 +884,12 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 					recorder.say(store.SpeakerCustomer, event.Text)
 					moved, line := runtime.OnCallerSpoke(event.Text)
 					if moved != "" {
+						// The provider may already be answering under the old
+						// instructions. Stop that reply before any network I/O.
+						blocked := runtime.Engine().Spec().Global.BlockedHandling
+						if line != "" && blocked != nil && moved == blocked.Target {
+							session.replaceBlockedReply(event.answered)
+						}
 						o.enterPhase(moved, session, runtime, actions, log)
 						if line != "" {
 							if err := session.Speak(line, runtime.Engine().IsTerminal()); err != nil {

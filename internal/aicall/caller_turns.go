@@ -202,12 +202,12 @@ func (s *Session) noteCallerDeclined(itemID string) {
 // session declined it as an acknowledgement. A final that matches no utterance
 // still waiting for one is an utterance of its own, already over; a second
 // final for an utterance that has one changes nothing.
-func (s *Session) noteCallerFinal(itemID, text string, isDeclined bool) {
+func (s *Session) noteCallerFinal(itemID, text string, isDeclined bool) *callerTurn {
 	s.ct.mu.Lock()
 	defer s.ct.mu.Unlock()
 	t := s.ct.byID(itemID)
 	if t != nil && t.isFinal {
-		return
+		return t
 	}
 	if t == nil {
 		t = s.ct.oldest(func(t *callerTurn) bool { return !t.isFinal })
@@ -221,6 +221,7 @@ func (s *Session) noteCallerFinal(itemID, text string, isDeclined bool) {
 	t.isFinal, t.text, t.finalAt = true, text, time.Now()
 	t.isDeclined = t.isDeclined || isDeclined
 	close(t.done)
+	return t
 }
 
 // answeredCallerTurnLocked is the utterance a response starting now answers
