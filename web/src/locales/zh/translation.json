@@ -766,7 +766,9 @@
       "CALL_MAX_DURATION": "达到最长通话时长",
       "SERVICE_RESTART_CALL_INTERRUPTED": "重启服务导致通话中断",
       "UNCLASSIFIED_WARNING": "未分类警告",
-      "UNCLASSIFIED_ERROR": "未分类错误"
+      "UNCLASSIFIED_ERROR": "未分类错误",
+      "POST_CALL_WARNING": "通话后警告",
+      "POST_CALL_ERROR": "通话后错误"
     },
     "events": {
       "CALL_INVITED": "收到呼叫邀请",

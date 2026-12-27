@@ -60,6 +60,9 @@ func ParseLogLine(file string, lineNo int, raw []byte) (Event, bool) {
 	if level == "WARN" || level == "ERROR" || level == "CRITICAL" {
 		event.Code = EventAICWarning
 		event.Stage = StageCall
+		if isPostCallLogMessage(msg) {
+			event.Stage = StagePostCall
+		}
 		event.Status = level
 		event.Attributes["level"] = level
 		event.Attributes["message"] = msg
@@ -75,6 +78,26 @@ func ParseLogLine(file string, lineNo int, raw []byte) (Event, bool) {
 		return event, true
 	}
 	return Event{}, false
+}
+
+func isPostCallLogMessage(msg string) bool {
+	if strings.HasPrefix(msg, "post-call transcription:") {
+		return true
+	}
+	switch msg {
+	case "removed explicitly refused callback requests",
+		"corrected callback reconciliation expected count",
+		"could not settle callback reconciliation failure",
+		"RClaw error response",
+		"RClaw task list error response",
+		"cannot record work order generation failure",
+		"cannot read call-chain port flow",
+		"cannot read call chain",
+		"cannot read call chain events",
+		"cannot read call chain anomalies":
+		return true
+	}
+	return false
 }
 
 func mapLogMessage(event *Event, msg string, record map[string]any) bool {

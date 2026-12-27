@@ -207,6 +207,49 @@ func TestParseLogLineKeepsATextModelFailure(t *testing.T) {
 	}
 }
 
+func TestParseLogLineMarksPostCallWarningsAndErrorsAsPostCall(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		fields string
+		code   string
+	}{
+		{
+			name: "refused callback request warning",
+			fields: `"level":"WARN","msg":"removed explicitly refused callback requests","callId":"` +
+				parserTestCallID + `"`,
+			code: EventAICWarning,
+		},
+		{
+			name: "corrected expected count warning",
+			fields: `"level":"WARN","msg":"corrected callback reconciliation expected count","callId":"` +
+				parserTestCallID + `"`,
+			code: EventAICWarning,
+		},
+		{
+			name: "post-call transcription error",
+			fields: `"level":"ERROR","msg":"post-call transcription: failed","callId":"` +
+				parserTestCallID + `","error":"text model: context deadline exceeded"`,
+			code: EventAICError,
+		},
+		{
+			name: "call chain read warning",
+			fields: `"level":"WARN","msg":"cannot read call-chain port flow","callId":"` +
+				parserTestCallID + `"`,
+			code: EventAICWarning,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			event, ok := ParseLogLine("aicc-test.log", 22, logLine(t, tc.fields))
+			if !ok {
+				t.Fatal("post-call warning or error was dropped")
+			}
+			if event.Code != tc.code || event.Stage != StagePostCall {
+				t.Fatalf("event = %s/%s, want %s/%s", event.Code, event.Stage, tc.code, StagePostCall)
+			}
+		})
+	}
+}
+
 func TestParseLogLineReadsRClawWorkOrderCountAndOldCallbackCount(t *testing.T) {
 	for name, fields := range map[string]string{
 		"new work-order log": `"level":"INFO","msg":"RClaw callback sync","callId":"` + parserTestCallID +
