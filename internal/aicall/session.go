@@ -298,10 +298,20 @@ type Session struct {
 	// transcript, nil for the real one. A test sets it before Start.
 	ct        callerTurns
 	finalWait func(d time.Duration) <-chan time.Time
-	uplink    *media.Converter
+	uplink *media.Converter
+	// law is the leg's G.711 law, kept for the uplink level measurement
+	// (media.Law.MeanSquare on the frame the provider is about to get).
+	law media.Law
 	// uplinkSilence is the fill frame for a slot with no caller audio, in the
 	// provider's input format.
 	uplinkSilence []byte
+	// lastNonSilentUplinkNano is the UnixNano of the slot of the last
+	// non-silent frame the uplink fed the provider, zero until one is sent.
+	// Written by the uplink pump and consumed by onSpeechStopped.
+	lastNonSilentUplinkNano atomic.Int64
+	// vadLagNow is the time source of the speech-end lag measurement, time.Now.
+	// A test sets it to drive the measurement in virtual time.
+	vadLagNow func() time.Time
 	// uplinkNow is the uplink clock's time source, time.Now. uplinkTicks, when
 	// non-nil, replaces its 20 ms ticker. A test sets both before Start to run
 	// the uplink in virtual time.
@@ -517,8 +527,10 @@ func New(leg Leg, model provider.VoiceSession, profile provider.Profile,
 		providerName:  profile.Name,
 		cfg:           cfg,
 		uplink:        uplink,
+		law:           law,
 		uplinkSilence: uplinkSilenceFrame(input),
 		uplinkNow:     time.Now,
+		vadLagNow:     time.Now,
 		downlink:      downlink,
 		framer:        newFramer(law),
 		playBuffer:    make([]byte, 0, 8*media.FrameSamples),
@@ -739,7 +751,14 @@ func (s *Session) Close(ctx context.Context) {
 // must not talk to them meanwhile, nor hear something to answer. The leg and
 // the model's session both stay up, because the switch may not have run the
 // transfer, and then the conversation goes on.
-func (s *Session) hush(isHushed bool) { s.isHushed.Store(isHushed) }
+func (s *Session) hush(isHushed bool) {
+	if isHushed {
+		// No audio reaches the provider while hushed, so a speech_stopped
+		// after a hush has no voiced frame of its own to be dated from.
+		s.lastNonSilentUplinkNano.Store(0)
+	}
+	s.isHushed.Store(isHushed)
+}
 
 // isClosed reports whether Close has been called.
 func (s *Session) isClosed() bool {
@@ -1026,8 +1045,16 @@ func (s *Session) sendDueSlots(clock *uplinkClock, probe *echoprobe.Monitor, now
 			// off.
 			probe.Suppress(frame)
 		}
+		// Judge the frame the provider is actually about to get, after echo
+		// suppression, and date it on the clock's own slot axis. Fills and
+		// hushed or listened-to slots never reach here. Measurement only.
+		isVoiced := frame != nil && s.law.MeanSquare(frame) >= vadSpeechEndEnergyThreshold
 		var err error
 		converted, err = s.feedSlot(clock, frame, converted)
+		if isVoiced && err == nil {
+			slotAt := clock.start.Add(time.Duration(clock.slotsDone-int64(n)+1) * uplinkSlot)
+			s.lastNonSilentUplinkNano.Store(slotAt.UnixNano())
+		}
 		if frame != nil {
 			media.PutBytes(frame)
 		}

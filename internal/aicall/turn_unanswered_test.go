@@ -33,6 +33,7 @@ var (
 // turnCounts is what the three instruments hold for one provider.
 type turnCounts struct {
 	latency, firstAudio, unanswered int64
+	vadLag                          int64
 }
 
 func readTurnCounts(t *testing.T, providerName string) turnCounts {
@@ -58,6 +59,8 @@ func readTurnCounts(t *testing.T, providerName string) turnCounts {
 						out.latency += int64(dp.Count)
 					case "aicc_provider_first_audio_ms":
 						out.firstAudio += int64(dp.Count)
+					case "aicc_vad_speech_end_lag_ms":
+						out.vadLag += int64(dp.Count)
 					}
 				}
 			case metricdata.Sum[int64]:
@@ -145,6 +148,7 @@ func (r *turnRig) delta(t *testing.T) turnCounts {
 		latency:    now.latency - r.before.latency,
 		firstAudio: now.firstAudio - r.before.firstAudio,
 		unanswered: now.unanswered - r.before.unanswered,
+		vadLag:     now.vadLag - r.before.vadLag,
 	}
 }
 
