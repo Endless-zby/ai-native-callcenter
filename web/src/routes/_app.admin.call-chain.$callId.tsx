@@ -30,7 +30,8 @@ function CallChainDetail() {
   const { data, isPending, isError, error } = useCallChain(callId)
   const [eventsOpen, setEventsOpen] = useState(false)
   const [visibleEvents, setVisibleEvents] = useState(EVENT_RENDER_STEP)
-  const portFlowQuery = useCallChainPortFlow(callId)
+  const [portFlowOpen, setPortFlowOpen] = useState(false)
+  const portFlowQuery = useCallChainPortFlow(callId, portFlowOpen)
   const eventsQuery = useCallChainEvents(callId, eventsOpen)
   useNameThisPage(callId)
 
@@ -273,64 +274,79 @@ function CallChainDetail() {
       </div>
 
       <div className="mb-4 rounded-md border bg-card p-4">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {t('callChain.detail.portFlow')}
-        </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {t('callChain.detail.portFlow')}
+          </h2>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setPortFlowOpen((open) => !open)}
+          >
+            {portFlowOpen
+              ? t('callChain.detail.hidePortFlow')
+              : t('callChain.detail.showPortFlow')}
+          </Button>
+        </div>
         <p className="mb-3 mt-1 text-xs text-muted-foreground">
           {t('callChain.detail.portFlowHint')}
         </p>
-        <DataTable>
-          <THead>
-            <Th>{t('callChain.detail.portFlowColumns.time')}</Th>
-            <Th>{t('callChain.detail.portFlowColumns.leg')}</Th>
-            <Th>{t('callChain.detail.portFlowColumns.protocol')}</Th>
-            <Th>{t('callChain.detail.portFlowColumns.endpoints')}</Th>
-            <Th>{t('callChain.detail.portFlowColumns.content')}</Th>
-            <Th>{t('callChain.detail.portFlowColumns.note')}</Th>
-          </THead>
-          <TBody>
-            {portFlowQuery.isPending && (
-              <TableMessage colSpan={6}>{t('callChain.detail.portFlowLoading')}</TableMessage>
+        {portFlowOpen && (
+          <>
+            <DataTable>
+              <THead>
+                <Th>{t('callChain.detail.portFlowColumns.time')}</Th>
+                <Th>{t('callChain.detail.portFlowColumns.leg')}</Th>
+                <Th>{t('callChain.detail.portFlowColumns.protocol')}</Th>
+                <Th>{t('callChain.detail.portFlowColumns.endpoints')}</Th>
+                <Th>{t('callChain.detail.portFlowColumns.content')}</Th>
+                <Th>{t('callChain.detail.portFlowColumns.note')}</Th>
+              </THead>
+              <TBody>
+                {portFlowQuery.isPending && (
+                  <TableMessage colSpan={6}>{t('callChain.detail.portFlowLoading')}</TableMessage>
+                )}
+                {portFlowQuery.isError && (
+                  <TableMessage colSpan={6}>
+                    {describeError(portFlowQuery.error, t)}
+                  </TableMessage>
+                )}
+                {!portFlowQuery.isPending && !portFlowQuery.isError && portRows.length === 0 && (
+                  <TableMessage colSpan={6}>{t('callChain.detail.portFlowEmpty')}</TableMessage>
+                )}
+                {portRows.map((row, index) => (
+                  <Tr key={`${row.occurredAt}-${row.leg}-${row.sourcePort}-${row.direction}-${row.destinationPort}-${index}`}>
+                    <Td className="tabular whitespace-nowrap">
+                      {clockFormat.format(new Date(row.occurredAt))}
+                    </Td>
+                    <Td className="whitespace-nowrap">
+                      <Badge>{portLegLabel(row.leg)}</Badge>
+                    </Td>
+                    <Td className="tabular whitespace-nowrap">{row.protocol}</Td>
+                    <Td>
+                      <CellText wrap maxWidth="max-w-72">
+                        {endpoint(row.sourceAddress, row.sourcePort)} →{' '}
+                        {endpoint(row.destinationAddress, row.destinationPort)}
+                      </CellText>
+                    </Td>
+                    <Td>
+                      <CellText wrap maxWidth="max-w-56">{row.content}</CellText>
+                    </Td>
+                    <Td>
+                      <CellText wrap maxWidth="max-w-80">{row.note}</CellText>
+                    </Td>
+                  </Tr>
+                ))}
+              </TBody>
+            </DataTable>
+            {portWarnings.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                {portWarnings.map((warning, index) => (
+                  <li key={`${index}-${warning}`}>{warning}</li>
+                ))}
+              </ul>
             )}
-            {portFlowQuery.isError && (
-              <TableMessage colSpan={6}>
-                {describeError(portFlowQuery.error, t)}
-              </TableMessage>
-            )}
-            {!portFlowQuery.isPending && !portFlowQuery.isError && portRows.length === 0 && (
-              <TableMessage colSpan={6}>{t('callChain.detail.portFlowEmpty')}</TableMessage>
-            )}
-            {portRows.map((row, index) => (
-              <Tr key={`${row.occurredAt}-${row.leg}-${row.sourcePort}-${row.direction}-${row.destinationPort}-${index}`}>
-                <Td className="tabular whitespace-nowrap">
-                  {clockFormat.format(new Date(row.occurredAt))}
-                </Td>
-                <Td className="whitespace-nowrap">
-                  <Badge>{portLegLabel(row.leg)}</Badge>
-                </Td>
-                <Td className="tabular whitespace-nowrap">{row.protocol}</Td>
-                <Td>
-                  <CellText wrap maxWidth="max-w-72">
-                    {endpoint(row.sourceAddress, row.sourcePort)} →{' '}
-                    {endpoint(row.destinationAddress, row.destinationPort)}
-                  </CellText>
-                </Td>
-                <Td>
-                  <CellText wrap maxWidth="max-w-56">{row.content}</CellText>
-                </Td>
-                <Td>
-                  <CellText wrap maxWidth="max-w-80">{row.note}</CellText>
-                </Td>
-              </Tr>
-            ))}
-          </TBody>
-        </DataTable>
-        {portWarnings.length > 0 && (
-          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-            {portWarnings.map((warning, index) => (
-              <li key={`${index}-${warning}`}>{warning}</li>
-            ))}
-          </ul>
+          </>
         )}
       </div>
 

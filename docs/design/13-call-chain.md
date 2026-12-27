@@ -148,9 +148,12 @@ The first catalog covers:
   `FAILED` or `UNKNOWN` remains the RClaw sync anomaly;
 - call control and system: maximum duration, `SERVICE_RESTART_CALL_INTERRUPTED`
   when stamping the caller channel fails after an ESL restart
-  (`重启服务导致通话中断`), unclassified call-scoped WARN/ERROR. Repeated
-  per-frame audio drops and repeated stamp failures are one anomaly per call
-  with the occurrence count in evidence.
+  (`重启服务导致通话中断`), unclassified call-scoped WARN/ERROR. The flow
+  engine's repeated-silence fallback (`phase declares no NO_INPUT rule`) is a
+  normal ending through the closing target: it becomes the `SILENCE_CLOSING`
+  event and never an anomaly, including when a summary is rebuilt from an older
+  stored `AICC_WARNING` event. Repeated per-frame audio drops and repeated stamp
+  failures are one anomaly per call with the occurrence count in evidence.
 
 Unrecognised call-scoped WARN/ERROR lines become `UNCLASSIFIED_WARNING` or
 `UNCLASSIFIED_ERROR`; they are not silently discarded.

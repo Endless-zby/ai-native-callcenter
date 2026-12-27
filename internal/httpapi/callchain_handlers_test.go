@@ -31,6 +31,20 @@ func TestCallChainFilterCombinesThePrimaryIssueParameters(t *testing.T) {
 	}
 }
 
+func TestCallChainStatsFilterCarriesTheStatPresets(t *testing.T) {
+	hasError := true
+	hasWarningOnly := false
+	category := "MEDIA"
+	filter := callChainStatsFilter(api.GetCallChainStatsParams{
+		HasError: &hasError, HasWarningOnly: &hasWarningOnly, AnomalyCategory: &category,
+	})
+	if filter.HasError == nil || !*filter.HasError ||
+		filter.HasWarningOnly == nil || *filter.HasWarningOnly ||
+		filter.AnomalyCategory != category {
+		t.Fatalf("filter = %+v, want the stat preset filters", filter)
+	}
+}
+
 type fakeCallChainReader struct {
 	eventsLoaded int
 }

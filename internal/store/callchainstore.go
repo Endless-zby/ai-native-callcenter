@@ -420,7 +420,7 @@ func (s *CallChainStore) Stats(ctx context.Context, filter callchain.Filter) (ca
 	stats := callchain.Stats{
 		Verdicts: map[string]int{}, Outcomes: map[string]int{}, HangupParties: map[string]int{},
 		PrimaryIssues: map[string]int{}, AnomalyCategories: map[string]int{}, AnomalyCodes: map[string]int{},
-		Severities: map[string]int{},
+		Severities: map[string]int{}, Callers: map[string]int{}, Callees: map[string]int{},
 	}
 	var total int64
 	if err := s.store.Pool.QueryRow(ctx, `SELECT count(*),
@@ -461,7 +461,45 @@ func (s *CallChainStore) Stats(ctx context.Context, filter callchain.Filter) (ca
 	if err := s.groupAnomalies(ctx, where, args, "a.severity", stats.Severities); err != nil {
 		return stats, err
 	}
+	if err := s.store.Pool.QueryRow(ctx, `SELECT
+		count(*) FILTER (WHERE s.error_count > 0 AND s.verdict <> 'BACKOFFICE_ONLY'),
+		count(*) FILTER (WHERE s.warn_count > 0 AND s.error_count = 0 AND s.verdict <> 'BACKOFFICE_ONLY')
+		FROM call_chain_summary s`+where, args...).Scan(&stats.ErrorCalls, &stats.WarnCalls); err != nil {
+		return stats, err
+	}
+	if err := s.topNumbers(ctx, where, args, "from_number", stats.Callers, 50); err != nil {
+		return stats, err
+	}
+	if err := s.topNumbers(ctx, where, args, "to_number", stats.Callees, 50); err != nil {
+		return stats, err
+	}
 	return stats, nil
+}
+
+// topNumbers returns the busiest exact numbers for a summary column (caller
+// or callee) so the dashboard can offer them as filters without loading every
+// page. Selected values outside this list are merged by the UI.
+func (s *CallChainStore) topNumbers(ctx context.Context, where string, args []any, column string, into map[string]int, limit int) error {
+	if strings.TrimSpace(where) == "" {
+		where = " WHERE s." + column + " <> ''"
+	} else {
+		where += " AND s." + column + " <> ''"
+	}
+	rows, err := s.store.Pool.Query(ctx, `SELECT s.`+column+`, count(*) FROM call_chain_summary s`+
+		where+` GROUP BY s.`+column+` ORDER BY count(*) DESC, s.`+column+` LIMIT `+fmt.Sprintf("%d", limit), args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var count int64
+		if err := rows.Scan(&key, &count); err != nil {
+			return err
+		}
+		into[key] = int(count)
+	}
+	return rows.Err()
 }
 
 func (s *CallChainStore) groupSummaries(ctx context.Context, where string, args []any, column string, into map[string]int) error {
@@ -542,6 +580,12 @@ func summaryWhere(filter callchain.Filter) (string, []any) {
 	if filter.Callee != "" {
 		add("s.to_number = " + next(filter.Callee))
 	}
+	if len(filter.Callers) > 0 {
+		add("s.from_number = ANY(" + next(filter.Callers) + ")")
+	}
+	if len(filter.Callees) > 0 {
+		add("s.to_number = ANY(" + next(filter.Callees) + ")")
+	}
 	if filter.DID != "" {
 		add("s.did = " + next(filter.DID))
 	}
@@ -574,6 +618,9 @@ func summaryWhere(filter callchain.Filter) (string, []any) {
 	if filter.AnomalyCode != "" {
 		add("EXISTS (SELECT 1 FROM call_chain_anomalies a WHERE a.call_id = s.call_id AND a.code = " + next(filter.AnomalyCode) + ")")
 	}
+	if filter.AnomalyCategory != "" {
+		add("EXISTS (SELECT 1 FROM call_chain_anomalies a WHERE a.call_id = s.call_id AND a.category = " + next(filter.AnomalyCategory) + ")")
+	}
 	if filter.Severity != "" {
 		add("s.highest_severity = " + next(filter.Severity))
 	}
@@ -588,6 +635,12 @@ func summaryWhere(filter callchain.Filter) (string, []any) {
 	}
 	if filter.HasBackofficeImpact != nil {
 		add("s.has_backoffice_impact = " + next(*filter.HasBackofficeImpact))
+	}
+	if filter.HasError != nil {
+		add("(s.error_count > 0 AND s.verdict <> 'BACKOFFICE_ONLY') = " + next(*filter.HasError))
+	}
+	if filter.HasWarningOnly != nil {
+		add("(s.warn_count > 0 AND s.error_count = 0 AND s.verdict <> 'BACKOFFICE_ONLY') = " + next(*filter.HasWarningOnly))
 	}
 	if filter.MinFirstMediaMs != nil {
 		add("s.first_media_ms >= " + next(*filter.MinFirstMediaMs))

@@ -61,6 +61,10 @@ const stats: CallChainStats = {
   anomalyCategories: { MEDIA: 2, AI: 1 },
   anomalyCodes: { MEDIA_NO_INBOUND_BEFORE_OPENING: 1 },
   severities: { ERROR: 1 },
+  callers: { '2123': 1, '3501': 1 },
+  callees: { '8003': 2, '8004': 1 },
+  errorCalls: 1,
+  warnCalls: 0,
   avgFirstMediaMs: 7204,
   p95FirstMediaMs: 7204,
   avgFirstModelMs: 3831,
@@ -167,6 +171,14 @@ function detailFor(path: string): CallChainDetail {
   return out
 }
 
+function lastUrl(app: ReturnType<typeof renderApp>, pathname: string): URL {
+  const match = [...app.backend.requests].reverse().find((request) => {
+    const url = new URL(request.path, 'http://x')
+    return url.pathname === pathname
+  })
+  return new URL(match!.path, 'http://x')
+}
+
 function backend() {
   return {
     handle: ({ path, method }: { path: string; method: string }) => {
@@ -190,18 +202,26 @@ describe('call-chain overview', () => {
     expect(screen.getByText('Model 3.8 s')).toBeInTheDocument()
     expect(screen.getByText('AI 00:30 · Human 00:00')).toBeInTheDocument()
     expect(screen.getAllByText('No transfer').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('User impact').length).toBeGreaterThan(0)
+    expect(screen.getByText('Errors')).toBeInTheDocument()
+    expect(screen.getByText('1 call with errors')).toBeInTheDocument()
+    expect(screen.getByText('Post-call errors')).toBeInTheDocument()
+    expect(screen.getByText('Warnings')).toBeInTheDocument()
     expect(screen.getAllByText('Errors: 2').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Warnings: 1').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('50% · 1 call').length).toBeGreaterThan(0)
     expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
+    // Primary issues start collapsed; expanding shows the share buttons.
+    expect(screen.queryByText('50% · 1 call')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Primary issues' }))
+    expect(screen.getAllByText('50% · 1 call').length).toBeGreaterThan(0)
   })
 
-  it('excludes backoffice-only calls from user impact and counts them separately', async () => {
+  it('lists error, post-call error and warning call shares from statistics', async () => {
     const postCallStats: CallChainStats = {
       ...stats,
       total: 10,
       verdicts: { NO_SERVICE: 1, DEGRADED: 2, BACKOFFICE_ONLY: 5, NORMAL: 2 },
+      errorCalls: 3,
+      warnCalls: 2,
     }
     renderApp('/admin/call-chain', {
       handle: ({ path, method }) => {
@@ -211,11 +231,16 @@ describe('call-chain overview', () => {
         return undefined
       },
     })
-    expect(await screen.findByText('Post-call errors')).toBeInTheDocument()
-    expect(await screen.findByText('60%')).toBeInTheDocument()
+    expect(await screen.findByText('30%')).toBeInTheDocument()
+    expect(screen.getByText('Errors')).toBeInTheDocument()
+    expect(screen.getByText('3 calls with errors')).toBeInTheDocument()
+    expect(screen.getByText('Post-call errors')).toBeInTheDocument()
     expect(screen.getByText('50%')).toBeInTheDocument()
     expect(screen.getByText('5 calls backoffice-only')).toBeInTheDocument()
-    expect(screen.getByText('1 no service · 2 degraded')).toBeInTheDocument()
+    expect(screen.getByText('Warnings')).toBeInTheDocument()
+    expect(screen.getByText('20%')).toBeInTheDocument()
+    expect(screen.getByText('2 calls with warnings only')).toBeInTheDocument()
+    expect(screen.queryByText('User impact')).not.toBeInTheDocument()
   })
 
   it('sends verdict, issue and call-id filters to the server', async () => {
@@ -225,36 +250,36 @@ describe('call-chain overview', () => {
 
     fireEvent.change(screen.getByLabelText('Verdict'), { target: { value: 'NO_SERVICE' } })
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
-      expect(url.pathname).toBe('/call-chain')
-      expect(url.searchParams.get('verdict')).toBe('NO_SERVICE')
+      expect(lastUrl(app, '/call-chain').searchParams.get('verdict')).toBe('NO_SERVICE')
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('verdict')).toBe('NO_SERVICE')
     })
 
-    fireEvent.change(screen.getByLabelText('Verdict'), { target: { value: '__impact' } })
-    await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
-      expect(url.searchParams.get('hasUserImpact')).toBe('true')
-      expect(url.searchParams.get('verdict')).toBeNull()
-    })
-
+    fireEvent.click(screen.getByRole('button', { name: 'Primary issues' }))
     fireEvent.click(screen.getByLabelText('Primary issue'))
     fireEvent.click(await screen.findByRole('checkbox', {
       name: 'AI opening finished, user heard nothing',
     }))
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      const url = lastUrl(app, '/call-chain')
       expect(url.searchParams.getAll('primaryIssueCodes'))
         .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING'])
       expect(url.searchParams.get('primaryIssueCode')).toBeNull()
+      const statsUrl = lastUrl(app, '/call-chain/stats')
+      expect(statsUrl.searchParams.getAll('primaryIssueCodes'))
+        .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING'])
+      expect(statsUrl.searchParams.get('verdict')).toBe('NO_SERVICE')
     })
 
     fireEvent.change(screen.getByPlaceholderText('Caller, callee or call ID'), {
       target: { value: callId },
     })
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      const url = lastUrl(app, '/call-chain')
       expect(url.searchParams.get('callId')).toBe(callId)
       expect(url.searchParams.get('number')).toBeNull()
+      const statsUrl = lastUrl(app, '/call-chain/stats')
+      expect(statsUrl.searchParams.get('callId')).toBe(callId)
+      expect(statsUrl.searchParams.get('number')).toBeNull()
     })
   })
 
@@ -263,6 +288,7 @@ describe('call-chain overview', () => {
     await screen.findByText('Caller → callee')
     await screen.findAllByText('AI opening finished, user heard nothing')
 
+    fireEvent.click(screen.getByRole('button', { name: 'Primary issues' }))
     fireEvent.click(screen.getByLabelText('Primary issue'))
     fireEvent.click(await screen.findByRole('checkbox', {
       name: 'AI opening finished, user heard nothing',
@@ -271,18 +297,93 @@ describe('call-chain overview', () => {
       name: 'Upstream SIP / switch failure',
     }))
     await waitFor(() => {
-      const url = new URL(app.backend.requests.at(-1)!.path, 'http://x')
+      const url = lastUrl(app, '/call-chain')
       expect(url.searchParams.getAll('primaryIssueCodes'))
+        .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING', 'SIP_UPSTREAM_FAILURE'])
+      expect(lastUrl(app, '/call-chain/stats').searchParams.getAll('primaryIssueCodes'))
         .toEqual(['MEDIA_NO_INBOUND_BEFORE_OPENING', 'SIP_UPSTREAM_FAILURE'])
     })
     expect(screen.getByLabelText('Primary issue')).toHaveTextContent('2 selected')
   })
 
-  it('opens the detail page from the time cell', async () => {
+  it('filters by multiple callers and callees', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+
+    fireEvent.click(screen.getByLabelText('Caller'))
+    fireEvent.click(await screen.findByRole('checkbox', { name: '2123' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '3501' }))
+    await waitFor(() => {
+      const url = lastUrl(app, '/call-chain')
+      expect(url.searchParams.getAll('callers')).toEqual(['2123', '3501'])
+      expect(lastUrl(app, '/call-chain/stats').searchParams.getAll('callers'))
+        .toEqual(['2123', '3501'])
+    })
+
+    fireEvent.click(screen.getByLabelText('Callee'))
+    fireEvent.click(await screen.findByRole('checkbox', { name: '8003' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '8004' }))
+    await waitFor(() => {
+      const url = lastUrl(app, '/call-chain')
+      expect(url.searchParams.getAll('callers')).toEqual(['2123', '3501'])
+      expect(url.searchParams.getAll('callees')).toEqual(['8003', '8004'])
+      const statsUrl = lastUrl(app, '/call-chain/stats')
+      expect(statsUrl.searchParams.getAll('callers')).toEqual(['2123', '3501'])
+      expect(statsUrl.searchParams.getAll('callees')).toEqual(['8003', '8004'])
+    })
+  })
+
+  it('applies preset filters from the statistic cards and anomaly categories', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+    await screen.findAllByText('AI opening finished, user heard nothing')
+
+    fireEvent.click(screen.getByRole('button', { name: /^Errors / }))
+    await waitFor(() => {
+      expect(lastUrl(app, '/call-chain').searchParams.get('hasError')).toBe('true')
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('hasError')).toBe('true')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /^Post-call errors / }))
+    await waitFor(() => {
+      const url = lastUrl(app, '/call-chain')
+      expect(url.searchParams.get('verdict')).toBe('BACKOFFICE_ONLY')
+      expect(url.searchParams.get('hasError')).toBeNull()
+      const statsUrl = lastUrl(app, '/call-chain/stats')
+      expect(statsUrl.searchParams.get('verdict')).toBe('BACKOFFICE_ONLY')
+      expect(statsUrl.searchParams.get('hasError')).toBeNull()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /^Warnings / }))
+    await waitFor(() => {
+      const url = lastUrl(app, '/call-chain')
+      expect(url.searchParams.get('hasWarningOnly')).toBe('true')
+      expect(url.searchParams.get('verdict')).toBeNull()
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('hasWarningOnly')).toBe('true')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anomaly categories' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter by category: Media' }))
+    await waitFor(() => {
+      expect(lastUrl(app, '/call-chain').searchParams.get('anomalyCategory')).toBe('MEDIA')
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('anomalyCategory')).toBe('MEDIA')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /^Calls / }))
+    await waitFor(() => {
+      const url = lastUrl(app, '/call-chain')
+      expect(url.searchParams.get('hasError')).toBeNull()
+      expect(url.searchParams.get('hasWarningOnly')).toBeNull()
+      expect(url.searchParams.get('anomalyCategory')).toBeNull()
+      expect(url.searchParams.get('verdict')).toBeNull()
+    })
+  })
+
+  it('opens the detail page from anywhere on the row', async () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findAllByText('AI opening finished, user heard nothing')
 
-    await app.user.click(screen.getByTitle(callId))
+    await app.user.click(screen.getByText('AI 00:30 · Human 00:00'))
     await waitFor(() =>
       expect(app.router.state.location.pathname).toBe(`/admin/call-chain/${callId}`),
     )
@@ -291,6 +392,7 @@ describe('call-chain overview', () => {
   it('filters the list when a primary issue is clicked', async () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findByText('Caller → callee')
+    fireEvent.click(screen.getByRole('button', { name: 'Primary issues' }))
     const issue = await screen.findByRole('button', {
       name: 'Filter by AI opening finished, user heard nothing',
     })
@@ -313,6 +415,8 @@ describe('call-chain detail', () => {
 
     expect(await screen.findByText('First media 7.2 s')).toBeInTheDocument()
     expect(await screen.findByText('All link ports')).toBeInTheDocument()
+    expect(screen.queryByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all link ports' }))
     expect(await screen.findByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')).toBeInTheDocument()
     expect(screen.getAllByText('Caller').length).toBeGreaterThan(0)
     expect(screen.getByText('AI bot')).toBeInTheDocument()
@@ -329,17 +433,27 @@ describe('call-chain detail', () => {
     expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
   })
 
-  it('loads the port table separately and keeps events collapsed until asked', async () => {
+  it('loads link ports and events only after their sections are expanded', async () => {
     const app = renderApp(`/admin/call-chain/${callId}`, backend())
     expect(await screen.findByText('First media 7.2 s')).toBeInTheDocument()
-    await screen.findByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')
     await waitFor(() => {
       const detailRequests = app.backend.requests
         .map((request) => new URL(request.path, 'http://x'))
         .filter((url) => url.pathname === `/call-chain/${callId}`)
-      expect(detailRequests.some((url) => url.searchParams.get('includePortFlow') === 'true')).toBe(true)
+      expect(detailRequests.length).toBeGreaterThan(0)
+      expect(detailRequests.some((url) => url.searchParams.get('includePortFlow') === 'true')).toBe(false)
       expect(detailRequests.some((url) => url.searchParams.get('includeEvents') === 'true')).toBe(false)
     })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all link ports' }))
+    expect(await screen.findByText('SIP INVITE From: <sip:2123@192.0.2.1:5060>')).toBeInTheDocument()
+    expect(app.backend.requests.some((request) => {
+      const url = new URL(request.path, 'http://x')
+      return url.pathname === `/call-chain/${callId}`
+        && url.searchParams.get('includePortFlow') === 'true'
+        && url.searchParams.get('includeEvents') === 'false'
+    })).toBe(true)
+    expect(screen.getByRole('button', { name: 'Hide all link ports' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Show chain events (5)' }))
     expect(await screen.findByText('NORMAL_TEMPORARY_FAILURE')).toBeInTheDocument()

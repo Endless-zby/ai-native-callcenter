@@ -75,6 +75,7 @@ const (
 	EventGoodbyeWithoutTool   = "BOT_GOODBYE_WITHOUT_TOOL"
 	EventGoodbyeGraceHangup   = "BOT_GOODBYE_GRACE_HANGUP"
 	EventDeadAir              = "DEAD_AIR"
+	EventSilenceClosing       = "SILENCE_CLOSING"
 	EventAICWarning           = "AICC_WARNING"
 	EventAICError             = "AICC_ERROR"
 	EventWorkflowDecision     = "WORKFLOW_DECISION"
@@ -237,6 +238,8 @@ type Filter struct {
 	Number              string
 	Caller              string
 	Callee              string
+	Callers             []string
+	Callees             []string
 	DID                 string
 	QueueID             *uuid.UUID
 	AgentID             *uuid.UUID
@@ -247,11 +250,14 @@ type Filter struct {
 	HangupParty         string
 	PrimaryIssueCodes   []string
 	AnomalyCode         string
+	AnomalyCategory     string
 	Severity            string
 	IsTransferred       *bool
 	IsHumanAnswered     *bool
 	HasUserImpact       *bool
 	HasBackofficeImpact *bool
+	HasError            *bool
+	HasWarningOnly      *bool
 	MinFirstMediaMs     *int
 	MinFirstModelMs     *int
 	MinQueueWaitSec     *int
@@ -270,15 +276,23 @@ type Stats struct {
 	AnomalyCategories map[string]int
 	AnomalyCodes      map[string]int
 	Severities        map[string]int
-	AvgFirstMediaMs   *float64
-	P95FirstMediaMs   *float64
-	AvgFirstModelMs   *float64
-	P95FirstModelMs   *float64
-	AvgBotSec         *float64
-	AvgTalkSec        *float64
-	AvgQueueWaitSec   *float64
-	P95QueueWaitSec   *float64
-	AvgTotalSec       *float64
+	Callers           map[string]int
+	Callees           map[string]int
+	// ErrorCalls and WarnCalls count calls, not anomaly rows: a call with any
+	// user-facing error goes to ErrorCalls (and not WarnCalls), a call whose
+	// only user-facing anomalies are warnings goes to WarnCalls. Calls whose
+	// only anomalies are post-call/backoffice are counted by their verdict.
+	ErrorCalls      int
+	WarnCalls       int
+	AvgFirstMediaMs *float64
+	P95FirstMediaMs *float64
+	AvgFirstModelMs *float64
+	P95FirstModelMs *float64
+	AvgBotSec       *float64
+	AvgTalkSec      *float64
+	AvgQueueWaitSec *float64
+	P95QueueWaitSec *float64
+	AvgTotalSec     *float64
 }
 
 // Store is the persistence side the importer writes. Reader is the query side

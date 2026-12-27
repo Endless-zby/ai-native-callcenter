@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Popover } from 'radix-ui'
+import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -10,21 +11,29 @@ import type { CallChainSummary } from '@/lib/call-chain'
 import { formatDuration } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
 
-export function IssueMultiSelect({
+export function FilterMultiSelect({
   options,
   selected,
   onChange,
+  ariaLabel,
+  placeholder,
+  clearLabel,
+  selectedLabel,
 }: {
   options: Array<{ value: string; label: string }>
   selected: string[]
   onChange: (next: string[]) => void
+  ariaLabel: string
+  placeholder: string
+  clearLabel: string
+  selectedLabel: (count: number) => string
 }) {
   const { t } = useTranslation()
   const triggerLabel = selected.length === 0
-    ? t('callChain.allIssues')
+    ? placeholder
     : selected.length === 1
       ? options.find((option) => option.value === selected[0])?.label ?? selected[0]
-      : t('callChain.selectedIssues', { count: selected.length })
+      : selectedLabel(selected.length)
   const toggle = (value: string) => {
     onChange(selected.includes(value)
       ? selected.filter((item) => item !== value)
@@ -37,7 +46,7 @@ export function IssueMultiSelect({
           type="button"
           variant="outline"
           className="h-8 w-full justify-between bg-card px-2 font-normal"
-          aria-label={t('callChain.issueFilter')}
+          aria-label={ariaLabel}
         >
           <span className="truncate">{triggerLabel}</span>
           <ChevronDown className="text-muted-foreground" />
@@ -79,13 +88,36 @@ export function IssueMultiSelect({
                 onClick={() => onChange([])}
                 className="w-full rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
               >
-                {t('callChain.allIssues')}
+                {clearLabel}
               </button>
             </>
           )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  )
+}
+
+export function IssueMultiSelect({
+  options,
+  selected,
+  onChange,
+}: {
+  options: Array<{ value: string; label: string }>
+  selected: string[]
+  onChange: (next: string[]) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <FilterMultiSelect
+      options={options}
+      selected={selected}
+      onChange={onChange}
+      ariaLabel={t('callChain.issueFilter')}
+      placeholder={t('callChain.allIssues')}
+      clearLabel={t('callChain.allIssues')}
+      selectedLabel={(count) => t('callChain.selectedIssues', { count })}
+    />
   )
 }
 
@@ -210,6 +242,9 @@ export function DistributionCard({
   unitKey,
   onSelect,
   selectedKeys,
+  filterLabelFor,
+  collapsible = false,
+  defaultOpen = true,
 }: {
   title: string
   rows: Array<[string, number]>
@@ -218,71 +253,103 @@ export function DistributionCard({
   /** When present, each row becomes a drill-down control. */
   onSelect?: (key: string) => void
   selectedKeys?: string[]
+  /** Accessible label of a drill-down row; defaults to the primary-issue wording. */
+  filterLabelFor?: (label: string) => string
+  /** When true, the rows start according to defaultOpen and the header toggles them. */
+  collapsible?: boolean
+  defaultOpen?: boolean
 }) {
   const { t } = useTranslation()
+  const [open, setOpen] = useState(defaultOpen)
+  const expanded = !collapsible || open
   const total = rows.reduce((sum, [, count]) => sum + count, 0)
   return (
     <div className="rounded-md border bg-card p-4">
-      <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h2>
-      {onSelect && (
-        <p className="mb-2 text-xs text-muted-foreground">{t('callChain.clickToFilter')}</p>
-      )}
-      {rows.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t('callChain.noBreakdown')}</p>
+      {collapsible ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          className={cn(
+            'flex w-full items-center gap-1.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground',
+            open && 'mb-3',
+          )}
+        >
+          {open ? (
+            <ChevronDown className="size-3.5 shrink-0" />
+          ) : (
+            <ChevronRight className="size-3.5 shrink-0" />
+          )}
+          <span>{title}</span>
+        </button>
       ) : (
-        <div className="space-y-2.5">
-          {rows.map(([key, count]) => {
-            const label = labelFor(key)
-            const unit = t(`callChain.units.${unitKey}`, { count })
-            const percent = total > 0 ? (count / total) * 100 : 0
-            const content = (
-              <>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 flex-1 truncate text-sm" title={label}>
-                    {label}
-                  </span>
-                  <span className="shrink-0 tabular text-xs text-muted-foreground">
-                    {t('callChain.share', {
-                      count,
-                      percent: Math.round(percent),
-                      unit,
-                    })}
-                  </span>
-                </div>
-                <div className="mt-1 h-1.5 rounded-full bg-muted">
-                  <div
-                    className="h-1.5 rounded-full bg-foreground/50"
-                    style={{ width: `${Math.max(percent, 2)}%` }}
-                  />
-                </div>
-              </>
-            )
-            if (!onSelect) {
-              return (
-                <div key={key} className="min-w-0">
-                  {content}
-                </div>
-              )
-            }
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => onSelect(key)}
-                aria-pressed={selectedKeys?.includes(key) ?? false}
-                aria-label={t('callChain.filterByIssue', { issue: label })}
-                className={cn(
-                  'w-full rounded-sm border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-                  selectedKeys?.includes(key) ? 'bg-muted' : 'hover:bg-muted/60',
-                )}
-              >
-                {content}
-              </button>
-            )
-          })}
-        </div>
+        <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {title}
+        </h2>
+      )}
+      {expanded && (
+        <>
+          {onSelect && (
+            <p className="mb-2 text-xs text-muted-foreground">{t('callChain.clickToFilter')}</p>
+          )}
+          {rows.length === 0 ? (
+            <p className="text-xs text-muted-foreground">{t('callChain.noBreakdown')}</p>
+          ) : (
+            <div className="space-y-2.5">
+              {rows.map(([key, count]) => {
+                const label = labelFor(key)
+                const unit = t(`callChain.units.${unitKey}`, { count })
+                const percent = total > 0 ? (count / total) * 100 : 0
+                const content = (
+                  <>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 flex-1 truncate text-sm" title={label}>
+                        {label}
+                      </span>
+                      <span className="shrink-0 tabular text-xs text-muted-foreground">
+                        {t('callChain.share', {
+                          count,
+                          percent: Math.round(percent),
+                          unit,
+                        })}
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 rounded-full bg-muted">
+                      <div
+                        className="h-1.5 rounded-full bg-foreground/50"
+                        style={{ width: `${Math.max(percent, 2)}%` }}
+                      />
+                    </div>
+                  </>
+                )
+                if (!onSelect) {
+                  return (
+                    <div key={key} className="min-w-0">
+                      {content}
+                    </div>
+                  )
+                }
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => onSelect(key)}
+                    aria-pressed={selectedKeys?.includes(key) ?? false}
+                    aria-label={filterLabelFor
+                      ? filterLabelFor(label)
+                      : t('callChain.filterByIssue', { issue: label })}
+                    className={cn(
+                      'w-full rounded-sm border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
+                      selectedKeys?.includes(key) ? 'bg-muted' : 'hover:bg-muted/60',
+                    )}
+                  >
+                    {content}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

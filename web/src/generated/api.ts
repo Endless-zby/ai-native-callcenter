@@ -2756,7 +2756,7 @@ export interface paths {
         };
         /**
          * Call-chain distribution and latency aggregates
-         * @description Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window.
+         * @description Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window and query filters.
          */
         get: operations["getCallChainStats"];
         put?: never;
@@ -4370,6 +4370,14 @@ export interface components {
             severities?: {
                 [key: string]: number;
             };
+            callers?: {
+                [key: string]: number;
+            };
+            callees?: {
+                [key: string]: number;
+            };
+            errorCalls?: number;
+            warnCalls?: number;
             avgFirstMediaMs?: number;
             p95FirstMediaMs?: number;
             avgFirstModelMs?: number;
@@ -11001,6 +11009,10 @@ export interface operations {
                 number?: string;
                 caller?: string;
                 callee?: string;
+                /** @description Return calls whose caller number is any of these exact values. Repeat the parameter for multiple values. */
+                callers?: string[];
+                /** @description Return calls whose callee number is any of these exact values. Repeat the parameter for multiple values. */
+                callees?: string[];
                 did?: string;
                 queueId?: string;
                 agentId?: string;
@@ -11015,6 +11027,12 @@ export interface operations {
                 primaryIssueCodes?: string[];
                 /** @description Calls that have at least one anomaly of this code. */
                 anomalyCode?: string;
+                /** @description Calls that have at least one anomaly in this category. */
+                anomalyCategory?: string;
+                /** @description Return calls with at least one ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls. */
+                hasError?: boolean;
+                /** @description Return calls with WARN anomalies and no ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls. */
+                hasWarningOnly?: boolean;
                 severity?: string;
                 isTransferred?: boolean;
                 isHumanAnswered?: boolean;
@@ -11054,6 +11072,44 @@ export interface operations {
                 from?: string;
                 /** @description RFC 3339 window end, applied to the call start. */
                 to?: string;
+                callId?: string;
+                sipCallId?: string;
+                /** @description Substring of either end's number. */
+                number?: string;
+                caller?: string;
+                callee?: string;
+                /** @description Return calls whose caller number is any of these exact values. Repeat the parameter for multiple values. */
+                callers?: string[];
+                /** @description Return calls whose callee number is any of these exact values. Repeat the parameter for multiple values. */
+                callees?: string[];
+                did?: string;
+                queueId?: string;
+                agentId?: string;
+                callType?: string;
+                status?: string;
+                outcome?: string;
+                verdict?: string;
+                hangupParty?: string;
+                /** @description Single-value alias for primaryIssueCodes; retained for older clients. */
+                primaryIssueCode?: string;
+                /** @description Return calls whose primary issue is any of these stable codes. Repeat the parameter for multiple values. */
+                primaryIssueCodes?: string[];
+                /** @description Calls that have at least one anomaly of this code. */
+                anomalyCode?: string;
+                /** @description Calls that have at least one anomaly in this category. */
+                anomalyCategory?: string;
+                /** @description Return calls with at least one ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls. */
+                hasError?: boolean;
+                /** @description Return calls with WARN anomalies and no ERROR or CRITICAL anomaly, excluding BACKOFFICE_ONLY calls. */
+                hasWarningOnly?: boolean;
+                severity?: string;
+                isTransferred?: boolean;
+                isHumanAnswered?: boolean;
+                hasUserImpact?: boolean;
+                hasBackofficeImpact?: boolean;
+                minFirstMediaMs?: number;
+                minFirstModelMs?: number;
+                minQueueWaitSec?: number;
             };
             header?: never;
             path?: never;

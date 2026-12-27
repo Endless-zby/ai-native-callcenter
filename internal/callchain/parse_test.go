@@ -73,6 +73,31 @@ func TestParseLogLineMapsDroppedModelAudio(t *testing.T) {
 	}
 }
 
+func TestParseLogLineMapsRepeatedSilenceClosing(t *testing.T) {
+	event, ok := ParseLogLine("aicc-test.log", 19, logLine(t,
+		`"level":"WARN","msg":"phase declares no NO_INPUT rule; closing the call after repeated silence","callId":"`+
+			parserTestCallID+`","node":"ask","count":3,"target":"goodbye"`))
+	if !ok {
+		t.Fatal("repeated silence closing was dropped")
+	}
+	if event.Code != EventSilenceClosing || event.Stage != StageHangup {
+		t.Fatalf("event = %s/%s, want %s/%s", event.Code, event.Stage, EventSilenceClosing, StageHangup)
+	}
+	if event.SourceRole != "AICC" || event.TargetRole != "CALL" || event.Transport != "INTERNAL" {
+		t.Fatalf("direction = %s -> %s over %s, want AICC -> CALL over INTERNAL",
+			event.SourceRole, event.TargetRole, event.Transport)
+	}
+	if got := attrString(event, "node"); got != "ask" {
+		t.Fatalf("node = %q, want ask", got)
+	}
+	if got := attrInt(event, "count"); got != 3 {
+		t.Fatalf("count = %d, want 3", got)
+	}
+	if got := attrString(event, "target"); got != "goodbye" {
+		t.Fatalf("target = %q, want goodbye", got)
+	}
+}
+
 func TestParseLogLineMapsCallerChannelStampFailure(t *testing.T) {
 	event, ok := ParseLogLine("aicc-test.log", 16, logLine(t,
 		`"level":"WARN","msg":"could not stamp the caller's channel","callId":"`+

@@ -39,7 +39,7 @@ func (s *Server) GetCallChainStats(w http.ResponseWriter, r *http.Request, param
 		writeError(w, http.StatusInternalServerError, CodeStorageDown, "call chain is not configured", nil)
 		return
 	}
-	stats, err := s.callChain.Stats(r.Context(), callchain.Filter{From: params.From, To: params.To})
+	stats, err := s.callChain.Stats(r.Context(), callChainStatsFilter(params))
 	if err != nil {
 		slog.ErrorContext(r.Context(), "cannot aggregate call chains", "error", err)
 		writeError(w, http.StatusInternalServerError, CodeStorageDown, "cannot aggregate call chains", nil)
@@ -128,18 +128,65 @@ func callChainFilter(params api.ListCallChainParams) callchain.Filter {
 		From: params.From, To: params.To, CallID: params.CallID,
 		SIPCallID: stringOr(params.SIPCallID), Number: stringOr(params.Number),
 		Caller: stringOr(params.Caller), Callee: stringOr(params.Callee),
+		Callers: callChainValues(params.Callers), Callees: callChainValues(params.Callees),
 		DID: stringOr(params.DID), QueueID: params.QueueID, AgentID: params.AgentID,
 		CallType: stringOr(params.CallType), Status: stringOr(params.Status),
 		Outcome: stringOr(params.Outcome), Verdict: stringOr(params.Verdict),
 		HangupParty:       stringOr(params.HangupParty),
 		PrimaryIssueCodes: callChainIssueCodes(params),
-		AnomalyCode:       stringOr(params.AnomalyCode), Severity: stringOr(params.Severity),
+		AnomalyCode:       stringOr(params.AnomalyCode), AnomalyCategory: stringOr(params.AnomalyCategory),
+		Severity:      stringOr(params.Severity),
 		IsTransferred: params.IsTransferred, IsHumanAnswered: params.IsHumanAnswered,
 		HasUserImpact: params.HasUserImpact, HasBackofficeImpact: params.HasBackofficeImpact,
+		HasError: params.HasError, HasWarningOnly: params.HasWarningOnly,
 		MinFirstMediaMs: params.MinFirstMediaMs, MinFirstModelMs: params.MinFirstModelMs,
 		MinQueueWaitSec: params.MinQueueWaitSec,
 		Limit:           intOr(params.Limit, 50), Offset: intOr(params.Offset, 0),
 	}
+}
+
+func callChainStatsFilter(params api.GetCallChainStatsParams) callchain.Filter {
+	codes := make([]string, 0)
+	if params.PrimaryIssueCodes != nil {
+		for _, code := range *params.PrimaryIssueCodes {
+			if code != "" {
+				codes = append(codes, code)
+			}
+		}
+	}
+	if code := stringOr(params.PrimaryIssueCode); code != "" {
+		codes = append(codes, code)
+	}
+	return callchain.Filter{
+		From: params.From, To: params.To, CallID: params.CallID,
+		SIPCallID: stringOr(params.SIPCallID), Number: stringOr(params.Number),
+		Caller: stringOr(params.Caller), Callee: stringOr(params.Callee),
+		Callers: callChainValues(params.Callers), Callees: callChainValues(params.Callees),
+		DID: stringOr(params.DID), QueueID: params.QueueID, AgentID: params.AgentID,
+		CallType: stringOr(params.CallType), Status: stringOr(params.Status),
+		Outcome: stringOr(params.Outcome), Verdict: stringOr(params.Verdict),
+		HangupParty: stringOr(params.HangupParty), PrimaryIssueCodes: codes,
+		AnomalyCode: stringOr(params.AnomalyCode), AnomalyCategory: stringOr(params.AnomalyCategory),
+		Severity:      stringOr(params.Severity),
+		IsTransferred: params.IsTransferred, IsHumanAnswered: params.IsHumanAnswered,
+		HasUserImpact: params.HasUserImpact, HasBackofficeImpact: params.HasBackofficeImpact,
+		HasError: params.HasError, HasWarningOnly: params.HasWarningOnly,
+		MinFirstMediaMs: params.MinFirstMediaMs, MinFirstModelMs: params.MinFirstModelMs,
+		MinQueueWaitSec: params.MinQueueWaitSec,
+	}
+}
+
+func callChainValues(values *[]string) []string {
+	out := make([]string, 0)
+	if values == nil {
+		return out
+	}
+	for _, value := range *values {
+		if value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 func callChainIssueCodes(params api.ListCallChainParams) []string {
@@ -270,6 +317,10 @@ func apiCallChainStats(stats callchain.Stats) api.CallChainStats {
 		AnomalyCategories: callChainIntMapPtr(stats.AnomalyCategories),
 		AnomalyCodes:      callChainIntMapPtr(stats.AnomalyCodes),
 		Severities:        callChainIntMapPtr(stats.Severities),
+		Callers:           callChainIntMapPtr(stats.Callers),
+		Callees:           callChainIntMapPtr(stats.Callees),
+		ErrorCalls:        callChainIntPtr(stats.ErrorCalls),
+		WarnCalls:         callChainIntPtr(stats.WarnCalls),
 		AvgFirstMediaMs:   callChainFloat32Ptr(stats.AvgFirstMediaMs),
 		P95FirstMediaMs:   callChainFloat32Ptr(stats.P95FirstMediaMs),
 		AvgFirstModelMs:   callChainFloat32Ptr(stats.AvgFirstModelMs),
@@ -281,6 +332,8 @@ func apiCallChainStats(stats callchain.Stats) api.CallChainStats {
 		AvgTotalSec:       callChainFloat32Ptr(stats.AvgTotalSec),
 	}
 }
+
+func callChainIntPtr(value int) *int { return &value }
 
 func callChainStringPtr(value string) *string { return &value }
 

@@ -1,10 +1,12 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw } from 'lucide-react'
 
-import { CallChainDiagnosis, DistributionCard, IssueMultiSelect } from '@/components/call-chain-parts'
+import {
+  CallChainDiagnosis, DistributionCard, FilterMultiSelect, IssueMultiSelect,
+} from '@/components/call-chain-parts'
 import { KpiCard } from '@/components/kpi-card'
 import { PageHeader } from '@/components/page-header'
 import { Pager } from '@/components/pager'
@@ -15,7 +17,7 @@ import { Input } from '@/components/ui/input'
 import {
   CALL_CHAIN_KEY, callChainWindowRange, distributionRows, formatMs,
   callChainApi, useCallChainList, useCallChainStats,
-  type CallChainFilter, type CallChainSummary, type CallChainWindow,
+  type CallChainFilter, type CallChainStatsFilter, type CallChainSummary, type CallChainWindow,
 } from '@/lib/call-chain'
 import { describeError } from '@/lib/errors'
 import { requireRole } from '@/lib/guards'
@@ -33,10 +35,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function CallChainList() {
   const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [window, setWindow] = useState<CallChainWindow>('7d')
+  const [window, setWindow] = useState<CallChainWindow>('today')
   const [verdict, setVerdict] = useState('')
   const [issues, setIssues] = useState<string[]>([])
+  const [anomalyCategory, setAnomalyCategory] = useState('')
+  const [hasError, setHasError] = useState(false)
+  const [hasWarningOnly, setHasWarningOnly] = useState(false)
+  const [callers, setCallers] = useState<string[]>([])
+  const [callees, setCallees] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [exporting, setExporting] = useState(false)
@@ -45,30 +53,44 @@ function CallChainList() {
   const { from, to } = useMemo(() => callChainWindowRange(window), [window])
   const searchText = search.trim()
 
-  const filter = useMemo<CallChainFilter>(() => {
-    const next: CallChainFilter = { from, to, limit: PAGE_SIZE, offset: page * PAGE_SIZE }
-    if (verdict === '__impact') next.hasUserImpact = true
-    else if (verdict) next.verdict = verdict
+  const statsFilter = useMemo<CallChainStatsFilter>(() => {
+    const next: CallChainStatsFilter = { from, to }
+    if (verdict) next.verdict = verdict
     if (issues.length > 0) next.primaryIssueCodes = issues
+    if (anomalyCategory) next.anomalyCategory = anomalyCategory
+    if (hasError) next.hasError = true
+    if (hasWarningOnly) next.hasWarningOnly = true
+    if (callers.length > 0) next.callers = callers
+    if (callees.length > 0) next.callees = callees
     if (searchText) {
       if (UUID.test(searchText)) next.callId = searchText
       else next.number = searchText
     }
     return next
-  }, [from, to, verdict, issues, searchText, page])
+  }, [
+    from, to, verdict, issues, anomalyCategory, hasError, hasWarningOnly,
+    callers, callees, searchText,
+  ])
+  const filter = useMemo<CallChainFilter>(
+    () => ({ ...statsFilter, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    [statsFilter, page],
+  )
+  // Facet options stay on the time window alone so picking one value never
+  // removes the other choices from its own dropdown.
+  const facetFilter = useMemo<CallChainStatsFilter>(() => ({ from, to }), [from, to])
 
   const list = useCallChainList(filter)
-  const stats = useCallChainStats(from, to)
+  const stats = useCallChainStats(statsFilter)
+  const facetStats = useCallChainStats(facetFilter)
   const rows = list.data?.items ?? []
   const total = list.data?.total ?? 0
   const statsData = stats.data
+  const facetData = facetStats.data
   const verdicts = statsData?.verdicts ?? {}
-  const noService = verdicts.NO_SERVICE ?? 0
-  const degraded = verdicts.DEGRADED ?? 0
-  const userImpact = noService + degraded
   const postCallErrors = verdicts.BACKOFFICE_ONLY ?? 0
+  const errorCalls = statsData?.errorCalls ?? 0
+  const warnCalls = statsData?.warnCalls ?? 0
   const calls = statsData?.total ?? 0
-  const impactBase = Math.max(calls - postCallErrors, 0)
   const issueRows = useMemo(
     () => distributionRows(statsData?.primaryIssues),
     [statsData?.primaryIssues],
@@ -78,16 +100,29 @@ function CallChainList() {
     [statsData?.anomalyCategories],
   )
   const issueOptions = useMemo(() => {
-    const codes = new Set(issueRows.map(([code]) => code))
+    const codes = new Set(Object.keys(facetData?.primaryIssues ?? {}))
     for (const code of issues) codes.add(code)
     return [...codes].map((code) => ({
       value: code,
       label: t(`callChain.codes.${code}`, { defaultValue: code }),
     }))
-  }, [issueRows, issues, t])
+  }, [facetData?.primaryIssues, issues, t])
+  const callerOptions = useMemo(() => {
+    const counts = new Map(Object.entries(facetData?.callers ?? {}))
+    for (const number of callers) if (!counts.has(number)) counts.set(number, 0)
+    return [...counts.entries()]
+      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+      .map(([value]) => ({ value, label: value }))
+  }, [facetData?.callers, callers])
+  const calleeOptions = useMemo(() => {
+    const counts = new Map(Object.entries(facetData?.callees ?? {}))
+    for (const number of callees) if (!counts.has(number)) counts.set(number, 0)
+    return [...counts.entries()]
+      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+      .map(([value]) => ({ value, label: value }))
+  }, [facetData?.callees, callees])
   const verdictOptions = [
     { value: '', label: t('callChain.allVerdicts') },
-    { value: '__impact', label: t('callChain.userImpactFilter') },
     ...['NORMAL', 'DEGRADED', 'NO_SERVICE', 'BACKOFFICE_ONLY', 'DATA_INCOMPLETE', 'IN_PROGRESS'].map(
       (value) => ({
         value,
@@ -184,6 +219,14 @@ function CallChainList() {
     setIssues(next)
     setPage(0)
   }
+  const changeCallers = (next: string[]) => {
+    setCallers(next)
+    setPage(0)
+  }
+  const changeCallees = (next: string[]) => {
+    setCallees(next)
+    setPage(0)
+  }
   const toggleIssue = (code: string) => {
     setIssues((current) => (
       current.includes(code)
@@ -191,6 +234,9 @@ function CallChainList() {
         : [...current, code]
     ))
     setVerdict('')
+    setAnomalyCategory('')
+    setHasError(false)
+    setHasWarningOnly(false)
     setSearch('')
     setPage(0)
     requestAnimationFrame(() => {
@@ -199,6 +245,44 @@ function CallChainList() {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' })
       }
     })
+  }
+  const toggleAnomalyCategory = (category: string) => {
+    setAnomalyCategory((current) => (current === category ? '' : category))
+    setPage(0)
+  }
+  // The KPI cards are mutually exclusive presets: choosing one replaces the
+  // others' conditions (and the verdict they own), choosing it again clears it.
+  const toggleErrorCalls = () => {
+    const next = !hasError
+    setHasError(next)
+    setHasWarningOnly(false)
+    if (next) setVerdict('')
+    setPage(0)
+  }
+  const togglePostCallErrors = () => {
+    const next = verdict === 'BACKOFFICE_ONLY' ? '' : 'BACKOFFICE_ONLY'
+    setVerdict(next)
+    setHasError(false)
+    setHasWarningOnly(false)
+    setPage(0)
+  }
+  const toggleWarnCalls = () => {
+    const next = !hasWarningOnly
+    setHasWarningOnly(next)
+    setHasError(false)
+    if (next) setVerdict('')
+    setPage(0)
+  }
+  const clearFilters = () => {
+    setVerdict('')
+    setIssues([])
+    setAnomalyCategory('')
+    setHasError(false)
+    setHasWarningOnly(false)
+    setCallers([])
+    setCallees([])
+    setSearch('')
+    setPage(0)
   }
   const changeWindow = (next: string) => {
     setWindow(next as CallChainWindow)
@@ -243,6 +327,31 @@ function CallChainList() {
         <div className="w-60">
           <IssueMultiSelect options={issueOptions} selected={issues} onChange={changeIssues} />
         </div>
+        <div className="flex items-center gap-1">
+          <div className="w-36">
+            <FilterMultiSelect
+              options={callerOptions}
+              selected={callers}
+              onChange={changeCallers}
+              ariaLabel={t('callChain.callerFilter')}
+              placeholder={t('callChain.allCallers')}
+              clearLabel={t('callChain.allCallers')}
+              selectedLabel={(count) => t('callChain.selectedCallers', { count })}
+            />
+          </div>
+          <span aria-hidden="true" className="text-sm text-muted-foreground">→</span>
+          <div className="w-36">
+            <FilterMultiSelect
+              options={calleeOptions}
+              selected={callees}
+              onChange={changeCallees}
+              ariaLabel={t('callChain.calleeFilter')}
+              placeholder={t('callChain.allCallees')}
+              clearLabel={t('callChain.allCallees')}
+              selectedLabel={(count) => t('callChain.selectedCallees', { count })}
+            />
+          </div>
+        </div>
         <Input
           className="h-8 w-64"
           placeholder={t('callChain.searchPlaceholder')}
@@ -265,28 +374,40 @@ function CallChainList() {
         </Button>
       </div>
 
-      {(stats.isError || list.isError || exportError != null) && (
+      {(stats.isError || facetStats.isError || list.isError || exportError != null) && (
         <p className="mb-4 text-xs text-muted-foreground">
-          {describeError(stats.error ?? list.error ?? exportError, t)}
+          {describeError(stats.error ?? facetStats.error ?? list.error ?? exportError, t)}
         </p>
       )}
 
-      <div className="mb-4 grid grid-cols-5 gap-4">
+      <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label={t('callChain.totalCalls')}
           value={statsData ? calls : '—'}
           note={t('callChain.inWindow')}
+          onClick={clearFilters}
         />
         <KpiCard
-          label={t('callChain.userImpact')}
-          value={impactBase > 0 ? `${Math.round((userImpact / impactBase) * 100)}%` : '—'}
-          note={t('callChain.userImpactNote', { noService, degraded })}
-          tone={userImpact > 0 ? '--state-breach' : undefined}
+          label={t('callChain.errorCalls')}
+          value={calls > 0 ? `${Math.round((errorCalls / calls) * 100)}%` : '—'}
+          note={t('callChain.errorCallsNote', { count: errorCalls })}
+          tone={errorCalls > 0 ? '--state-breach' : undefined}
+          onClick={toggleErrorCalls}
+          active={hasError}
         />
         <KpiCard
           label={t('callChain.postCallErrors')}
           value={calls > 0 ? `${Math.round((postCallErrors / calls) * 100)}%` : '—'}
           note={t('callChain.postCallErrorsNote', { count: postCallErrors })}
+          onClick={togglePostCallErrors}
+          active={verdict === 'BACKOFFICE_ONLY'}
+        />
+        <KpiCard
+          label={t('callChain.warnCalls')}
+          value={calls > 0 ? `${Math.round((warnCalls / calls) * 100)}%` : '—'}
+          note={t('callChain.warnCallsNote', { count: warnCalls })}
+          onClick={toggleWarnCalls}
+          active={hasWarningOnly}
         />
         <KpiCard
           label={t('callChain.firstMediaP95')}
@@ -316,6 +437,8 @@ function CallChainList() {
           unitKey="calls"
           onSelect={toggleIssue}
           selectedKeys={issues}
+          collapsible
+          defaultOpen={false}
         />
         <DistributionCard
           title={t('callChain.anomalyCategories')}
@@ -324,6 +447,11 @@ function CallChainList() {
             t(`callChain.categories.${category}`, { defaultValue: category })
           }
           unitKey="anomalies"
+          onSelect={toggleAnomalyCategory}
+          selectedKeys={anomalyCategory ? [anomalyCategory] : []}
+          filterLabelFor={(label) => t('callChain.filterByCategory', { category: label })}
+          collapsible
+          defaultOpen={false}
         />
       </div>
 
@@ -348,13 +476,21 @@ function CallChainList() {
           {rows.map((row) => {
             const started = row.startedAt ? new Date(row.startedAt) : null
             return (
-              <Tr key={row.callId}>
+              <Tr
+                key={row.callId}
+                className="cursor-pointer"
+                onClick={() => void navigate({
+                  to: '/admin/call-chain/$callId',
+                  params: { callId: row.callId },
+                })}
+              >
                 <Td className="tabular">
                   <Link
                     to="/admin/call-chain/$callId"
                     params={{ callId: row.callId }}
                     className="text-foreground hover:text-primary"
                     title={row.callId}
+                    onClick={(event) => event.stopPropagation()}
                   >
                     {started ? timeFormat.format(started) : '—'}
                   </Link>
