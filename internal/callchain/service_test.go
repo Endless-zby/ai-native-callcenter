@@ -211,3 +211,41 @@ func TestServiceReparsesRecentLogsWhenTheRuleVersionChanges(t *testing.T) {
 		t.Fatalf("rule state = %q, want %q", got, RuleVersion)
 	}
 }
+
+func TestServicePersistsPostCallStageForWarningsAfterTheCall(t *testing.T) {
+	base := time.Date(2026, 12, 26, 7, 0, 0, 0, time.UTC)
+	callID := uuid.Must(uuid.NewV7())
+	store := newFakeChainStore()
+	store.events["aicc:aicc-test.log:1"] = Event{
+		CallID: callID, Key: "aicc:aicc-test.log:1", OccurredAt: base.Add(40 * time.Second),
+		Code: EventAICWarning, Stage: StageCall, Source: "AICC", Status: "WARN",
+		Attributes: map[string]any{
+			"level": "WARN", "message": "removed explicitly refused callback requests",
+		},
+	}
+	ledger := &fakeChainLedger{cdrs: map[uuid.UUID]CDR{
+		callID: {
+			CallID: callID, StartedAt: base, AnsweredAt: base, EndedAt: base.Add(35 * time.Second),
+			CallType: "INBOUND", FromNumber: "2123", ToNumber: "8003", Status: "ANSWERED",
+			HangupCause: "NORMAL_CLEARING", TotalSec: 30,
+		},
+	}}
+	svc := NewService(store, ledger, "", time.Hour, time.Second,
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.now = func() time.Time { return base.Add(time.Hour) }
+
+	if err := svc.rebuild(context.Background(), callID); err != nil {
+		t.Fatal(err)
+	}
+	event := store.events["aicc:aicc-test.log:1"]
+	if event.Stage != StagePostCall {
+		t.Fatalf("stored event stage = %q, want %q", event.Stage, StagePostCall)
+	}
+	summary := store.summaries[callID]
+	if summary.PrimaryIssueCode != CodePostCallWarning ||
+		summary.PrimaryProblemDomain != DomainPostCall ||
+		summary.Verdict != VerdictBackofficeOnly {
+		t.Fatalf("summary = primary %q domain %q verdict %s",
+			summary.PrimaryIssueCode, summary.PrimaryProblemDomain, summary.Verdict)
+	}
+}
