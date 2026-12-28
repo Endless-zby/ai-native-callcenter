@@ -176,7 +176,8 @@ func TestPromptMapsCallIDToSourceID(t *testing.T) {
 		"callid 取自输入的 callid，原样填写至任务的 sourceId",
 		"基于同一个callid所创建的任务都应填写同一个 sourceId",
 		"根据工单创建的任务需在标题前加入“加急”",
-		"`voice_notify` 通知该任务的执行人和协作人",
+		"`voice_notify` 简洁通知该任务的执行人和协作人",
+		"通知字数不超 15 字",
 	} {
 		if !strings.Contains(workOrderPrompt, want) {
 			t.Errorf("prompt lacks %q", want)
