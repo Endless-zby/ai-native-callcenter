@@ -587,20 +587,29 @@ func (s *Service) fail(job store.CallAuditJob, cause error) {
 	}
 }
 
+// decisionAccount prefers the enabled qwen account on the decision model's
+// host and otherwise takes the first enabled qwen account.
 func decisionAccount(ctx context.Context, accounts Accounts) (modelconfig.Account, error) {
 	rows, err := accounts.ListAccounts(ctx)
 	if err != nil {
 		return modelconfig.Account{}, fmt.Errorf("list model accounts: %w", err)
 	}
-	for _, account := range rows {
+	var fallback *modelconfig.Account
+	for i, account := range rows {
 		if !account.IsEnabled || !strings.EqualFold(account.Provider, provider.NameQwen) {
 			continue
 		}
 		if accountHost(account.Endpoint) == decisionModelHost {
 			return account, nil
 		}
+		if fallback == nil {
+			fallback = &rows[i]
+		}
 	}
-	return modelconfig.Account{}, errors.New("no enabled qwen account matches the decision model host")
+	if fallback != nil {
+		return *fallback, nil
+	}
+	return modelconfig.Account{}, errors.New("no enabled qwen account for the decision model")
 }
 
 func accountHost(endpoint string) string {
