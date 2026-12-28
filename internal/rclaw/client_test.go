@@ -173,9 +173,10 @@ func TestChatRequestAndTaskReceipts(t *testing.T) {
 
 func TestPromptMapsCallIDToSourceID(t *testing.T) {
 	for _, want := range []string{
-		"callId 取自消息的 callId 字段",
-		"原样映射到任务的 sourceId 字段",
-		"同一通电话派发的所有任务使用同一个 sourceId",
+		"callid 取自输入的 callid，原样填写至任务的 sourceId",
+		"基于同一个callid所创建的任务都应填写同一个 sourceId",
+		"根据工单创建的任务需在标题前加入“加急”",
+		"`voice_notify` 通知该任务的执行人和协作人",
 	} {
 		if !strings.Contains(workOrderPrompt, want) {
 			t.Errorf("prompt lacks %q", want)
