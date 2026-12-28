@@ -316,6 +316,27 @@ func (e CallType) Valid() bool {
 	}
 }
 
+// Defines values for CallbackReconciliationAttemptStatus.
+const (
+	CallbackReconciliationAttemptStatusDONE    CallbackReconciliationAttemptStatus = "DONE"
+	CallbackReconciliationAttemptStatusFAILED  CallbackReconciliationAttemptStatus = "FAILED"
+	CallbackReconciliationAttemptStatusSKIPPED CallbackReconciliationAttemptStatus = "SKIPPED"
+)
+
+// Valid indicates whether the value is a known member of the CallbackReconciliationAttemptStatus enum.
+func (e CallbackReconciliationAttemptStatus) Valid() bool {
+	switch e {
+	case CallbackReconciliationAttemptStatusDONE:
+		return true
+	case CallbackReconciliationAttemptStatusFAILED:
+		return true
+	case CallbackReconciliationAttemptStatusSKIPPED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CallbackReconciliationStatus.
 const (
 	CallbackReconciliationStatusDONE    CallbackReconciliationStatus = "DONE"
@@ -2773,28 +2794,44 @@ type CallbackList struct {
 	Total int `json:"total"`
 }
 
+// CallbackReconciliationAttempt One completed model attempt of a callback reconciliation job.
+type CallbackReconciliationAttempt struct {
+	Attempt     int                                 `json:"attempt"`
+	CompletedAt time.Time                           `json:"completedAt"`
+	Error       string                              `json:"error"`
+	ModelInput  *map[string]interface{}             `json:"modelInput,omitempty"`
+	RawOutput   *string                             `json:"rawOutput,omitempty"`
+	StartedAt   time.Time                           `json:"startedAt"`
+	Status      CallbackReconciliationAttemptStatus `json:"status"`
+	WorkerID    string                              `json:"workerId"`
+}
+
+// CallbackReconciliationAttemptStatus defines model for CallbackReconciliationAttemptStatus.
+type CallbackReconciliationAttemptStatus string
+
 // CallbackReconciliationDetail defines model for CallbackReconciliationDetail.
 type CallbackReconciliationDetail struct {
-	Attempts           int                          `json:"attempts"`
-	CallID             openapi_types.UUID           `json:"callId"`
-	ClaimToken         *openapi_types.UUID          `json:"claimToken,omitempty"`
-	CompletedAt        *time.Time                   `json:"completedAt,omitempty"`
-	CreatedAt          time.Time                    `json:"createdAt"`
-	CreatedCallbackIDs []openapi_types.UUID         `json:"createdCallbackIds"`
-	CreatedCount       int                          `json:"createdCount"`
-	ExistingCount      int                          `json:"existingCount"`
-	ExpectedCount      int                          `json:"expectedCount"`
-	FlowRevisionID     *openapi_types.UUID          `json:"flowRevisionId,omitempty"`
-	LastError          string                       `json:"lastError"`
-	LeaseUntil         *time.Time                   `json:"leaseUntil,omitempty"`
-	Model              string                       `json:"model"`
-	ModelInput         *map[string]interface{}      `json:"modelInput,omitempty"`
-	ModelOutput        *map[string]interface{}      `json:"modelOutput,omitempty"`
-	NextAttemptAt      time.Time                    `json:"nextAttemptAt"`
-	PromptVersion      string                       `json:"promptVersion"`
-	StartedAt          *time.Time                   `json:"startedAt,omitempty"`
-	Status             CallbackReconciliationStatus `json:"status"`
-	WorkerID           string                       `json:"workerId"`
+	Attempts           int                             `json:"attempts"`
+	CallID             openapi_types.UUID              `json:"callId"`
+	ClaimToken         *openapi_types.UUID             `json:"claimToken,omitempty"`
+	CompletedAt        *time.Time                      `json:"completedAt,omitempty"`
+	CreatedAt          time.Time                       `json:"createdAt"`
+	CreatedCallbackIDs []openapi_types.UUID            `json:"createdCallbackIds"`
+	CreatedCount       int                             `json:"createdCount"`
+	ExistingCount      int                             `json:"existingCount"`
+	ExpectedCount      int                             `json:"expectedCount"`
+	FlowRevisionID     *openapi_types.UUID             `json:"flowRevisionId,omitempty"`
+	LastError          string                          `json:"lastError"`
+	LeaseUntil         *time.Time                      `json:"leaseUntil,omitempty"`
+	Model              string                          `json:"model"`
+	ModelAttempts      []CallbackReconciliationAttempt `json:"modelAttempts"`
+	ModelInput         *map[string]interface{}         `json:"modelInput,omitempty"`
+	ModelOutput        *map[string]interface{}         `json:"modelOutput,omitempty"`
+	NextAttemptAt      time.Time                       `json:"nextAttemptAt"`
+	PromptVersion      string                          `json:"promptVersion"`
+	StartedAt          *time.Time                      `json:"startedAt,omitempty"`
+	Status             CallbackReconciliationStatus    `json:"status"`
+	WorkerID           string                          `json:"workerId"`
 }
 
 // CallbackReconciliationList defines model for CallbackReconciliationList.

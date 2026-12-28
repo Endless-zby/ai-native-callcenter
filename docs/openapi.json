@@ -15909,11 +15909,34 @@
               },
               "modelInput": {"type": "object", "additionalProperties": true},
               "modelOutput": {"type": "object", "additionalProperties": true},
+              "modelAttempts": {
+                "type": "array",
+                "items": {"$ref": "#/components/schemas/CallbackReconciliationAttempt"}
+              },
               "startedAt": {"type": "string", "format": "date-time"}
             },
-            "required": ["nextAttemptAt", "workerId", "promptVersion", "createdCallbackIds"]
+            "required": ["nextAttemptAt", "workerId", "promptVersion", "createdCallbackIds", "modelAttempts"]
           }
         ]
+      },
+      "CallbackReconciliationAttemptStatus": {
+        "type": "string",
+        "enum": ["DONE", "FAILED", "SKIPPED"]
+      },
+      "CallbackReconciliationAttempt": {
+        "type": "object",
+        "description": "One completed model attempt of a callback reconciliation job.",
+        "properties": {
+          "attempt": {"type": "integer"},
+          "status": {"$ref": "#/components/schemas/CallbackReconciliationAttemptStatus"},
+          "workerId": {"type": "string"},
+          "startedAt": {"type": "string", "format": "date-time"},
+          "completedAt": {"type": "string", "format": "date-time"},
+          "error": {"type": "string"},
+          "modelInput": {"type": "object", "additionalProperties": true},
+          "rawOutput": {"type": "string"}
+        },
+        "required": ["attempt", "status", "workerId", "startedAt", "completedAt", "error"]
       },
       "CallbackReconciliationList": {
         "type": "object",

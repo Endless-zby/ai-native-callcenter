@@ -37,6 +37,7 @@ function detail(overrides: Partial<CallbackReconciliationDetail> = {}): Callback
     flowRevisionId: '0199f3a2-7c41-7d22-9b1e-000000000003',
     promptVersion: 'callback-reconcile-v1',
     createdCallbackIds: ['0199f3a2-7c41-7d22-9b1e-000000000004'],
+    modelAttempts: [],
     modelInput: { system: asciiRun(6000, 3), user: nestedJson(12) },
     modelOutput: nestedJson(12) as Record<string, unknown>,
     ...overrides,
@@ -68,6 +69,27 @@ describe('callback reconciliation detail layout', () => {
     renderApp(`/admin/callback-reconciliations/${callId}`, {
       handle: ({ path, method }) => method === 'GET' && path === `/callback-reconciliations/${callId}`
         ? detail({ workerId: asciiRun(6000, 2), lastError: mixedNote() })
+        : undefined,
+    })
+    await waitFor(() => expect(document.querySelector('pre')).not.toBeNull())
+    await expectLayout(ctx)
+  })
+
+  layoutTest('callback reconciliation detail (attempt history)', async (ctx) => {
+    renderApp(`/admin/callback-reconciliations/${callId}`, {
+      handle: ({ path, method }) => method === 'GET' && path === `/callback-reconciliations/${callId}`
+        ? detail({
+            modelAttempts: [{
+              attempt: 1,
+              status: 'FAILED',
+              workerId: asciiRun(6000, 2),
+              startedAt: at,
+              completedAt: at,
+              error: mixedNote(),
+              modelInput: { system: asciiRun(6000, 3), user: nestedJson(12) },
+              rawOutput: asciiRun(6000, 4),
+            }],
+          })
         : undefined,
     })
     await waitFor(() => expect(document.querySelector('pre')).not.toBeNull())

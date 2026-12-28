@@ -1137,6 +1137,18 @@
     "completedAt": "Completed",
     "modelInput": "Model input",
     "modelOutput": "Raw model output",
+    "modelAttempts": "Model attempts",
+    "modelAttemptsHint": "Every attempt is kept, including failed model calls and the final result.",
+    "attemptHistoryPartial": "Older attempts of this job were not recorded; only the final attempt is available.",
+    "attemptLabel": "Attempt {{attempt}}",
+    "attemptInput": "Input",
+    "attemptOutput": "Raw output",
+    "attemptError": "Error",
+    "attemptStatuses": {
+      "DONE": "Done",
+      "FAILED": "Failed",
+      "SKIPPED": "Skipped"
+    },
     "noCreatedCallbacks": "This run created no callbacks.",
     "sections": {
       "result": "Reconciliation result",

@@ -1132,6 +1132,18 @@
     "completedAt": "完成时间",
     "modelInput": "模型实际输入",
     "modelOutput": "模型原始结果",
+    "modelAttempts": "模型访问记录",
+    "modelAttemptsHint": "保留每次模型访问的输入、原始输出和报错，包括失败的尝试。",
+    "attemptHistoryPartial": "该任务更早的尝试没有记录，这里只保留了最后一次访问。",
+    "attemptLabel": "第 {{attempt}} 次",
+    "attemptInput": "输入",
+    "attemptOutput": "原始输出",
+    "attemptError": "报错",
+    "attemptStatuses": {
+      "DONE": "成功",
+      "FAILED": "失败",
+      "SKIPPED": "已跳过"
+    },
     "noCreatedCallbacks": "本次没有新增回访。",
     "sections": {
       "result": "对账结果",

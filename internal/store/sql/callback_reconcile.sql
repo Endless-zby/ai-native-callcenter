@@ -96,3 +96,25 @@ SET status = sqlc.arg('status')::varchar(16), worker_id = '', claim_token = NULL
     completed_at = CASE WHEN sqlc.arg('status')::varchar(16) = 'FAILED'::varchar(16) THEN now() ELSE NULL END
 WHERE call_id = sqlc.arg('call_id') AND status = 'RUNNING'
   AND claim_token = sqlc.arg('claim_token');
+
+-- name: RecordCallbackReconcileAttempt :exec
+INSERT INTO callback_reconcile_attempts (
+    call_id, attempt, status, worker_id, started_at, completed_at,
+    model_input, raw_output, error
+)
+VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
+)
+ON CONFLICT (call_id, attempt) DO UPDATE SET
+    status = EXCLUDED.status,
+    worker_id = EXCLUDED.worker_id,
+    started_at = EXCLUDED.started_at,
+    completed_at = EXCLUDED.completed_at,
+    model_input = EXCLUDED.model_input,
+    raw_output = EXCLUDED.raw_output,
+    error = EXCLUDED.error;
+
+-- name: ListCallbackReconcileAttempts :many
+SELECT * FROM callback_reconcile_attempts
+WHERE call_id = $1
+ORDER BY attempt;

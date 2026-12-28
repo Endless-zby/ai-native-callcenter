@@ -4582,8 +4582,26 @@ export interface components {
             modelOutput?: {
                 [key: string]: unknown;
             };
+            modelAttempts: components["schemas"]["CallbackReconciliationAttempt"][];
             /** Format: date-time */
             startedAt?: string;
+        };
+        /** @enum {string} */
+        CallbackReconciliationAttemptStatus: "DONE" | "FAILED" | "SKIPPED";
+        /** @description One completed model attempt of a callback reconciliation job. */
+        CallbackReconciliationAttempt: {
+            attempt: number;
+            status: components["schemas"]["CallbackReconciliationAttemptStatus"];
+            workerId: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            completedAt: string;
+            error: string;
+            modelInput?: {
+                [key: string]: unknown;
+            };
+            rawOutput?: string;
         };
         CallbackReconciliationList: {
             items: components["schemas"]["CallbackReconciliationSummary"][];

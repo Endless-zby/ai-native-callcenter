@@ -29,6 +29,7 @@ const detail: CallbackReconciliationDetail = {
   workerId: 'worker-a',
   promptVersion: 'callback-reconcile-v1',
   createdCallbackIds: ['0199f3a2-7c41-7d22-9b1e-000000000002'],
+  modelAttempts: [],
   modelInput: { model: 'qwen-plus', messages: [{ role: 'user', content: '{"deliverableItems":["成人拖鞋"]}' }] },
   modelOutput: { expectedCount: 2, missingMessages: ['送一双拖鞋'] },
 }
@@ -123,5 +124,43 @@ describe('callback reconciliation detail', () => {
     expect(screen.getByText(/送一双拖鞋/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: callId })).toHaveAttribute('href', `/admin/cdr/${callId}`)
   })
-})
 
+  it('shows every model attempt with its input, raw output and error', async () => {
+    const attempts = [
+      {
+        attempt: 1,
+        status: 'FAILED' as const,
+        workerId: 'worker-a',
+        startedAt: at,
+        completedAt: at,
+        error: 'callback message contains unsupported number "2"',
+        modelInput: { model: 'qwen-plus', messages: [{ role: 'user', content: 'attempt-one-input' }] },
+        rawOutput: '{"missingCallbacks":[{"message":"2人足疗，1人头疗"}]}',
+      },
+      {
+        attempt: 2,
+        status: 'DONE' as const,
+        workerId: 'worker-a',
+        startedAt: at,
+        completedAt: at,
+        error: '',
+        modelInput: { model: 'qwen-plus', messages: [{ role: 'user', content: 'attempt-two-input' }] },
+        rawOutput: '{"missingCallbacks":[]}',
+      },
+    ]
+    renderApp(`/admin/callback-reconciliations/${callId}`, {
+      handle: ({ path, method }) => method === 'GET' && path === `/callback-reconciliations/${callId}`
+        ? { ...detail, modelAttempts: attempts }
+        : undefined,
+    })
+
+    expect(await screen.findByText('Model attempts')).toBeInTheDocument()
+    expect(screen.getByText('Attempt 1')).toBeInTheDocument()
+    expect(screen.getByText('Attempt 2')).toBeInTheDocument()
+    expect(screen.getByText('callback message contains unsupported number "2"')).toBeInTheDocument()
+    expect(screen.getByText(/attempt-one-input/)).toBeInTheDocument()
+    expect(screen.getByText(/attempt-two-input/)).toBeInTheDocument()
+    expect(screen.getByText('{"missingCallbacks":[{"message":"2人足疗，1人头疗"}]}')).toBeInTheDocument()
+    expect(screen.getByText('{"missingCallbacks":[]}')).toBeInTheDocument()
+  })
+})
