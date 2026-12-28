@@ -22,6 +22,7 @@ import (
 	"github.com/rasonyang/ai-native-callcenter/internal/agents"
 	"github.com/rasonyang/ai-native-callcenter/internal/aicall"
 	"github.com/rasonyang/ai-native-callcenter/internal/auth"
+	"github.com/rasonyang/ai-native-callcenter/internal/callaudit"
 	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
 	"github.com/rasonyang/ai-native-callcenter/internal/campaign"
 	"github.com/rasonyang/ai-native-callcenter/internal/catalog"
@@ -516,6 +517,11 @@ func run() error {
 	hotelDelivery := keenon.NewDispatch(keenon.New(slog.Default()), st.Pool, st.Ledger(), slog.Default())
 	go callbackRepair.Run(ctx)
 	go workOrderGenerator.Run(ctx)
+	var auditNotify callaudit.Notifier
+	if cfg.ScheduledTaskDSHMCPURL != "" && cfg.ScheduledTaskDSHMCPToken != "" {
+		auditNotify = callaudit.DSHNotifier{URL: cfg.ScheduledTaskDSHMCPURL, Token: cfg.ScheduledTaskDSHMCPToken}
+	}
+	go callaudit.New(st.CallAudits(), st.Ledger(), st.Flows(), st, auditNotify, slog.Default()).Run(ctx)
 	go hotelDelivery.Run(ctx)
 	callChain := st.CallChain()
 	callChainPortFlow := callchain.NewPortTrace(cfg.CallChainTraceURL)
@@ -702,6 +708,7 @@ func run() error {
 				postCallAPI,
 				hotelDelivery,
 				callChain,
+				st.CallAudits(),
 				rclawClient,
 				callChainPortFlow,
 				spa,

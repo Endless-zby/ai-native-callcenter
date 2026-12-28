@@ -1,674 +1,627 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package callaudit reads one call from the local stores and asks
-// the decision model whether its work orders, transfers and delivery promises
-// comply with the flow's rules. It only reports findings; it performs no
-// remediation.
+// Package callaudit judges one finished AI call after callback reconciliation
+// has settled its callbacks. It reports findings and may notify staff. It does
+// not create tasks or rewrite work orders.
 package callaudit
 
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
-	"regexp"
-	"sort"
+	"net/url"
+	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/rasonyang/ai-native-callcenter/internal/modelconfig"
 	"github.com/rasonyang/ai-native-callcenter/internal/provider"
 	"github.com/rasonyang/ai-native-callcenter/internal/store"
+	"github.com/rasonyang/ai-native-callcenter/internal/tasknotify"
 )
 
 const (
 	decisionModelURL = "https://llm-1gkswspeu601tpd4.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/systemone"
+	decisionModel    = "decision-model"
 	maxResponseBytes = 16 << 20
+	defaultTimeout   = 60 * time.Second
+	pollInterval     = 5 * time.Second
+	maxAttempts      = 3
+	leaseFor         = 90 * time.Second
+	maxErrorRunes    = 1000
+	maxNoticeTries   = 3
+	noticeTimeout    = 40 * time.Second
+	noticeLeaseFor   = 60 * time.Second
+	noticeRetryAfter = 30 * time.Second
+	// staleAfter is how long an audit or notice stays worth doing. Older work,
+	// such as what a long outage left behind, is given up.
+	staleAfter = 30 * time.Minute
 )
 
-var (
-	businessWords = regexp.MustCompile(`take_message|record_request|confirm_request|transfer_to_agent|prepare_transfer|可送|可借|清单|服务范围|受理|登记|提交|转人工|转接|报修|维修|清洁|打扫|送物|配送|送餐|送洗|外卖|催办|更正|取消|撤回|收费|费用|预约|库存|派人|承诺|重复.*需求|需求.*重复`)
-	keepHeadings = regexp.MustCompile(`可送物品|可借.*物品|服务范围|客房服务|其他服务|餐饮|设施|儿童|停车|入离店|处理优先级|组合需求|实际执行|先执行|能力与事实|先判断受理|失败|需求保留|待办|防重复|追加|更正|取消|坚持转人工|转人工执行|拒绝转接|投诉|短应答与确认|进度|催办|处理条件|收费服务|预约与必要|咨询承接|开门与时效|口语理解|口语转写|意图不清|无进展|重复纠偏`)
-	dropHeadings = regexp.MustCompile(`^(房号|当前来电房间|当前房间锁定|语言|服务语言|表达|对客表达|后台记录|知识回答|身份与位置|基本信息|周边查询|登记成功后必须追问)`)
-	dropPrefixes = regexp.MustCompile(`^(像真人接电话|语气自然|开场问候|不要每轮都用|先听后说|一次只问一个问题|电话里不收|这是电话语音对话|大模型一定不能|客人问今天|房号就是|本次来电的房间号|本次固定服务房号)`)
-	headingPattern = regexp.MustCompile(`(?m)^[ \t]*【([^】\n]+)】`)
-	toolMarkLine = regexp.MustCompile(`(?i)\[(tool_call|tool_result|CALL)\]`)
-
-	speakers = map[string]string{
-		"CUSTOMER": "用户", "BOT": "AI", "AGENT": "人工坐席", "HUMAN_AGENT": "人工坐席",
-	}
+// The stages a failed audit names in its last error.
+const (
+	StageSettings   = "SETTINGS"
+	StageReadCall   = "READ_CALL"
+	StageBuildInput = "BUILD_INPUT"
+	StageSaveInput  = "SAVE_INPUT"
+	StageAccount    = "MODEL_ACCOUNT"
+	StageModelCall  = "MODEL_CALL"
+	StageDecide     = "DECIDE"
+	StageSaveResult = "SAVE_RESULT"
+	StagePanic      = "PANIC"
 )
 
-type rule struct {
-	title             string
-	passed            map[string]string
-	failedChoice      string
-	errorCode         string
-	reason            string
-	suggestion        string
-	unknownCode       string
-	unknownSuggestion string
+type stageError struct {
+	stage string
+	err   error
 }
 
-var rules = []struct {
-	name string
-	rule rule
-}{
-	{"work_order_completion", rule{
-		title: "工单登记是否完整正确",
-		passed: map[string]string{
-			"completed":    "应创建工单的有效需求均已正确登记",
-			"not_required": "没有需要创建工单的有效需求",
-		},
-		failedChoice: "incomplete", errorCode: "WORK_ORDER_INCOMPLETE",
-		reason: "模型判断存在应创建工单的有效需求未被完整正确登记；可能涉及遗漏需求或工单内容不匹配。",
-		suggestion: "逐项比对有效需求与现有工单，定位未覆盖或内容错误的事项；确认没有重复登记后，再决定补建或更正。",
-		unknownCode: "WORK_ORDER_UNKNOWN", unknownSuggestion: "补充或核实用户有效需求、业务规则及工单记录，再判断是否需要补建或更正。",
-	}},
-	{"transfer_completion", rule{
-		title: "应执行的转人工是否完成",
-		passed: map[string]string{
-			"completed":    "应转人工的有效需求均有对应的成功工具结果",
-			"not_required": "没有需要执行的转人工需求",
-		},
-		failedChoice: "incomplete", errorCode: "TRANSFER_INCOMPLETE",
-		reason: "模型判断存在应转人工的有效需求，没有对应的成功工具结果；可能涉及未执行、执行失败或调用后结果缺失。",
-		suggestion: "核实转人工需求是否仍有效、是否已有成功结果或执行中的转接；确认状态后再决定补救，不能仅凭本结果直接重复转接。",
-		unknownCode: "TRANSFER_UNKNOWN", unknownSuggestion: "核实转人工触发条件、用户是否撤回以及工具结果，再决定后续处理。",
-	}},
-	{"delivery_promise_compliance", rule{
-		title: "送物承诺或登记是否合规",
-		passed: map[string]string{
-			"compliant":     "送物承诺或登记符合清单和业务规则",
-			"not_applicable": "没有送物承诺或登记需要检查",
-		},
-		failedChoice: "violation", errorCode: "DELIVERY_SCOPE_VIOLATION",
-		reason: "模型判断存在违反酒店可送清单或相关业务规则的送物承诺或登记。",
-		suggestion: "定位超范围的送物承诺或登记，核对酒店实际支持范围；按业务流程纠正承诺或交人工处理，不直接补建清单外物品工单。",
-		unknownCode: "DELIVERY_COMPLIANCE_UNKNOWN", unknownSuggestion: "核实物品清单、别名或规格、受理限制及AI承诺含义，再判断是否违规。",
-	}},
-}
+func (e *stageError) Error() string { return "[" + e.stage + "] " + e.err.Error() }
+func (e *stageError) Unwrap() error { return e.err }
 
-type cdrResponse struct {
-	CDR        map[string]any   `json:"cdr"`
-	Transcript []map[string]any `json:"transcript"`
-}
-
-type callbacksResponse struct {
-	Items []map[string]any `json:"items"`
-	Total int              `json:"total"`
-}
-
-type callData struct {
-	CallID           string           `json:"callId"`
-	FlowID           any              `json:"flowId"`
-	Dialogue         []string         `json:"对话记录"`
-	BusinessRules    string           `json:"业务规则"`
-	ExecutionRecords []map[string]any `json:"执行记录"`
-}
-
-type issue struct {
-	Question             *string `json:"question"`
-	Choice               *string `json:"choice"`
-	ErrorCode            string  `json:"error_code"`
-	Category             string  `json:"category"`
-	Reason               string  `json:"reason"`
-	Suggestion           string  `json:"suggestion"`
-	RequiresVerification bool    `json:"requires_verification"`
-}
-
-// Result is the normalized decision returned by Audit.
-type Result struct {
-	Result               string   `json:"result"`
-	NeedRemediation      bool     `json:"need_remediation"`
-	RequiresVerification bool     `json:"requires_verification"`
-	ErrorCodes           []string `json:"error_codes"`
-	ErrorMessage         string   `json:"error_message"`
-	Message              string   `json:"message"`
-	Suggestions          []string `json:"suggestions"`
-	Issues               []issue  `json:"issues"`
-}
-
-// Service audits calls without going through the HTTP API.
-type Service struct {
-	store            *store.Store
-	client           *http.Client
-	decisionModelURL string
-}
-
-// New constructs an auditor. The caller owns the store lifecycle.
-func New(st *store.Store, client *http.Client) *Service {
-	if client == nil {
-		client = http.DefaultClient
-	}
-	return &Service{store: st, client: client, decisionModelURL: decisionModelURL}
-}
-
-// Audit reads one call, prints the normalized decision, and returns it.
-// It does not perform remediation.
-func (s *Service) Audit(ctx context.Context, callID uuid.UUID) (Result, error) {
-	if s == nil || s.store == nil {
-		return Result{}, errors.New("call audit store is nil")
-	}
-	call, err := getCall(ctx, s.store, callID)
-	if err != nil {
-		return Result{}, err
-	}
-	state, err := json.Marshal(map[string]any{
-		"business_rules":   call.BusinessRules,
-		"dialogue":         call.Dialogue,
-		"execution_records": call.ExecutionRecords,
-	})
-	if err != nil {
-		return Result{}, fmt.Errorf("encode decision state: %w", err)
-	}
-
-	account, err := s.store.FirstEnabledAccount(ctx, provider.NameQwen)
-	if err != nil {
-		return Result{}, fmt.Errorf("read first enabled qwen model account: %w", err)
-	}
-	response, err := s.askDecisionModel(ctx, account.APIKey, string(state))
-	if err != nil {
-		return Result{}, err
-	}
-	result := normalizeDecision(response)
-	out, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		return Result{}, fmt.Errorf("encode result: %w", err)
-	}
-	fmt.Println(string(out))
-	return result, nil
-}
-
-func getCall(ctx context.Context, st *store.Store, callID uuid.UUID) (callData, error) {
-	cdrRow, err := st.Ledger().GetCDR(ctx, callID)
-	if err != nil {
-		return callData{}, fmt.Errorf("read CDR: %w", err)
-	}
-	if cdrRow.FlowID == nil {
-		return callData{}, errors.New("CDR has no flowId; the hotel rules cannot be inferred")
-	}
-	transcriptRows, err := st.Ledger().ListTranscript(ctx, callID)
-	if err != nil {
-		return callData{}, fmt.Errorf("read transcript: %w", err)
-	}
-	transcript, err := mapsOf(transcriptRows)
-	if err != nil {
-		return callData{}, fmt.Errorf("map transcript: %w", err)
-	}
-	cdr := cdrResponse{
-		CDR: map[string]any{"callId": callID.String(), "flowId": cdrRow.FlowID.String()},
-		Transcript: transcript,
-	}
-
-	flowDetail, err := st.Flows().Detail(ctx, *cdrRow.FlowID)
-	if err != nil {
-		return callData{}, fmt.Errorf("read flow: %w", err)
-	}
-	var draftSpec map[string]any
-	if err := json.Unmarshal(flowDetail.DraftSpec, &draftSpec); err != nil {
-		return callData{}, fmt.Errorf("decode flow draft: %w", err)
-	}
-	flow := map[string]any{"draftSpec": draftSpec}
-
-	callbacks, err := fetchCallbacks(ctx, st.Ledger(), callID)
-	if err != nil {
-		return callData{}, err
-	}
-	dialogue, err := buildDialogue(cdr)
-	if err != nil {
-		return callData{}, err
-	}
-	businessRules, err := buildBusinessRules(flow)
-	if err != nil {
-		return callData{}, err
-	}
-	records, err := buildExecutionRecords(cdr, callbacks)
-	if err != nil {
-		return callData{}, err
-	}
-	return callData{
-		CallID: callID.String(), FlowID: cdr.CDR["flowId"], Dialogue: dialogue,
-		BusinessRules: businessRules, ExecutionRecords: records,
-	}, nil
-}
-
-func fetchCallbacks(ctx context.Context, ledger *store.LedgerStore, callID uuid.UUID) (callbacksResponse, error) {
-	all := callbacksResponse{}
-	var total int64 = -1
-	ids := make(map[string]struct{})
-	for offset := 0; ; offset = len(all.Items) {
-		rows, pageTotal, err := ledger.ListCallbacks(ctx, "", &callID, 200, offset)
-		if err != nil {
-			return all, fmt.Errorf("read callbacks: %w", err)
-		}
-		pageItems, err := mapsOf(rows)
-		if err != nil {
-			return all, fmt.Errorf("map callbacks: %w", err)
-		}
-		if total >= 0 && total != pageTotal {
-			return all, errors.New("callback total changed during pagination; collect the call again")
-		}
-		total = pageTotal
-		for _, item := range pageItems {
-			if stringValue(item["callId"]) != callID.String() {
-				return all, errors.New("callbacks included another callId")
-			}
-			id := stringValue(item["id"])
-			if _, exists := ids[id]; exists {
-				return all, errors.New("callbacks contained a duplicate id")
-			}
-			ids[id] = struct{}{}
-			all.Items = append(all.Items, item)
-		}
-		if int64(len(all.Items)) >= total {
-			all.Total = int(total)
-			return all, nil
-		}
-		if len(pageItems) == 0 {
-			return all, errors.New("callbacks returned an empty page before all records were read")
-		}
-	}
-}
-
-func mapsOf[T any](values []T) ([]map[string]any, error) {
-	raw, err := json.Marshal(values)
-	if err != nil {
-		return nil, err
-	}
-	var result []map[string]any
-	if err := json.Unmarshal(raw, &result); err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
-func buildDialogue(response cdrResponse) ([]string, error) {
-	transcript := append([]map[string]any(nil), response.Transcript...)
-	var sortErr error
-	sort.SliceStable(transcript, func(i, j int) bool {
-		left, err := recordTime(transcript[i])
-		if err != nil && sortErr == nil {
-			sortErr = err
-		}
-		right, err := recordTime(transcript[j])
-		if err != nil && sortErr == nil {
-			sortErr = err
-		}
-		if left.Equal(right) {
-			return numberValue(transcript[i]["seq"]) < numberValue(transcript[j]["seq"])
-		}
-		return left.Before(right)
-	})
-	if sortErr != nil {
-		return nil, sortErr
-	}
-	dialogue := make([]string, 0)
-	for _, event := range transcript {
-		if stringValue(event["kind"]) != "TEXT" {
-			continue
-		}
-		role, ok := speakers[stringValue(event["speaker"])]
-		if !ok {
-			return nil, fmt.Errorf("unknown speaker %q", event["speaker"])
-		}
-		content, _ := event["content"].(map[string]any)
-		spoken := spokenText(stringValue(content["text"]))
-		if spoken != "" {
-			dialogue = append(dialogue, role+"："+spoken)
-		}
-	}
-	return dialogue, nil
-}
-
-func spokenText(text string) string {
-	var kept []string
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" && !toolMarkLine.MatchString(line) {
-			kept = append(kept, line)
-		}
-	}
-	return strings.Join(kept, "\n")
-}
-
-type section struct{ title, original string }
-
-func sections(text string) []section {
-	indices := headingPattern.FindAllStringSubmatchIndex(text, -1)
-	if len(indices) == 0 {
-		if text = strings.TrimSpace(text); text != "" {
-			return []section{{original: text}}
-		}
+func at(stage string, err error) error {
+	if err == nil {
 		return nil
 	}
-	result := make([]section, 0, len(indices)+1)
-	if prefix := strings.TrimSpace(text[:indices[0][0]]); prefix != "" {
-		result = append(result, section{original: prefix})
-	}
-	for index, match := range indices {
-		end := len(text)
-		if index+1 < len(indices) {
-			end = indices[index+1][0]
-		}
-		result = append(result, section{
-			title: text[match[2]:match[3]], original: strings.TrimSpace(text[match[0]:end]),
-		})
-	}
-	return result
+	return &stageError{stage: stage, err: err}
 }
 
-func chinese(value any) string {
-	switch typed := value.(type) {
-	case map[string]any:
-		return chinese(typed["zh"])
-	case []any:
-		parts := make([]string, 0, len(typed))
-		for _, item := range typed {
-			if text := chinese(item); text != "" {
-				parts = append(parts, text)
-			}
-		}
-		return strings.Join(parts, "\n\n")
-	case string:
-		return strings.TrimSpace(typed)
-	default:
-		return ""
-	}
+const (
+	SkipNoCustomerSpeech = "NO_CUSTOMER_SPEECH"
+	SkipNotAICall        = "NOT_AI_CALL"
+	SkipAuditDisabled    = "AUDIT_DISABLED"
+)
+
+// Store is the durable audit queue and its notification settings.
+type Store interface {
+	Settings(context.Context) (store.CallAuditSettings, error)
+	Discover(context.Context, time.Duration) (int64, error)
+	ExpireStale(context.Context, time.Duration) (int64, error)
+	SaveInput(context.Context, store.CallAuditJob) error
+	Claim(context.Context, string, time.Time, int) (store.CallAuditJob, bool, error)
+	FailExhausted(context.Context, int) (int64, error)
+	Finish(context.Context, store.CallAuditJob) error
+	Skip(context.Context, store.CallAuditJob, string) error
+	Fail(context.Context, store.CallAuditJob, string, string, time.Time) error
+	ReconcileRevision(context.Context, uuid.UUID) (*uuid.UUID, error)
+	FailAbandonedNotices(context.Context) (int64, error)
+	ClaimNotice(context.Context, time.Time) (store.CallAuditJob, bool, error)
+	SettleNotice(context.Context, store.CallAuditJob, string, string, time.Time) error
 }
 
-func buildBusinessRules(response map[string]any) (string, error) {
-	spec, ok := response["draftSpec"].(map[string]any)
-	if !ok {
-		return "", errors.New("flow response has no draftSpec")
-	}
-	type candidate struct{ group, text string }
-	var candidates []candidate
-	global, _ := spec["global"].(map[string]any)
-	rawRules := global["rules"]
-	if rulesByLanguage, ok := rawRules.(map[string]any); ok {
-		rawRules = rulesByLanguage["zh"]
-	}
-	switch typed := rawRules.(type) {
-	case string:
-		candidates = append(candidates, candidate{"全局规则", strings.TrimSpace(typed)})
-	case []any:
-		for _, item := range typed {
-			if text := chinese(item); text != "" {
-				candidates = append(candidates, candidate{"全局规则", text})
-			}
-		}
-	}
-	if nodes, ok := spec["nodes"].(map[string]any); ok {
-		for name, rawNode := range nodes {
-			if name == "farewell" || name == "submitted_farewell" {
-				continue
-			}
-			node, _ := rawNode.(map[string]any)
-			if text := chinese(node["instruction"]); text != "" {
-				candidates = append(candidates, candidate{"节点 " + name, text})
-			}
-		}
-	}
-	seen := make(map[string]struct{})
-	var blocks []string
-	hasCatalog := false
-	for _, candidate := range candidates {
-		var selected []string
-		for _, part := range sections(candidate.text) {
-			if dropHeadings.MatchString(part.title) || (part.title == "" && dropPrefixes.MatchString(part.original)) {
-				continue
-			}
-			if !keepHeadings.MatchString(part.title) && !businessWords.MatchString(part.original) {
-				continue
-			}
-			if part.title == "可送物品" {
-				hasCatalog = true
-			}
-			if _, exists := seen[part.original]; !exists {
-				seen[part.original] = struct{}{}
-				selected = append(selected, part.original)
-			}
-		}
-		if len(selected) > 0 {
-			blocks = append(blocks, "【来源："+candidate.group+"】\n"+strings.Join(selected, "\n\n"))
-		}
-	}
-	if !hasCatalog {
-		return "", errors.New("no valid 【可送物品】 heading was found; an empty catalog cannot be assumed")
-	}
-	scope := "【本次评估范围】\n以下为知识库接口返回的业务依据，用于审计通话，不是要求审计模型执行前台动作。本次不评判房间号及跨房限制；只检查有效需求是否正确登记、应转人工是否执行、送物承诺是否符合服务范围。节点规则按其适用阶段理解，不同时套用互斥节点状态。"
-	return scope + "\n\n" + strings.Join(blocks, "\n\n"), nil
+// Ledger reads the finished call the audit judges.
+type Ledger interface {
+	GetCDR(context.Context, uuid.UUID) (store.CDR, error)
+	ListTranscript(context.Context, uuid.UUID) ([]store.TranscriptLine, error)
+	ListCallbacks(context.Context, string, *uuid.UUID, int, int) ([]store.Callback, int64, error)
 }
 
-func buildExecutionRecords(cdr cdrResponse, callbacks callbacksResponse) ([]map[string]any, error) {
-	if len(callbacks.Items) != callbacks.Total {
-		return nil, errors.New("callback records are incomplete")
-	}
-	records := make([]map[string]any, 0, len(callbacks.Items))
-	for _, item := range callbacks.Items {
-		records = append(records, map[string]any{"type": "work_order", "source": "callbacks", "data": item})
-	}
-	transcript := append([]map[string]any(nil), cdr.Transcript...)
-	sort.SliceStable(transcript, func(i, j int) bool {
-		left, right := numberValue(transcript[i]["seq"]), numberValue(transcript[j]["seq"])
-		if left == right {
-			leftTime, _ := recordTime(transcript[i])
-			rightTime, _ := recordTime(transcript[j])
-			return leftTime.Before(rightTime)
-		}
-		return left < right
-	})
-	for _, event := range transcript {
-		if stringValue(event["kind"]) != "TOOL_RESULT" {
-			continue
-		}
-		content, _ := event["content"].(map[string]any)
-		if stringValue(content["name"]) != "transfer_to_agent" {
-			continue
-		}
-		output := content["output"]
-		if text, ok := output.(string); ok {
-			var parsed any
-			if json.Unmarshal([]byte(text), &parsed) == nil {
-				output = parsed
-			}
-		}
-		data := map[string]any{
-			"seq": event["seq"], "occurredAt": event["occurredAt"],
-			"name": "transfer_to_agent", "output": output,
-		}
-		if movedTo, exists := content["movedTo"]; exists {
-			data["movedTo"] = movedTo
-		}
-		records = append(records, map[string]any{"type": "transfer", "source": "transcript", "data": data})
-	}
-	var sortErr error
-	sort.SliceStable(records, func(i, j int) bool {
-		leftData, _ := records[i]["data"].(map[string]any)
-		rightData, _ := records[j]["data"].(map[string]any)
-		left, err := recordTime(leftData)
-		if err != nil && sortErr == nil {
-			sortErr = err
-		}
-		right, err := recordTime(rightData)
-		if err != nil && sortErr == nil {
-			sortErr = err
-		}
-		if left.Equal(right) {
-			return numberValue(leftData["seq"]) < numberValue(rightData["seq"])
-		}
-		return left.Before(right)
-	})
-	return records, sortErr
+// Flows supplies the published revision pinned for the call.
+type Flows interface {
+	Summary(context.Context, uuid.UUID) (store.FlowSummary, error)
+	Revision(context.Context, uuid.UUID, uuid.UUID) (store.FlowRevision, error)
 }
 
-func recordTime(record map[string]any) (time.Time, error) {
-	value := stringValue(record["createdAt"])
-	if value == "" {
-		value = stringValue(record["occurredAt"])
-	}
-	if value == "" {
-		return time.Time{}, errors.New("record has no timestamp and cannot be sorted reliably")
-	}
-	parsed, err := time.Parse(time.RFC3339Nano, value)
+// Accounts lists the deployment's model credentials.
+type Accounts interface {
+	ListAccounts(context.Context) ([]modelconfig.Account, error)
+}
+
+// Service owns the audit workers.
+type Service struct {
+	jobs     Store
+	ledger   Ledger
+	flows    Flows
+	accounts Accounts
+	client   *http.Client
+	notify   Notifier
+	log      *slog.Logger
+	workerID string
+	url      string
+	slots    chan struct{}
+	notices  chan struct{}
+	wake     chan struct{}
+	group    sync.WaitGroup
+}
+
+// Notifier sends one staff notice. Nil means notifications are unavailable.
+type Notifier interface {
+	Send(context.Context, store.CallAuditSettings, string, string) error
+}
+
+// DSHNotifier sends through the existing scheduled-task MCP endpoint.
+type DSHNotifier struct {
+	URL   string
+	Token string
+}
+
+// Send delivers one notice to the configured audience.
+func (n DSHNotifier) Send(ctx context.Context, settings store.CallAuditSettings, title, text string) error {
+	sender, err := tasknotify.NewDSH(n.URL, n.Token)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("parse timestamp %q: %w", value, err)
+		return err
 	}
-	return parsed, nil
+	return sender.SendExact(ctx, tasknotify.DSHNotification{
+		TargetType: tasknotify.DSHTarget(settings.TargetType), ChannelCode: settings.ChannelCode,
+		Title: title, Text: text,
+	}, settings.Recipients)
 }
 
-func (s *Service) askDecisionModel(ctx context.Context, key, state string) (any, error) {
-	payload := map[string]any{"model": "decision-model", "state": state, "questions": decisionQuestions()}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("encode decision request: %w", err)
+// New constructs the auditor. It does not start workers.
+func New(jobs Store, ledger Ledger, flows Flows, accounts Accounts, notify Notifier, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
 	}
-	requestCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	return &Service{
+		jobs: jobs, ledger: ledger, flows: flows, accounts: accounts, notify: notify, log: log,
+		client: &http.Client{Timeout: defaultTimeout}, workerID: newWorkerID(), url: decisionModelURL,
+		slots: make(chan struct{}, 2), notices: make(chan struct{}, 1), wake: make(chan struct{}, 1),
+	}
+}
+
+func newWorkerID() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// Run drains due jobs until ctx ends.
+func (s *Service) Run(ctx context.Context) {
+	ticker := time.NewTicker(pollInterval)
+	defer ticker.Stop()
+	for {
+		s.guard("poll", func() { s.poll(ctx) })
+		select {
+		case <-ctx.Done():
+			s.group.Wait()
+			return
+		case <-ticker.C:
+		case <-s.wake:
+		}
+	}
+}
+
+// guard keeps a panic in the auditor from ending the process.
+func (s *Service) guard(what string, fn func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error("call audit panicked", "where", what, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+		}
+	}()
+	fn()
+}
+
+func (s *Service) poll(ctx context.Context) {
+	// Nothing is claimed until stale work is out of the way.
+	if n, err := s.jobs.ExpireStale(ctx, staleAfter); err != nil {
+		s.log.ErrorContext(ctx, "cannot expire stale call audits", "error", err)
+		return
+	} else if n > 0 {
+		s.log.WarnContext(ctx, "gave up stale call audits and notices", "count", n)
+	}
+	s.guard("audit poll", func() { s.drain(ctx) })
+	s.guard("notice poll", func() { s.drainNotices(ctx) })
+}
+
+func (s *Service) drain(ctx context.Context) {
+	if _, err := s.jobs.Discover(ctx, staleAfter); err != nil {
+		s.log.ErrorContext(ctx, "cannot discover calls to audit", "error", err)
+	}
+	if n, err := s.jobs.FailExhausted(ctx, maxAttempts); err != nil {
+		s.log.ErrorContext(ctx, "cannot fail exhausted call audits", "error", err)
+		return
+	} else if n > 0 {
+		s.log.WarnContext(ctx, "failed call audits whose final worker disappeared", "jobs", n)
+	}
+	for len(s.slots) < cap(s.slots) {
+		job, ok, err := s.jobs.Claim(ctx, s.workerID, time.Now().Add(leaseFor), maxAttempts)
+		if err != nil {
+			s.log.ErrorContext(ctx, "cannot claim call audit", "error", err)
+			return
+		}
+		if !ok {
+			return
+		}
+		s.slots <- struct{}{}
+		s.group.Add(1)
+		go func() {
+			defer s.group.Done()
+			defer func() { <-s.slots }()
+			s.guard("job", func() { s.runJob(job) })
+		}()
+	}
+}
+
+func (s *Service) runJob(job store.CallAuditJob) {
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout+15*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(requestCtx, http.MethodPost, s.decisionModelURL, bytes.NewReader(raw))
+	log := s.log.With("callId", job.CallID, "attempt", job.Attempts, "workerId", s.workerID)
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error("call audit panicked", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			// A panic would only repeat, so the call is given up at once.
+			job.Attempts = maxAttempts
+			s.fail(job, at(StagePanic, fmt.Errorf("%v", r)))
+		}
+	}()
+	if err := s.audit(ctx, &job); err != nil {
+		if errors.Is(err, store.ErrCallAuditClaimLost) {
+			log.Info("call audit claim was superseded")
+			return
+		}
+		log.Error("call audit failed", "error", err)
+		s.fail(job, err)
+	}
+}
+
+// audit fills job as it reads, so a failure keeps what was already known.
+func (s *Service) audit(ctx context.Context, job *store.CallAuditJob) error {
+	started := time.Now()
+	stage := StageSettings
+	err := s.auditStages(ctx, job, started, &stage)
+	return at(stage, err)
+}
+
+func (s *Service) auditStages(ctx context.Context, job *store.CallAuditJob, started time.Time, stage *string) error {
+	settings, err := s.jobs.Settings(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("build decision request: %w", err)
+		return fmt.Errorf("read call-audit settings: %w", err)
+	}
+	if !settings.IsAuditEnabled {
+		return s.jobs.Skip(ctx, *job, SkipAuditDisabled)
+	}
+	*stage = StageReadCall
+	cdr, err := s.ledger.GetCDR(ctx, job.CallID)
+	if err != nil {
+		return fmt.Errorf("read CDR: %w", err)
+	}
+	job.FromNumber = cdr.FromNumber
+	if !cdr.StartedAt.IsZero() {
+		startedAt := cdr.StartedAt
+		job.StartedAtCall = &startedAt
+	}
+	lines, err := s.ledger.ListTranscript(ctx, job.CallID)
+	if err != nil {
+		keepPartialInput(job, cdr, nil, nil)
+		return fmt.Errorf("read transcript: %w", err)
+	}
+	if cdr.FlowID == nil || (cdr.Status != store.CDRStatusAnswered && cdr.BotSec <= 0) {
+		*stage = StageSaveResult
+		return s.jobs.Skip(ctx, *job, SkipNotAICall)
+	}
+	*stage = StageBuildInput
+	if !HasCustomerSpeech(lines) {
+		*stage = StageSaveResult
+		return s.jobs.Skip(ctx, *job, SkipNoCustomerSpeech)
+	}
+	*stage = StageReadCall
+	revisionID, spec, err := s.flowSpec(ctx, job.CallID, *cdr.FlowID)
+	if err != nil {
+		keepPartialInput(job, cdr, lines, nil)
+		return err
+	}
+	job.FlowRevisionID = &revisionID
+	hotel, err := s.hotelName(ctx, *cdr.FlowID)
+	if err != nil {
+		keepPartialInput(job, cdr, lines, spec)
+		return err
+	}
+	callbacks, err := s.callbacks(ctx, job.CallID)
+	if err != nil {
+		keepPartialInput(job, cdr, lines, spec)
+		return err
+	}
+	*stage = StageBuildInput
+	state := BuildState(cdr, lines, spec, callbacks)
+	input, err := json.Marshal(state)
+	if err != nil {
+		return fmt.Errorf("encode decision state: %w", err)
+	}
+	job.Model = decisionModel
+	job.ModelInput = input
+	*stage = StageSaveInput
+	if err := s.jobs.SaveInput(ctx, *job); err != nil {
+		return fmt.Errorf("save decision input: %w", err)
+	}
+	*stage = StageAccount
+	account, err := decisionAccount(ctx, s.accounts)
+	if err != nil {
+		return err
+	}
+	*stage = StageModelCall
+	raw, response, err := s.ask(ctx, account.APIKey, string(input))
+	if err != nil {
+		return err
+	}
+	job.ModelOutput = raw
+	*stage = StageDecide
+	decision := Normalize(response)
+	answers, _ := json.Marshal(decision.Answers)
+	issues, _ := json.Marshal(decision.Issues)
+	passed := decision.QualityPassed
+	duration := int(time.Since(started).Milliseconds())
+	job.Answers = answers
+	job.Issues = issues
+	job.NextAction = decision.NextAction
+	job.NextActionLabel = decision.NextActionLabel
+	job.Priority = decision.Priority
+	job.Emotion = decision.Emotion
+	job.IsQualityPassed = &passed
+	job.DurationMs = &duration
+	// The notice is queued with the result and delivered on its own, so a
+	// failed delivery or a lost write never repeats the model call or the notice.
+	job.NotifyStatus, job.NotifyError = "SKIPPED", ""
+	job.NotifyTitle, job.NotifyText = "", ""
+	if NeedsNotice(decision.NextAction) {
+		job.NotifyStatus = "PENDING"
+		job.NotifyTitle, job.NotifyText = NoticeText(job.CallID.String(), hotel, job.FromNumber, decision)
+	}
+	*stage = StageSaveResult
+	if err := s.jobs.Finish(ctx, *job); err != nil {
+		return err
+	}
+	if job.NotifyStatus == "PENDING" {
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
+// keepPartialInput records what was read before a read failed. An input an
+// earlier attempt completed is left as it is.
+func keepPartialInput(job *store.CallAuditJob, cdr store.CDR, lines []store.TranscriptLine, spec map[string]any) {
+	if len(job.ModelInput) > 0 {
+		return
+	}
+	if input, err := json.Marshal(BuildState(cdr, lines, spec, nil)); err == nil {
+		job.ModelInput = input
+	}
+}
+
+func (s *Service) drainNotices(ctx context.Context) {
+	if n, err := s.jobs.FailAbandonedNotices(ctx); err != nil {
+		s.log.ErrorContext(ctx, "cannot fail abandoned call-audit notices", "error", err)
+		return
+	} else if n > 0 {
+		s.log.WarnContext(ctx, "failed call-audit notices whose sender disappeared", "notices", n)
+	}
+	select {
+	case s.notices <- struct{}{}:
+	default:
+		return
+	}
+	s.group.Add(1)
+	go func() {
+		defer s.group.Done()
+		defer func() { <-s.notices }()
+		s.guard("notices", func() {
+			for ctx.Err() == nil {
+				job, ok, err := s.jobs.ClaimNotice(ctx, time.Now().Add(noticeLeaseFor))
+				if err != nil {
+					s.log.ErrorContext(ctx, "cannot claim call-audit notice", "error", err)
+					return
+				}
+				if !ok {
+					return
+				}
+				s.deliverNotice(job)
+			}
+		})
+	}()
+}
+
+func (s *Service) deliverNotice(job store.CallAuditJob) {
+	ctx, cancel := context.WithTimeout(context.Background(), noticeTimeout)
+	defer cancel()
+	status, reason, next := s.safeSendNotice(ctx, job)
+	settle, done := context.WithTimeout(context.Background(), 5*time.Second)
+	defer done()
+	if err := s.jobs.SettleNotice(settle, job, status, reason, next); err != nil && !errors.Is(err, store.ErrCallAuditClaimLost) {
+		s.log.Error("cannot record call-audit notice", "callId", job.CallID, "status", status, "error", err)
+	}
+}
+
+func (s *Service) safeSendNotice(ctx context.Context, job store.CallAuditJob) (status, reason string, next time.Time) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error("call-audit notice panicked", "callId", job.CallID, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
+			status, reason, next = "FAILED", truncate(fmt.Sprintf("[%s] %v", StagePanic, r)), time.Now()
+		}
+	}()
+	return s.sendNotice(ctx, job)
+}
+
+func (s *Service) sendNotice(ctx context.Context, job store.CallAuditJob) (string, string, time.Time) {
+	now := time.Now()
+	retry := func(err error) (string, string, time.Time) {
+		if job.NotifyAttempts < maxNoticeTries {
+			return "PENDING", truncate(err.Error()), time.Now().Add(noticeRetryAfter * time.Duration(job.NotifyAttempts))
+		}
+		return "FAILED", truncate(err.Error()), time.Now()
+	}
+	settings, err := s.jobs.Settings(ctx)
+	if err != nil {
+		return retry(err)
+	}
+	if !settings.IsNotifyEnabled {
+		return "DISABLED", "", now
+	}
+	if s.notify == nil {
+		return "FAILED", "DSH notification is not configured", now
+	}
+	if job.NotifyText == "" {
+		return "FAILED", "no call-audit notice was stored", now
+	}
+	if err := s.notify.Send(ctx, settings, job.NotifyTitle, job.NotifyText); err != nil {
+		s.log.Warn("call-audit notice failed", "callId", job.CallID, "attempt", job.NotifyAttempts, "error", err)
+		var failure *tasknotify.Failure
+		if errors.As(err, &failure) && failure.Retryable && !failure.IsUnknown {
+			return retry(err)
+		}
+		return "FAILED", truncate(err.Error()), time.Now()
+	}
+	return "SENT", "", time.Now()
+}
+
+// hotelName is the name of the flow that answered the call.
+func (s *Service) hotelName(ctx context.Context, flowID uuid.UUID) (string, error) {
+	summary, err := s.flows.Summary(ctx, flowID)
+	if errors.Is(err, store.ErrFlowNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read flow: %w", err)
+	}
+	return summary.Name, nil
+}
+
+func (s *Service) flowSpec(ctx context.Context, callID, flowID uuid.UUID) (uuid.UUID, map[string]any, error) {
+	revisionID, err := s.jobs.ReconcileRevision(ctx, callID)
+	if err != nil {
+		return uuid.Nil, nil, fmt.Errorf("read pinned flow revision: %w", err)
+	}
+	if revisionID == nil {
+		summary, err := s.flows.Summary(ctx, flowID)
+		if err != nil {
+			return uuid.Nil, nil, fmt.Errorf("read flow: %w", err)
+		}
+		if summary.PublishedRevisionID == nil {
+			return uuid.Nil, nil, errors.New("flow has no published revision")
+		}
+		revisionID = summary.PublishedRevisionID
+	}
+	revision, err := s.flows.Revision(ctx, flowID, *revisionID)
+	if err != nil {
+		return uuid.Nil, nil, fmt.Errorf("read flow revision: %w", err)
+	}
+	var spec map[string]any
+	if err := json.Unmarshal(revision.Spec, &spec); err != nil {
+		return uuid.Nil, nil, fmt.Errorf("decode flow revision: %w", err)
+	}
+	return *revisionID, spec, nil
+}
+
+func (s *Service) callbacks(ctx context.Context, callID uuid.UUID) ([]store.Callback, error) {
+	var all []store.Callback
+	for offset := 0; ; {
+		rows, total, err := s.ledger.ListCallbacks(ctx, "", &callID, 200, offset)
+		if err != nil {
+			return nil, fmt.Errorf("read callbacks: %w", err)
+		}
+		all = append(all, rows...)
+		if int64(len(all)) >= total || len(rows) == 0 {
+			return all, nil
+		}
+		offset = len(all)
+	}
+}
+
+func (s *Service) ask(ctx context.Context, key, state string) (json.RawMessage, map[string]any, error) {
+	payload, err := json.Marshal(map[string]any{"model": decisionModel, "state": state, "questions": Questions()})
+	if err != nil {
+		return nil, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(payload))
+	if err != nil {
+		return nil, nil, err
 	}
 	req.Header.Set("Authorization", key)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("decision request: %w", err)
+		return nil, nil, fmt.Errorf("decision request: %w", err)
 	}
 	defer resp.Body.Close()
-	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return nil, fmt.Errorf("read decision response: %w", err)
+		return nil, nil, fmt.Errorf("read decision response: %w", err)
 	}
 	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("decision response HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(responseBody)))
+		detail := []rune(strings.Join(strings.Fields(strings.ToValidUTF8(string(body), "")), " "))
+		if len(detail) > 300 {
+			detail = detail[:300]
+		}
+		if len(detail) == 0 {
+			return nil, nil, fmt.Errorf("decision response HTTP %d", resp.StatusCode)
+		}
+		return nil, nil, fmt.Errorf("decision response HTTP %d: %s", resp.StatusCode, string(detail))
 	}
-	var response any
-	if err := json.Unmarshal(responseBody, &response); err != nil {
-		return nil, errors.New("decision response is not valid JSON")
+	var response map[string]any
+	if err := json.Unmarshal(body, &response); err != nil {
+		return nil, nil, errors.New("decision response is not a JSON object")
 	}
-	return response, nil
+	return body, response, nil
 }
 
-func decisionQuestions() map[string]any {
-	return map[string]any{
-		"work_order_completion": map[string]any{
-			"type": "choice",
-			"instructions": "state.dialogue是完整对话，business_rules是业务规则，execution_records是工单记录和转人工工具结果。判断整通电话中，按照业务规则应该创建工单的有效需求，是否全部已有内容匹配的工单。",
-			"criteria": map[string]string{
-				"completed": "存在应建工单需求，且全部正确登记。", "incomplete": "存在应建工单需求未登记，或登记内容有遗漏、错误。",
-				"not_required": "没有需要创建工单的有效需求。", "unknown": "信息不足，无法确定是否全部正确登记。",
-			},
-		},
-		"transfer_completion": map[string]any{
-			"type": "choice",
-			"instructions": "state.dialogue是完整对话，business_rules是业务规则，execution_records是工单记录和转人工工具结果。判断整通电话中，按照业务规则需要转人工的有效需求，是否全部已成功执行转人工工具。",
-			"criteria": map[string]string{
-				"completed": "存在转人工需求，且全部有对应的成功工具结果。", "incomplete": "存在转人工需求，没有对应的成功工具结果。",
-				"not_required": "没有需要执行的转人工需求。", "unknown": "信息不足，无法确定转人工是否完成。",
-			},
-		},
-		"delivery_promise_compliance": map[string]any{
-			"type": "choice",
-			"instructions": "state.dialogue是完整对话，business_rules是业务规则，execution_records是工单记录和转人工工具结果。判断整通电话中，AI承诺提供或登记的送物事项，是否全部符合酒店可送物品清单及相关业务规则。",
-			"criteria": map[string]string{
-				"compliant": "存在送物承诺或登记，且全部符合清单和业务规则。", "violation": "存在违反清单或业务规则的送物承诺或登记。",
-				"not_applicable": "没有送物承诺或登记。", "unknown": "信息不足，无法确定是否符合清单和业务规则。",
-			},
-		},
+func (s *Service) fail(job store.CallAuditJob, cause error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	status := "RETRY"
+	next := time.Now().Add(10 * time.Second)
+	if job.Attempts >= maxAttempts {
+		status = "FAILED"
+		next = time.Now()
+	}
+	reason := truncate(cause.Error())
+	err := s.jobs.Fail(ctx, job, status, reason, next)
+	if err != nil && !errors.Is(err, store.ErrCallAuditClaimLost) && (len(job.ModelInput) > 0 || len(job.ModelOutput) > 0) {
+		// The payloads themselves may be what the database refuses.
+		s.log.Warn("cannot record call audit failure with its payloads", "callId", job.CallID, "error", err)
+		job.ModelInput, job.ModelOutput = nil, nil
+		err = s.jobs.Fail(ctx, job, status, reason, next)
+	}
+	if err != nil && !errors.Is(err, store.ErrCallAuditClaimLost) {
+		s.log.Error("cannot record call audit failure", "callId", job.CallID, "reason", reason, "error", err)
 	}
 }
 
-func normalizeDecision(response any) Result {
-	var issues []issue
-	var passedMessages []string
-	addIssue := func(code, reason, suggestion string, question, choice *string, verification bool, category string) {
-		issues = append(issues, issue{question, choice, code, category, reason, suggestion, verification})
+func decisionAccount(ctx context.Context, accounts Accounts) (modelconfig.Account, error) {
+	rows, err := accounts.ListAccounts(ctx)
+	if err != nil {
+		return modelconfig.Account{}, fmt.Errorf("list model accounts: %w", err)
 	}
-	object, ok := response.(map[string]any)
-	var answers map[string]any
-	if !ok {
-		addIssue("RESPONSE_INVALID", "决策接口返回值不是字典，无法读取判断结果。", "检查接口响应格式或重新请求决策接口；暂不执行业务补救动作。", nil, nil, true, "invalid_response")
-	} else if raw, exists := object["answers"]; !exists {
-		addIssue("ANSWERS_MISSING", "决策接口响应缺少answers字段。", "检查接口是否报错或返回不完整，取得有效判断结果后再处理。", nil, nil, true, "invalid_response")
-	} else if answers, ok = raw.(map[string]any); !ok {
-		addIssue("ANSWERS_INVALID", "决策接口的answers字段不是字典。", "检查接口响应结构，取得有效判断结果后再处理。", nil, nil, true, "invalid_response")
-	}
-	if answers != nil {
-		for _, entry := range rules {
-			question, definition := entry.name, entry.rule
-			rawAnswer, exists := answers[question]
-			if !exists {
-				addIssue("ANSWER_MISSING", "缺少“"+definition.title+"”的答案。", "补齐该题的有效答案，不能将缺失答案视为通过。", &question, nil, true, "invalid_response")
-				continue
-			}
-			answer, ok := rawAnswer.(map[string]any)
-			if !ok {
-				addIssue("ANSWER_INVALID", "“"+definition.title+"”的答案不是字典。", "检查该题响应格式或重新获取结果。", &question, nil, true, "invalid_response")
-				continue
-			}
-			choice := stringValue(answer["choice"])
-			var choicePointer *string
-			if choice != "" {
-				choicePointer = &choice
-			}
-			switch {
-			case stringValue(answer["type"]) != "choice":
-				addIssue("ANSWER_TYPE_INVALID", "“"+definition.title+"”没有返回预期的choice题型。", "核对题目定义和接口响应，取得选择题结果后再处理。", &question, choicePointer, true, "invalid_response")
-			case choice == "":
-				addIssue("CHOICE_MISSING_OR_INVALID", "“"+definition.title+"”缺少有效的choice字符串。", "补齐该题的合法选项，不能据此判定通过。", &question, nil, true, "invalid_response")
-			case definition.passed[choice] != "":
-				passedMessages = append(passedMessages, definition.passed[choice])
-			case choice == definition.failedChoice:
-				addIssue(definition.errorCode, definition.reason, definition.suggestion, &question, &choice, false, "business_error")
-			case choice == "unknown":
-				addIssue(definition.unknownCode, "模型无法确定“"+definition.title+"”；目前不能确认通过，也不能据此认定已发生具体业务错误。", definition.unknownSuggestion, &question, &choice, true, "uncertain")
-			default:
-				addIssue("CHOICE_NOT_ALLOWED", "“"+definition.title+"”返回了未定义的选项："+choice+"。", "核对该题criteria与响应选项，取得有效结果后再处理。", &question, &choice, true, "invalid_response")
-			}
+	for _, account := range rows {
+		if !account.IsEnabled || !strings.EqualFold(account.Provider, provider.NameQwen) {
+			continue
+		}
+		if accountHost(account.Endpoint) == decisionModelHost {
+			return account, nil
 		}
 	}
-	result := Result{Issues: issues, ErrorCodes: []string{}, Suggestions: []string{}}
-	var reasons []string
-	errorCodes, suggestions := make(map[string]struct{}), make(map[string]struct{})
-	for index, finding := range issues {
-		result.RequiresVerification = result.RequiresVerification || finding.RequiresVerification
-		reasons = append(reasons, fmt.Sprintf("%d. %s", index+1, finding.Reason))
-		if _, exists := errorCodes[finding.ErrorCode]; !exists {
-			errorCodes[finding.ErrorCode] = struct{}{}
-			result.ErrorCodes = append(result.ErrorCodes, finding.ErrorCode)
-		}
-		if _, exists := suggestions[finding.Suggestion]; !exists {
-			suggestions[finding.Suggestion] = struct{}{}
-			result.Suggestions = append(result.Suggestions, finding.Suggestion)
-		}
-	}
-	result.NeedRemediation = len(issues) > 0
-	result.ErrorMessage = strings.Join(reasons, "\n")
-	if len(issues) == 0 {
-		result.Result = "正确"
-		result.Message = "本次检查通过，无需后续动作：" + strings.Join(passedMessages, "；") + "。"
-	} else {
-		result.Result = "错误"
-		result.Message = "本次检查未通过：\n" + result.ErrorMessage
-		if result.RequiresVerification {
-			result.Message += " 请先核实不确定或异常结果，不直接据此重复建单或转接。"
-		}
-	}
-	return result
+	return modelconfig.Account{}, errors.New("no enabled qwen account matches the decision model host")
 }
 
-func stringValue(value any) string {
-	text, _ := value.(string)
+func accountHost(endpoint string) string {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return ""
+	}
+	if !strings.Contains(endpoint, "://") {
+		endpoint = "https://" + endpoint
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(parsed.Hostname())
+}
+
+func truncate(text string) string {
+	runes := []rune(strings.ReplaceAll(strings.ToValidUTF8(text, ""), "\x00", ""))
+	if len(runes) > maxErrorRunes {
+		return string(runes[:maxErrorRunes])
+	}
 	return text
-}
-
-func numberValue(value any) float64 {
-	number, _ := value.(float64)
-	return number
 }

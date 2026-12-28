@@ -67,7 +67,8 @@
     "testNumbers": "Test numbers",
     "switch": "SIP switch",
     "modelAccounts": "Model accounts",
-    "upgradePrompts": "Upgrade prompts"
+    "upgradePrompts": "Upgrade prompts",
+    "callAudits": "Call audits"
   },
   "roles": {
     "AGENT": "Agent",
@@ -2328,5 +2329,206 @@
       "UNKNOWN": "Unconfirmed",
       "CANCELLED": "Cancelled"
     }
+  },
+  "callAudits": {
+    "title": "Call audits",
+    "description": "Decision-model checks of finished AI calls, stored after callback reconciliation.",
+    "detailTitle": "Call audit",
+    "all": "All",
+    "status": "Status",
+    "nextAction": "Next action",
+    "actionRequired": "Action required",
+    "refreshing": "Refreshing",
+    "updatedAt": "Updated {{time}}",
+    "refreshFailed": "Refresh failed",
+    "callId": "Call ID",
+    "hotel": "Hotel",
+    "searchHotel": "Search hotels",
+    "notice": "Notice",
+    "noHotelMatch": "No matching hotel",
+    "confidence": "Confidence",
+    "probabilities": "Option probabilities: {{items}}",
+    "listSeparator": ", ",
+    "caller": "Caller",
+    "notify": "Notification",
+    "empty": "No call audits in this view.",
+    "invalidCallId": "Enter a full call ID.",
+    "noStats": "No stored results yet.",
+    "actions": "Next actions",
+    "issues": "Issues",
+    "notFound": "No audit for this call",
+    "notFoundHint": "The call may not have reached callback reconciliation yet.",
+    "answers": "Answers",
+    "noAnswers": "No answers stored.",
+    "noIssues": "No issues stored.",
+    "question": "Question",
+    "choice": "Choice",
+    "issueCode": "Issue",
+    "reason": "Reason",
+    "priority": "Priority",
+    "emotion": "Emotion",
+    "skipReason": "Skip reason",
+    "lastError": "Last error",
+    "notifyError": "Notification error",
+    "modelInput": "Model input",
+    "modelOutput": "Raw model output",
+    "kpi": {
+      "total": "Completed audits",
+      "failed": "Not-passed rate",
+      "notified": "Notice success rate",
+      "duration": "Average duration",
+      "totalNote": "{{total}} records in total",
+      "failedNote": "{{count}} not passed",
+      "notifiedNote": "{{sent}} of {{attempted}} sent"
+    },
+    "statuses": {
+      "PENDING": "Pending",
+      "RUNNING": "Running",
+      "RETRY": "Retry",
+      "DONE": "Done",
+      "FAILED": "Failed",
+      "SKIPPED": "Skipped"
+    },
+    "action": {
+      "NO_ACTION": "No action",
+      "SILENT_ORDER_FIX": "Order check",
+      "HUMAN_CALLBACK_REMEDY": "Human callback",
+      "COMPLAINT_CARE_ALERT": "Complaint alert",
+      "QA_LOG_ONLY": "QA log only",
+      "MANUAL_VERIFY": "Manual verify"
+    },
+    "notifyStatus": {
+      "SKIPPED": "Skipped",
+      "SENT": "Sent",
+      "FAILED": "Failed",
+      "DISABLED": "Disabled",
+      "PENDING": "Pending",
+      "SENDING": "Sending"
+    },
+    "skipReasons": {
+      "NO_CUSTOMER_SPEECH": "The customer said nothing",
+      "NOT_AI_CALL": "Not an answered AI call",
+      "AUDIT_DISABLED": "Auditing is off"
+    },
+    "suggestion": "Suggestion",
+    "issueList": "Issue list",
+    "callTime": "Call time",
+    "duration": "Audit duration",
+    "businessRules": "Business rules",
+    "dialogue": "Dialogue and tool calls",
+    "explanation": "Explanation",
+    "priorities": {
+      "P0": "P0 high",
+      "normal": "Normal"
+    },
+    "questions": {
+      "work_order_accuracy": "Work orders complete and accurate",
+      "service_promise_compliance": "Service promises follow the rules",
+      "transfer_outcome": "Required transfer connected",
+      "call_closure": "Call closed with requests handled",
+      "ai_dialogue_defect": "AI dialogue and flow normal",
+      "customer_emotion": "Customer emotion"
+    },
+    "choices": {
+      "work_order_accuracy": {
+        "completed": "Complete",
+        "missing_or_unbacked": "Missing or unrecorded",
+        "wrong_or_duplicate": "Wrong or duplicate",
+        "not_required": "Not required",
+        "unknown": "Unknown"
+      },
+      "service_promise_compliance": {
+        "compliant": "Compliant",
+        "violation": "Violation",
+        "not_applicable": "Not applicable",
+        "unknown": "Unknown"
+      },
+      "transfer_outcome": {
+        "connected": "Connected",
+        "failed_or_abandoned": "Not connected",
+        "not_required": "Not required",
+        "unknown": "Unknown"
+      },
+      "call_closure": {
+        "closed": "Closed",
+        "abrupt_or_unfulfilled": "Unfulfilled",
+        "unknown": "Unknown"
+      },
+      "ai_dialogue_defect": {
+        "normal": "Normal",
+        "defect": "Defect",
+        "unknown": "Unknown"
+      },
+      "customer_emotion": {
+        "calm": "Calm",
+        "impatient": "Impatient",
+        "complaint_or_abusive": "Complaint or abuse",
+        "unknown": "Unknown"
+      }
+    },
+    "explanations": {
+      "work_order_accuracy": {
+        "completed": "Every valid request was recorded accurately and once.",
+        "not_required": "No request needed a work order."
+      },
+      "service_promise_compliance": {
+        "compliant": "Promises and records follow the business rules.",
+        "not_applicable": "No rule-bound promise or record was involved."
+      },
+      "transfer_outcome": {
+        "connected": "The transfer was made and an agent answered.",
+        "not_required": "No transfer was needed."
+      },
+      "call_closure": {
+        "closed": "The call ended normally and requests were handled."
+      },
+      "ai_dialogue_defect": {
+        "normal": "The AI dialogue and flow were normal."
+      },
+      "customer_emotion": {
+        "calm": "The customer was calm.",
+        "impatient": "The customer was mildly impatient or frustrated.",
+        "complaint_or_abusive": "The customer complained or used abusive language.",
+        "unknown": "The emotion could not be judged."
+      }
+    },
+    "issueNames": {
+      "WORK_ORDER_MISSING_OR_UNBACKED": "Missing work order",
+      "WORK_ORDER_WRONG_OR_DUPLICATE": "Wrong or duplicate work order",
+      "WORK_ORDER_UNKNOWN": "Work order unknown",
+      "SERVICE_PROMISE_VIOLATION": "Service promise violation",
+      "SERVICE_COMPLIANCE_UNKNOWN": "Compliance unknown",
+      "TRANSFER_FAILED_OR_ABANDONED": "Transfer not connected",
+      "TRANSFER_UNKNOWN": "Transfer unknown",
+      "CALL_ABRUPT_OR_UNFULFILLED": "Call unfulfilled",
+      "CALL_CLOSURE_UNKNOWN": "Closure unknown",
+      "AI_DIALOGUE_DEFECT": "AI dialogue defect",
+      "AI_DIALOGUE_UNKNOWN": "AI dialogue unknown",
+      "ANSWERS_MISSING": "Response has no answers",
+      "ANSWER_MISSING": "Answer missing",
+      "ANSWER_INVALID": "Malformed answer",
+      "ANSWER_TYPE_INVALID": "Wrong answer type",
+      "CHOICE_MISSING_OR_INVALID": "Choice missing",
+      "CHOICE_NOT_ALLOWED": "Undefined choice"
+    }
+  },
+  "callAuditSettings": {
+    "title": "Call audit settings",
+    "description": "Controls whether finished AI calls are audited and which hotel channel and recipients receive notices. The MCP address stays in the deployment environment.",
+    "enable": "Send notices for the four follow-up actions",
+    "channelCode": "Hotel channel",
+    "channelHint": "Digits only. User IDs must end with _hotel_ and this channel.",
+    "targetType": "Audience",
+    "recipients": "Recipients",
+    "userHint": "One full userId per line, such as 2078974_hotel_22546.",
+    "departmentHint": "One department name per line.",
+    "open": "Audit settings",
+    "targets": {
+      "USER": "Specified users",
+      "DEPARTMENT": "Specified departments",
+      "ALL": "Everyone in the channel"
+    },
+    "enableAudit": "Enable call audits",
+    "enableAuditHint": "Calls that finish while this is off are not audited later."
   }
 }

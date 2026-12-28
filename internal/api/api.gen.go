@@ -127,6 +127,87 @@ func (e CDRStatus) Valid() bool {
 	}
 }
 
+// Defines values for CallAuditNextAction.
+const (
+	CallAuditNextActionCOMPLAINTCAREALERT  CallAuditNextAction = "COMPLAINT_CARE_ALERT"
+	CallAuditNextActionHUMANCALLBACKREMEDY CallAuditNextAction = "HUMAN_CALLBACK_REMEDY"
+	CallAuditNextActionMANUALVERIFY        CallAuditNextAction = "MANUAL_VERIFY"
+	CallAuditNextActionNOACTION            CallAuditNextAction = "NO_ACTION"
+	CallAuditNextActionQALOGONLY           CallAuditNextAction = "QA_LOG_ONLY"
+	CallAuditNextActionSILENTORDERFIX      CallAuditNextAction = "SILENT_ORDER_FIX"
+)
+
+// Valid indicates whether the value is a known member of the CallAuditNextAction enum.
+func (e CallAuditNextAction) Valid() bool {
+	switch e {
+	case CallAuditNextActionCOMPLAINTCAREALERT:
+		return true
+	case CallAuditNextActionHUMANCALLBACKREMEDY:
+		return true
+	case CallAuditNextActionMANUALVERIFY:
+		return true
+	case CallAuditNextActionNOACTION:
+		return true
+	case CallAuditNextActionQALOGONLY:
+		return true
+	case CallAuditNextActionSILENTORDERFIX:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CallAuditStatus.
+const (
+	CallAuditStatusDONE    CallAuditStatus = "DONE"
+	CallAuditStatusFAILED  CallAuditStatus = "FAILED"
+	CallAuditStatusPENDING CallAuditStatus = "PENDING"
+	CallAuditStatusRETRY   CallAuditStatus = "RETRY"
+	CallAuditStatusRUNNING CallAuditStatus = "RUNNING"
+	CallAuditStatusSKIPPED CallAuditStatus = "SKIPPED"
+)
+
+// Valid indicates whether the value is a known member of the CallAuditStatus enum.
+func (e CallAuditStatus) Valid() bool {
+	switch e {
+	case CallAuditStatusDONE:
+		return true
+	case CallAuditStatusFAILED:
+		return true
+	case CallAuditStatusPENDING:
+		return true
+	case CallAuditStatusRETRY:
+		return true
+	case CallAuditStatusRUNNING:
+		return true
+	case CallAuditStatusSKIPPED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CallAuditTargetType.
+const (
+	CallAuditTargetTypeALL        CallAuditTargetType = "ALL"
+	CallAuditTargetTypeDEPARTMENT CallAuditTargetType = "DEPARTMENT"
+	CallAuditTargetTypeUSER       CallAuditTargetType = "USER"
+)
+
+// Valid indicates whether the value is a known member of the CallAuditTargetType enum.
+func (e CallAuditTargetType) Valid() bool {
+	switch e {
+	case CallAuditTargetTypeALL:
+		return true
+	case CallAuditTargetTypeDEPARTMENT:
+		return true
+	case CallAuditTargetTypeUSER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CallChainMonitorChannel.
 const (
 	CallChainMonitorChannelDSHWORKBENCH CallChainMonitorChannel = "DSH_WORKBENCH"
@@ -2395,6 +2476,131 @@ type CDRList struct {
 
 // CDRStatus How the call concluded. There is no MISSED status: abandonment is a missedReason on an ANSWERED row, because the bot answered first. BUSY is an unanswered outbound call whose callee released the dialled leg with USER_BUSY; every other unanswered call, including a decline reported as CALL_REJECTED, is NO_ANSWER.
 type CDRStatus string
+
+// CallAuditDetail defines model for CallAuditDetail.
+type CallAuditDetail struct {
+	Answers     *map[string]string `json:"answers,omitempty"`
+	Attempts    int                `json:"attempts"`
+	CallID      openapi_types.UUID `json:"callId"`
+	CompletedAt *time.Time         `json:"completedAt,omitempty"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	DurationMs  *int               `json:"durationMs,omitempty"`
+	Emotion     string             `json:"emotion"`
+
+	// FlowName The current name of the flow that answered the call. Empty when the call has no flow or the flow was deleted.
+	FlowName        string                  `json:"flowName"`
+	FlowRevisionID  *openapi_types.UUID     `json:"flowRevisionId,omitempty"`
+	FromNumber      string                  `json:"fromNumber"`
+	IsQualityPassed *bool                   `json:"isQualityPassed,omitempty"`
+	Issues          []CallAuditIssue        `json:"issues"`
+	LastError       string                  `json:"lastError"`
+	Model           string                  `json:"model"`
+	ModelInput      *map[string]interface{} `json:"modelInput,omitempty"`
+	ModelOutput     *map[string]interface{} `json:"modelOutput,omitempty"`
+	NextAction      string                  `json:"nextAction"`
+	NextActionLabel string                  `json:"nextActionLabel"`
+	NotifyError     string                  `json:"notifyError"`
+
+	// NotifyStatus Empty before the audit ends; then SKIPPED, DISABLED, PENDING, SENDING, SENT or FAILED.
+	NotifyStatus string `json:"notifyStatus"`
+
+	// NotifyText The notice body stored when the audit ended and sent as is. Empty when the result calls for no notice.
+	NotifyText string `json:"notifyText"`
+
+	// NotifyTitle The notice title stored when the audit ended. Empty when the result calls for no notice.
+	NotifyTitle   string          `json:"notifyTitle"`
+	Priority      string          `json:"priority"`
+	SkipReason    string          `json:"skipReason"`
+	StartedAtCall *time.Time      `json:"startedAtCall,omitempty"`
+	Status        CallAuditStatus `json:"status"`
+}
+
+// CallAuditIssue defines model for CallAuditIssue.
+type CallAuditIssue struct {
+	Category             string  `json:"category"`
+	Choice               *string `json:"choice,omitempty"`
+	ErrorCode            string  `json:"errorCode"`
+	Question             *string `json:"question,omitempty"`
+	Reason               string  `json:"reason"`
+	RequiresVerification bool    `json:"requiresVerification"`
+	Suggestion           string  `json:"suggestion"`
+}
+
+// CallAuditList defines model for CallAuditList.
+type CallAuditList struct {
+	Items []CallAuditSummary `json:"items"`
+	Total int                `json:"total"`
+}
+
+// CallAuditNextAction defines model for CallAuditNextAction.
+type CallAuditNextAction string
+
+// CallAuditSettings defines model for CallAuditSettings.
+type CallAuditSettings struct {
+	ChannelCode string `json:"channelCode"`
+
+	// IsAuditEnabled Whether finished AI calls are queued for audit. Calls that finish while it is off are not audited later.
+	IsAuditEnabled  bool                `json:"isAuditEnabled"`
+	IsNotifyEnabled bool                `json:"isNotifyEnabled"`
+	Recipients      []string            `json:"recipients"`
+	TargetType      CallAuditTargetType `json:"targetType"`
+	UpdatedAt       time.Time           `json:"updatedAt"`
+}
+
+// CallAuditSettingsWrite defines model for CallAuditSettingsWrite.
+type CallAuditSettingsWrite struct {
+	ChannelCode string `json:"channelCode"`
+
+	// IsAuditEnabled Whether finished AI calls are queued for audit. Omitted keeps the stored value.
+	IsAuditEnabled  *bool               `json:"isAuditEnabled,omitempty"`
+	IsNotifyEnabled bool                `json:"isNotifyEnabled"`
+	Recipients      []string            `json:"recipients"`
+	TargetType      CallAuditTargetType `json:"targetType"`
+}
+
+// CallAuditStats defines model for CallAuditStats.
+type CallAuditStats struct {
+	Actions         map[string]int `json:"actions"`
+	AvgDurationMs   *int           `json:"avgDurationMs,omitempty"`
+	Completed       int            `json:"completed"`
+	FailedQuality   int            `json:"failedQuality"`
+	Issues          map[string]int `json:"issues"`
+	NotifyAttempted int            `json:"notifyAttempted"`
+	NotifySucceeded int            `json:"notifySucceeded"`
+	Total           int            `json:"total"`
+}
+
+// CallAuditStatus defines model for CallAuditStatus.
+type CallAuditStatus string
+
+// CallAuditSummary defines model for CallAuditSummary.
+type CallAuditSummary struct {
+	Attempts    int                `json:"attempts"`
+	CallID      openapi_types.UUID `json:"callId"`
+	CompletedAt *time.Time         `json:"completedAt,omitempty"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	DurationMs  *int               `json:"durationMs,omitempty"`
+	Emotion     string             `json:"emotion"`
+
+	// FlowName The current name of the flow that answered the call. Empty when the call has no flow or the flow was deleted.
+	FlowName        string `json:"flowName"`
+	FromNumber      string `json:"fromNumber"`
+	IsQualityPassed *bool  `json:"isQualityPassed,omitempty"`
+	LastError       string `json:"lastError"`
+	NextAction      string `json:"nextAction"`
+	NextActionLabel string `json:"nextActionLabel"`
+	NotifyError     string `json:"notifyError"`
+
+	// NotifyStatus Empty before the audit ends; then SKIPPED, DISABLED, PENDING, SENDING, SENT or FAILED.
+	NotifyStatus  string          `json:"notifyStatus"`
+	Priority      string          `json:"priority"`
+	SkipReason    string          `json:"skipReason"`
+	StartedAtCall *time.Time      `json:"startedAtCall,omitempty"`
+	Status        CallAuditStatus `json:"status"`
+}
+
+// CallAuditTargetType defines model for CallAuditTargetType.
+type CallAuditTargetType string
 
 // CallChainAnomaly defines model for CallChainAnomaly.
 type CallChainAnomaly struct {
@@ -5660,6 +5866,41 @@ type ListAuditLogsParams struct {
 	Offset *int       `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListCallAuditsParams defines parameters for ListCallAudits.
+type ListCallAuditsParams struct {
+	// From Include calls that started at or after this instant.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Include calls that started before this instant.
+	To     *time.Time          `form:"to,omitempty" json:"to,omitempty"`
+	CallID *openapi_types.UUID `form:"callId,omitempty" json:"callId,omitempty"`
+
+	// FlowID Include only calls answered by this flow.
+	FlowID     *openapi_types.UUID  `form:"flowId,omitempty" json:"flowId,omitempty"`
+	Status     *CallAuditStatus     `form:"status,omitempty" json:"status,omitempty"`
+	NextAction *CallAuditNextAction `form:"nextAction,omitempty" json:"nextAction,omitempty"`
+
+	// IsActionRequired When true, include only audits whose next action is set and is not NO_ACTION. When false, include only audits with NO_ACTION or no next action.
+	IsActionRequired *bool `form:"isActionRequired,omitempty" json:"isActionRequired,omitempty"`
+	Limit            *int  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset           *int  `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetCallAuditStatsParams defines parameters for GetCallAuditStats.
+type GetCallAuditStatsParams struct {
+	From   *time.Time          `form:"from,omitempty" json:"from,omitempty"`
+	To     *time.Time          `form:"to,omitempty" json:"to,omitempty"`
+	CallID *openapi_types.UUID `form:"callId,omitempty" json:"callId,omitempty"`
+
+	// FlowID Include only calls answered by this flow.
+	FlowID     *openapi_types.UUID  `form:"flowId,omitempty" json:"flowId,omitempty"`
+	Status     *CallAuditStatus     `form:"status,omitempty" json:"status,omitempty"`
+	NextAction *CallAuditNextAction `form:"nextAction,omitempty" json:"nextAction,omitempty"`
+
+	// IsActionRequired When true, include only audits whose next action is set and is not NO_ACTION. When false, include only audits with NO_ACTION or no next action.
+	IsActionRequired *bool `form:"isActionRequired,omitempty" json:"isActionRequired,omitempty"`
+}
+
 // ListCallChainParams defines parameters for ListCallChain.
 type ListCallChainParams struct {
 	// From RFC 3339 window start, applied to the call start.
@@ -6129,6 +6370,9 @@ type UpdateAPIKeyJSONRequestBody = APIKeyUpdate
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
+// UpdateCallAuditSettingsJSONRequestBody defines body for UpdateCallAuditSettings for application/json ContentType.
+type UpdateCallAuditSettingsJSONRequestBody = CallAuditSettingsWrite
+
 // CreateCallChainMonitorTaskJSONRequestBody defines body for CreateCallChainMonitorTask for application/json ContentType.
 type CreateCallChainMonitorTaskJSONRequestBody = CallChainMonitorTaskWrite
 
@@ -6338,6 +6582,21 @@ type ServerInterface interface {
 	// GetMe The signed-in identity
 	// (GET /auth/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetCallAuditSettings Read call-audit notification settings
+	// (GET /call-audit-settings)
+	GetCallAuditSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateCallAuditSettings Replace call-audit notification settings
+	// (PUT /call-audit-settings)
+	UpdateCallAuditSettings(w http.ResponseWriter, r *http.Request)
+	// ListCallAudits Page call audits
+	// (GET /call-audits)
+	ListCallAudits(w http.ResponseWriter, r *http.Request, params ListCallAuditsParams)
+	// GetCallAuditStats Call-audit aggregates
+	// (GET /call-audits/stats)
+	GetCallAuditStats(w http.ResponseWriter, r *http.Request, params GetCallAuditStatsParams)
+	// GetCallAudit One call audit
+	// (GET /call-audits/{callId})
+	GetCallAudit(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID)
 	// ListCallChain Search call chains
 	// (GET /call-chain)
 	ListCallChain(w http.ResponseWriter, r *http.Request, params ListCallChainParams)
@@ -6935,6 +7194,36 @@ func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request) {
 // GetMe The signed-in identity
 // (GET /auth/me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCallAuditSettings Read call-audit notification settings
+// (GET /call-audit-settings)
+func (_ Unimplemented) GetCallAuditSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateCallAuditSettings Replace call-audit notification settings
+// (PUT /call-audit-settings)
+func (_ Unimplemented) UpdateCallAuditSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCallAudits Page call audits
+// (GET /call-audits)
+func (_ Unimplemented) ListCallAudits(w http.ResponseWriter, r *http.Request, params ListCallAuditsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCallAuditStats Call-audit aggregates
+// (GET /call-audits/stats)
+func (_ Unimplemented) GetCallAuditStats(w http.ResponseWriter, r *http.Request, params GetCallAuditStatsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCallAudit One call audit
+// (GET /call-audits/{callId})
+func (_ Unimplemented) GetCallAudit(w http.ResponseWriter, r *http.Request, callID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8358,6 +8647,308 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCallAuditSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetCallAuditSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCallAuditSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateCallAuditSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateCallAuditSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateCallAuditSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCallAudits operation middleware
+func (siw *ServerInterfaceWrapper) ListCallAudits(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCallAuditsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "flowId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "flowId", r.URL.Query(), &params.FlowID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "flowId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "flowId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "nextAction" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "nextAction", r.URL.Query(), &params.NextAction, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "nextAction"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "nextAction", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "isActionRequired" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "isActionRequired", r.URL.Query(), &params.IsActionRequired, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "isActionRequired"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "isActionRequired", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCallAudits(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCallAuditStats operation middleware
+func (siw *ServerInterfaceWrapper) GetCallAuditStats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCallAuditStatsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "callId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "callId", r.URL.Query(), &params.CallID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "callId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "flowId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "flowId", r.URL.Query(), &params.FlowID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "flowId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "flowId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "nextAction" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "nextAction", r.URL.Query(), &params.NextAction, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "nextAction"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "nextAction", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "isActionRequired" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "isActionRequired", r.URL.Query(), &params.IsActionRequired, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "isActionRequired"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "isActionRequired", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCallAuditStats(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCallAudit operation middleware
+func (siw *ServerInterfaceWrapper) GetCallAudit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "callId" -------------
+	var callID openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "callId", chi.URLParam(r, "callId"), &callID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "callId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCallAudit(w, r, callID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14009,6 +14600,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/auth/me", wrapper.GetMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/call-audit-settings", wrapper.GetCallAuditSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/call-audit-settings", wrapper.UpdateCallAuditSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/call-audits", wrapper.ListCallAudits)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/call-audits/stats", wrapper.GetCallAuditStats)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/call-audits/{callId}", wrapper.GetCallAudit)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/call-chain", wrapper.ListCallChain)

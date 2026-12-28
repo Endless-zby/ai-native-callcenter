@@ -21,6 +21,7 @@
     "agent:manage": "Supervise other agents: read the roster and force one out. Separate from agent:act, which only ever reaches the subject's own agent identity.",
     "agent:read": "Read this subject's own agent presence and the wrap-up vocabulary.",
     "audit:read": "Read the audit trail.",
+    "callaudits:configure": "Read and change the call-audit settings: whether finished calls are audited and who is notified.",
     "calls:control": "Drive a call: answer, hold, retrieve, mute, transfer, DTMF, business data, hang up, and the callbacks that promise a call.",
     "calls:create": "Place a call.",
     "calls:create:ai": "Start the bot on a number: originate the customer leg and hand whoever answers to the flow published behind the DID. Required in addition to calls:create for kind=AI_OUTBOUND, because one operation carries one scope and this route serves two kinds of call with two different answers — click-to-dial is an agent's own work, starting a bot on a number is an operations decision.",
@@ -86,6 +87,10 @@
     {
       "name": "call-chain",
       "description": "The call-chain read model: one diagnosis per call, driven by the ledger, telephony events and model events."
+    },
+    {
+      "name": "call-audits",
+      "description": "Post-call decision-model audits of finished AI calls, their stored results and the staff notification settings."
     },
     {
       "name": "recordings",
@@ -10566,6 +10571,140 @@
         "description": "Not authenticated. Keenon's interface document defines no signature, nonce or timestamp for the callbacks it pushes, so the hotel id in the path is the only selector and the request body is the only identity: every body is written to the log in full before it is judged, and a push whose bytes were already recorded changes nothing, while each new order status carries different bytes and advances the order. The endpoint answers 404 for an unknown hotel, 400 for a body that is not a usable order status, and 200 once the status is durably recorded."
       }
     },
+    "/call-audit-settings": {
+      "get": {
+        "operationId": "getCallAuditSettings",
+        "tags": ["call-audits"],
+        "summary": "Read call-audit notification settings",
+        "description": "The single notification configuration used after a call audit. Channel and recipients are settings of the platform; the MCP endpoint itself stays in the deployment environment.",
+        "security": [
+          {"cookieSession": ["callaudits:configure"]},
+          {"apiKeyBearer": ["callaudits:configure"]}
+        ],
+        "responses": {
+          "200": {
+            "description": "Current call-audit notification settings.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallAuditSettings"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      },
+      "put": {
+        "operationId": "updateCallAuditSettings",
+        "tags": ["call-audits"],
+        "summary": "Replace call-audit notification settings",
+        "description": "USER recipients are full userIds ending in _hotel_<channelCode>. DEPARTMENT recipients are department name strings. ALL takes no recipients.",
+        "security": [
+          {"cookieSession": ["callaudits:configure"], "csrfHeader": []},
+          {"apiKeyBearer": ["callaudits:configure"]}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallAuditSettingsWrite"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "The saved settings.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallAuditSettings"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/call-audits": {
+      "get": {
+        "operationId": "listCallAudits",
+        "tags": ["call-audits"],
+        "summary": "Page call audits",
+        "description": "Stored call-audit jobs, newest call first. The time filters and the order use the call's start time, or the audit row's created time when the call has none.",
+        "parameters": [
+          {"name": "from", "in": "query", "description": "Include calls that started at or after this instant.", "schema": {"type": "string", "format": "date-time"}},
+          {"name": "to", "in": "query", "description": "Include calls that started before this instant.", "schema": {"type": "string", "format": "date-time"}},
+          {"name": "callId", "in": "query", "schema": {"type": "string", "format": "uuid"}},
+          {"name": "flowId", "in": "query", "description": "Include only calls answered by this flow.", "schema": {"type": "string", "format": "uuid"}},
+          {"name": "status", "in": "query", "schema": {"$ref": "#/components/schemas/CallAuditStatus"}},
+          {"name": "nextAction", "in": "query", "schema": {"$ref": "#/components/schemas/CallAuditNextAction"}},
+          {"name": "isActionRequired", "in": "query", "description": "When true, include only audits whose next action is set and is not NO_ACTION. When false, include only audits with NO_ACTION or no next action.", "schema": {"type": "boolean"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 0, "maximum": 200}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0}}
+        ],
+        "security": [
+          {"cookieSession": ["history:read:all"]},
+          {"apiKeyBearer": ["history:read:all"]}
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of call audits.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallAuditList"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/call-audits/stats": {
+      "get": {
+        "operationId": "getCallAuditStats",
+        "tags": ["call-audits"],
+        "summary": "Call-audit aggregates",
+        "description": "Counts from stored audit rows in the selected window of call start times: totals, next-action distribution and issue-code distribution.",
+        "parameters": [
+          {"name": "from", "in": "query", "schema": {"type": "string", "format": "date-time"}},
+          {"name": "to", "in": "query", "schema": {"type": "string", "format": "date-time"}},
+          {"name": "callId", "in": "query", "schema": {"type": "string", "format": "uuid"}},
+          {"name": "flowId", "in": "query", "description": "Include only calls answered by this flow.", "schema": {"type": "string", "format": "uuid"}},
+          {"name": "status", "in": "query", "schema": {"$ref": "#/components/schemas/CallAuditStatus"}},
+          {"name": "nextAction", "in": "query", "schema": {"$ref": "#/components/schemas/CallAuditNextAction"}},
+          {"name": "isActionRequired", "in": "query", "description": "When true, include only audits whose next action is set and is not NO_ACTION. When false, include only audits with NO_ACTION or no next action.", "schema": {"type": "boolean"}}
+        ],
+        "security": [
+          {"cookieSession": ["history:read:all"]},
+          {"apiKeyBearer": ["history:read:all"]}
+        ],
+        "responses": {
+          "200": {
+            "description": "Aggregates over the selected audits.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallAuditStats"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/call-audits/{callId}": {
+      "get": {
+        "operationId": "getCallAudit",
+        "tags": ["call-audits"],
+        "summary": "One call audit",
+        "description": "The stored audit for one call, including the model input, raw model output, per-question answers, issues and notification result.",
+        "parameters": [
+          {"name": "callId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        ],
+        "security": [
+          {"cookieSession": ["history:read:all"]},
+          {"apiKeyBearer": ["history:read:all"]}
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored call audit.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CallAuditDetail"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
     "/call-chain": {
       "get": {
         "operationId": "listCallChain",
@@ -15937,6 +16076,119 @@
           "rawOutput": {"type": "string"}
         },
         "required": ["attempt", "status", "workerId", "startedAt", "completedAt", "error"]
+      },
+      "CallAuditStatus": {
+        "type": "string",
+        "enum": ["PENDING", "RUNNING", "RETRY", "DONE", "FAILED", "SKIPPED"]
+      },
+      "CallAuditNextAction": {
+        "type": "string",
+        "enum": ["NO_ACTION", "SILENT_ORDER_FIX", "HUMAN_CALLBACK_REMEDY", "COMPLAINT_CARE_ALERT", "QA_LOG_ONLY", "MANUAL_VERIFY"]
+      },
+      "CallAuditTargetType": {
+        "type": "string",
+        "enum": ["USER", "DEPARTMENT", "ALL"]
+      },
+      "CallAuditSettings": {
+        "type": "object",
+        "properties": {
+          "isAuditEnabled": {"type": "boolean", "description": "Whether finished AI calls are queued for audit. Calls that finish while it is off are not audited later."},
+          "isNotifyEnabled": {"type": "boolean"},
+          "channelCode": {"type": "string"},
+          "targetType": {"$ref": "#/components/schemas/CallAuditTargetType"},
+          "recipients": {"type": "array", "items": {"type": "string"}},
+          "updatedAt": {"type": "string", "format": "date-time"}
+        },
+        "required": ["isAuditEnabled", "isNotifyEnabled", "channelCode", "targetType", "recipients", "updatedAt"]
+      },
+      "CallAuditSettingsWrite": {
+        "type": "object",
+        "properties": {
+          "isAuditEnabled": {"type": "boolean", "description": "Whether finished AI calls are queued for audit. Omitted keeps the stored value."},
+          "isNotifyEnabled": {"type": "boolean"},
+          "channelCode": {"type": "string"},
+          "targetType": {"$ref": "#/components/schemas/CallAuditTargetType"},
+          "recipients": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["isNotifyEnabled", "channelCode", "targetType", "recipients"]
+      },
+      "CallAuditIssue": {
+        "type": "object",
+        "properties": {
+          "question": {"type": "string"},
+          "choice": {"type": "string"},
+          "errorCode": {"type": "string"},
+          "category": {"type": "string"},
+          "reason": {"type": "string"},
+          "suggestion": {"type": "string"},
+          "requiresVerification": {"type": "boolean"}
+        },
+        "required": ["errorCode", "category", "reason", "suggestion", "requiresVerification"]
+      },
+      "CallAuditSummary": {
+        "type": "object",
+        "properties": {
+          "callId": {"type": "string", "format": "uuid"},
+          "status": {"$ref": "#/components/schemas/CallAuditStatus"},
+          "attempts": {"type": "integer"},
+          "flowName": {"type": "string", "description": "The current name of the flow that answered the call. Empty when the call has no flow or the flow was deleted."},
+          "fromNumber": {"type": "string"},
+          "startedAtCall": {"type": "string", "format": "date-time"},
+          "nextAction": {"type": "string"},
+          "nextActionLabel": {"type": "string"},
+          "priority": {"type": "string"},
+          "emotion": {"type": "string"},
+          "isQualityPassed": {"type": "boolean"},
+          "durationMs": {"type": "integer"},
+          "skipReason": {"type": "string"},
+          "lastError": {"type": "string"},
+          "notifyStatus": {"type": "string", "description": "Empty before the audit ends; then SKIPPED, DISABLED, PENDING, SENDING, SENT or FAILED."},
+          "notifyError": {"type": "string"},
+          "createdAt": {"type": "string", "format": "date-time"},
+          "completedAt": {"type": "string", "format": "date-time"}
+        },
+        "required": ["callId", "status", "attempts", "flowName", "fromNumber", "nextAction", "nextActionLabel", "priority", "emotion", "skipReason", "lastError", "notifyStatus", "notifyError", "createdAt"]
+      },
+      "CallAuditDetail": {
+        "allOf": [
+          {"$ref": "#/components/schemas/CallAuditSummary"},
+          {
+            "type": "object",
+            "properties": {
+              "flowRevisionId": {"type": "string", "format": "uuid"},
+              "model": {"type": "string"},
+              "modelInput": {"type": "object", "additionalProperties": true},
+              "modelOutput": {"type": "object", "additionalProperties": true},
+              "answers": {"type": "object", "additionalProperties": {"type": "string"}},
+              "issues": {"type": "array", "items": {"$ref": "#/components/schemas/CallAuditIssue"}},
+              "notifyTitle": {"type": "string", "description": "The notice title stored when the audit ended. Empty when the result calls for no notice."},
+              "notifyText": {"type": "string", "description": "The notice body stored when the audit ended and sent as is. Empty when the result calls for no notice."}
+            },
+            "required": ["model", "issues", "notifyTitle", "notifyText"]
+          }
+        ]
+      },
+      "CallAuditList": {
+        "type": "object",
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/CallAuditSummary"}},
+          "total": {"type": "integer"}
+        },
+        "required": ["items", "total"]
+      },
+      "CallAuditStats": {
+        "type": "object",
+        "properties": {
+          "total": {"type": "integer"},
+          "completed": {"type": "integer"},
+          "failedQuality": {"type": "integer"},
+          "notifyAttempted": {"type": "integer"},
+          "notifySucceeded": {"type": "integer"},
+          "avgDurationMs": {"type": "integer"},
+          "actions": {"type": "object", "additionalProperties": {"type": "integer"}},
+          "issues": {"type": "object", "additionalProperties": {"type": "integer"}}
+        },
+        "required": ["total", "completed", "failedQuality", "notifyAttempted", "notifySucceeded", "actions", "issues"]
       },
       "CallbackReconciliationList": {
         "type": "object",

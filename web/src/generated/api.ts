@@ -2727,6 +2727,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/call-audit-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read call-audit notification settings
+         * @description The single notification configuration used after a call audit. Channel and recipients are settings of the platform; the MCP endpoint itself stays in the deployment environment.
+         */
+        get: operations["getCallAuditSettings"];
+        /**
+         * Replace call-audit notification settings
+         * @description USER recipients are full userIds ending in _hotel_<channelCode>. DEPARTMENT recipients are department name strings. ALL takes no recipients.
+         */
+        put: operations["updateCallAuditSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-audits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page call audits
+         * @description Stored call-audit jobs, newest call first. The time filters and the order use the call's start time, or the audit row's created time when the call has none.
+         */
+        get: operations["listCallAudits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-audits/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Call-audit aggregates
+         * @description Counts from stored audit rows in the selected window of call start times: totals, next-action distribution and issue-code distribution.
+         */
+        get: operations["getCallAuditStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-audits/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One call audit
+         * @description The stored audit for one call, including the model input, raw model output, per-question answers, issues and notification result.
+         */
+        get: operations["getCallAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/call-chain": {
         parameters: {
             query?: never;
@@ -4602,6 +4686,102 @@ export interface components {
                 [key: string]: unknown;
             };
             rawOutput?: string;
+        };
+        /** @enum {string} */
+        CallAuditStatus: "PENDING" | "RUNNING" | "RETRY" | "DONE" | "FAILED" | "SKIPPED";
+        /** @enum {string} */
+        CallAuditNextAction: "NO_ACTION" | "SILENT_ORDER_FIX" | "HUMAN_CALLBACK_REMEDY" | "COMPLAINT_CARE_ALERT" | "QA_LOG_ONLY" | "MANUAL_VERIFY";
+        /** @enum {string} */
+        CallAuditTargetType: "USER" | "DEPARTMENT" | "ALL";
+        CallAuditSettings: {
+            /** @description Whether finished AI calls are queued for audit. Calls that finish while it is off are not audited later. */
+            isAuditEnabled: boolean;
+            isNotifyEnabled: boolean;
+            channelCode: string;
+            targetType: components["schemas"]["CallAuditTargetType"];
+            recipients: string[];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CallAuditSettingsWrite: {
+            /** @description Whether finished AI calls are queued for audit. Omitted keeps the stored value. */
+            isAuditEnabled?: boolean;
+            isNotifyEnabled: boolean;
+            channelCode: string;
+            targetType: components["schemas"]["CallAuditTargetType"];
+            recipients: string[];
+        };
+        CallAuditIssue: {
+            question?: string;
+            choice?: string;
+            errorCode: string;
+            category: string;
+            reason: string;
+            suggestion: string;
+            requiresVerification: boolean;
+        };
+        CallAuditSummary: {
+            /** Format: uuid */
+            callId: string;
+            status: components["schemas"]["CallAuditStatus"];
+            attempts: number;
+            /** @description The current name of the flow that answered the call. Empty when the call has no flow or the flow was deleted. */
+            flowName: string;
+            fromNumber: string;
+            /** Format: date-time */
+            startedAtCall?: string;
+            nextAction: string;
+            nextActionLabel: string;
+            priority: string;
+            emotion: string;
+            isQualityPassed?: boolean;
+            durationMs?: number;
+            skipReason: string;
+            lastError: string;
+            /** @description Empty before the audit ends; then SKIPPED, DISABLED, PENDING, SENDING, SENT or FAILED. */
+            notifyStatus: string;
+            notifyError: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt?: string;
+        };
+        CallAuditDetail: components["schemas"]["CallAuditSummary"] & {
+            /** Format: uuid */
+            flowRevisionId?: string;
+            model: string;
+            modelInput?: {
+                [key: string]: unknown;
+            };
+            modelOutput?: {
+                [key: string]: unknown;
+            };
+            answers?: {
+                [key: string]: string;
+            };
+            issues: components["schemas"]["CallAuditIssue"][];
+            /** @description The notice title stored when the audit ended. Empty when the result calls for no notice. */
+            notifyTitle: string;
+            /** @description The notice body stored when the audit ended and sent as is. Empty when the result calls for no notice. */
+            notifyText: string;
+        };
+        CallAuditList: {
+            items: components["schemas"]["CallAuditSummary"][];
+            total: number;
+        };
+        CallAuditStats: {
+            total: number;
+            completed: number;
+            failedQuality: number;
+            notifyAttempted: number;
+            notifySucceeded: number;
+            avgDurationMs?: number;
+            actions: {
+                [key: string]: number;
+            };
+            issues: {
+                [key: string]: number;
+            };
         };
         CallbackReconciliationList: {
             items: components["schemas"]["CallbackReconciliationSummary"][];
@@ -11010,6 +11190,155 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getCallAuditSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current call-audit notification settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallAuditSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    updateCallAuditSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallAuditSettingsWrite"];
+            };
+        };
+        responses: {
+            /** @description The saved settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallAuditSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listCallAudits: {
+        parameters: {
+            query?: {
+                /** @description Include calls that started at or after this instant. */
+                from?: string;
+                /** @description Include calls that started before this instant. */
+                to?: string;
+                callId?: string;
+                /** @description Include only calls answered by this flow. */
+                flowId?: string;
+                status?: components["schemas"]["CallAuditStatus"];
+                nextAction?: components["schemas"]["CallAuditNextAction"];
+                /** @description When true, include only audits whose next action is set and is not NO_ACTION. When false, include only audits with NO_ACTION or no next action. */
+                isActionRequired?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of call audits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallAuditList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getCallAuditStats: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                callId?: string;
+                /** @description Include only calls answered by this flow. */
+                flowId?: string;
+                status?: components["schemas"]["CallAuditStatus"];
+                nextAction?: components["schemas"]["CallAuditNextAction"];
+                /** @description When true, include only audits whose next action is set and is not NO_ACTION. When false, include only audits with NO_ACTION or no next action. */
+                isActionRequired?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aggregates over the selected audits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallAuditStats"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getCallAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored call audit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallAuditDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };

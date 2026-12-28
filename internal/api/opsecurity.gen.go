@@ -182,6 +182,26 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		SessionScopes: []string{},
 		KeyScopes:     []string{},
 	},
+	"GET /call-audit-settings": {
+		OperationID:   "getCallAuditSettings",
+		SessionScopes: []string{"callaudits:configure"},
+		KeyScopes:     []string{"callaudits:configure"},
+	},
+	"GET /call-audits": {
+		OperationID:   "listCallAudits",
+		SessionScopes: []string{"history:read:all"},
+		KeyScopes:     []string{"history:read:all"},
+	},
+	"GET /call-audits/stats": {
+		OperationID:   "getCallAuditStats",
+		SessionScopes: []string{"history:read:all"},
+		KeyScopes:     []string{"history:read:all"},
+	},
+	"GET /call-audits/{callId}": {
+		OperationID:   "getCallAudit",
+		SessionScopes: []string{"history:read:all"},
+		KeyScopes:     []string{"history:read:all"},
+	},
 	"GET /call-chain": {
 		OperationID:   "listCallChain",
 		SessionScopes: []string{"history:read:all"},
@@ -928,6 +948,12 @@ var OperationSecurityByRoute = map[string]OperationSecurity{
 		OperationID:   "saveAlertPrompt",
 		SessionScopes: []string{"config:write"},
 		KeyScopes:     []string{"config:write"},
+		NeedsCSRF:     true,
+	},
+	"PUT /call-audit-settings": {
+		OperationID:   "updateCallAuditSettings",
+		SessionScopes: []string{"callaudits:configure"},
+		KeyScopes:     []string{"callaudits:configure"},
 		NeedsCSRF:     true,
 	},
 	"PUT /call-chain-monitor-tasks/{taskId}": {

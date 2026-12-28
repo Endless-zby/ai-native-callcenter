@@ -94,28 +94,6 @@ func (sender *DSH) Send(ctx context.Context, notice Notice) (string, error) {
 			return "", err
 		}
 	}
-	headers := http.Header{"Authorization": {"Bearer " + sender.token}}
-	initialized, err := sender.request(ctx, headers, "initialize", 1, map[string]any{
-		"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]string{"name": "aicc-scheduled-tasks", "version": "1.0"},
-	}, false)
-	if headers.Get("Mcp-Session-Id") != "" {
-		defer sender.closeSession(ctx, headers)
-	}
-	if err != nil {
-		return "", err
-	}
-	var handshake struct {
-		ProtocolVersion string `json:"protocolVersion"`
-	}
-	if json.Unmarshal(initialized, &handshake) != nil ||
-		(handshake.ProtocolVersion != "2025-06-18" && handshake.ProtocolVersion != "2025-03-26" && handshake.ProtocolVersion != "2024-11-05") {
-		return "", &Failure{Code: "DSH_MCP_PROTOCOL_VERSION"}
-	}
-	headers.Set("MCP-Protocol-Version", handshake.ProtocolVersion)
-	if _, err := sender.request(ctx, headers, "notifications/initialized", 0, nil, false); err != nil {
-		return "", err
-	}
 	if options.Title == "" {
 		options.Title = "转人工告警：" + shortLabel(notice.TaskName)
 		if notice.IsTest {
@@ -142,13 +120,96 @@ func (sender *DSH) Send(ctx context.Context, notice Notice) (string, error) {
 	default:
 		return "", &Failure{Code: "DSH_INVALID_TARGET"}
 	}
+	return "", sender.callVoiceNotify(ctx, arguments)
+}
+
+var exactUserID = regexp.MustCompile(`^[0-9]{1,60}_hotel_[0-9]{1,40}$`)
+
+// SendExact notifies an audience whose userIds are already complete. Scheduled
+// tasks keep Send, which builds userId from a raw UID. Call audit passes the
+// full userId configured by the administrator.
+func (sender *DSH) SendExact(ctx context.Context, options DSHNotification, recipients []string) error {
+	if !options.IsChannelCodeValid() {
+		return &Failure{Code: "DSH_CHANNEL_NOT_CONFIGURED"}
+	}
+	if options.TargetType == "" {
+		options.TargetType = DSHTargetUser
+	}
+	if strings.TrimSpace(options.Title) == "" || strings.TrimSpace(options.Text) == "" {
+		return &Failure{Code: "DSH_INVALID_RECIPIENT"}
+	}
+	arguments := map[string]any{
+		"senderType": "SYSTEM", "targetType": options.TargetType,
+		"channelCode": options.ChannelCode, "channelType": "hotel",
+		"title": options.Title, "text": options.Text,
+	}
+	switch options.TargetType {
+	case DSHTargetUser:
+		ids := make([]map[string]string, 0, len(recipients))
+		suffix := "_hotel_" + options.ChannelCode
+		for _, id := range recipients {
+			if !exactUserID.MatchString(id) || !strings.HasSuffix(id, suffix) {
+				return &Failure{Code: "DSH_INVALID_RECIPIENT"}
+			}
+			ids = append(ids, map[string]string{"userId": id})
+		}
+		if len(ids) == 0 {
+			return &Failure{Code: "DSH_INVALID_RECIPIENT"}
+		}
+		arguments["recipients"] = ids
+	case DSHTargetDepartment:
+		names := make([]string, 0, len(recipients))
+		for _, name := range recipients {
+			name = strings.TrimSpace(name)
+			if name == "" || strings.ContainsAny(name, "\r\n") {
+				return &Failure{Code: "DSH_INVALID_RECIPIENT"}
+			}
+			names = append(names, name)
+		}
+		if len(names) == 0 {
+			return &Failure{Code: "DSH_INVALID_RECIPIENT"}
+		}
+		arguments["departmentNames"] = names
+	case DSHTargetAll:
+		if len(recipients) != 0 {
+			return &Failure{Code: "DSH_INVALID_RECIPIENT"}
+		}
+	default:
+		return &Failure{Code: "DSH_INVALID_TARGET"}
+	}
+	return sender.callVoiceNotify(ctx, arguments)
+}
+
+func (sender *DSH) callVoiceNotify(ctx context.Context, arguments map[string]any) error {
+	headers := http.Header{"Authorization": {"Bearer " + sender.token}}
+	initialized, err := sender.request(ctx, headers, "initialize", 1, map[string]any{
+		"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
+		"clientInfo": map[string]string{"name": "aicc-scheduled-tasks", "version": "1.0"},
+	}, false)
+	if headers.Get("Mcp-Session-Id") != "" {
+		defer sender.closeSession(ctx, headers)
+	}
+	if err != nil {
+		return err
+	}
+	var handshake struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if json.Unmarshal(initialized, &handshake) != nil ||
+		(handshake.ProtocolVersion != "2025-06-18" && handshake.ProtocolVersion != "2025-03-26" && handshake.ProtocolVersion != "2024-11-05") {
+		return &Failure{Code: "DSH_MCP_PROTOCOL_VERSION"}
+	}
+	headers.Set("MCP-Protocol-Version", handshake.ProtocolVersion)
+	if _, err := sender.request(ctx, headers, "notifications/initialized", 0, nil, false); err != nil {
+		return err
+	}
 	result, err := sender.request(ctx, headers, "tools/call", 2, map[string]any{
 		"name": "voice_notify", "arguments": arguments,
 	}, true)
 	if err != nil {
-		return "", err
+		return err
 	}
-	return "", dshToolOutcome(result)
+	return dshToolOutcome(result)
 }
 
 func (sender *DSH) closeSession(ctx context.Context, headers http.Header) {

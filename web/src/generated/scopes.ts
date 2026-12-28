@@ -10,6 +10,7 @@ export type Scope =
     | 'agent:manage'
     | 'agent:read'
     | 'audit:read'
+    | 'callaudits:configure'
     | 'calls:control'
     | 'calls:create'
     | 'calls:create:ai'
@@ -45,6 +46,7 @@ export const SCOPES: readonly Scope[] = [
     'agent:manage',
     'agent:read',
     'audit:read',
+    'callaudits:configure',
     'calls:control',
     'calls:create',
     'calls:create:ai',
@@ -81,6 +83,7 @@ export const SCOPE_DESCRIPTIONS: Record<Scope, string> = {
     'agent:manage': "Supervise other agents: read the roster and force one out. Separate from agent:act, which only ever reaches the subject's own agent identity.",
     'agent:read': "Read this subject's own agent presence and the wrap-up vocabulary.",
     'audit:read': "Read the audit trail.",
+    'callaudits:configure': "Read and change the call-audit settings: whether finished calls are audited and who is notified.",
     'calls:control': "Drive a call: answer, hold, retrieve, mute, transfer, DTMF, business data, hang up, and the callbacks that promise a call.",
     'calls:create': "Place a call.",
     'calls:create:ai': "Start the bot on a number: originate the customer leg and hand whoever answers to the flow published behind the DID. Required in addition to calls:create for kind=AI_OUTBOUND, because one operation carries one scope and this route serves two kinds of call with two different answers — click-to-dial is an agent's own work, starting a bot on a number is an operations decision.",
