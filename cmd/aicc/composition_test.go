@@ -643,6 +643,7 @@ func TestEveryHTTPDependencyIsPlumbed(t *testing.T) {
 		&postcall.Service{},
 		&keenon.Dispatch{},
 		new(store.CallChainStore),
+		new(store.CallAuditStore),
 		&rclaw.Client{},
 		callchain.NewPortTrace(""),
 		http.NewServeMux(),
