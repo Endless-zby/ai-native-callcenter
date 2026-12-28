@@ -102,13 +102,29 @@ func TestPromptKeepsOnlyDeliverableItemsFromTheFlow(t *testing.T) {
 
 func TestSystemPromptCombinesSupportedItemsIntoOneMissingCallback(t *testing.T) {
 	for _, want := range []string{
-		"逐项分析客户提出的多个需酒店人员处理的组合需求",
+		"逐项分析客户提出的多个需酒店后续办理的具体服务事项",
 		"合并为一条 missingCallback",
 		"message 用逗号分隔",
 		"不得漏项、重复或拆分为多条",
 		"没有缺失事项时，missingCallbacks 必须为空",
 		"所有非送物事项的 policyEvidence 必须为空字符串",
 		"policyEvidence 为空时不做送物清单校验",
+	} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Errorf("system prompt lacks %q", want)
+		}
+	}
+}
+
+func TestSystemPromptTreatsTransferAsRoutingButKeepsOtherMissingItems(t *testing.T) {
+	for _, want := range []string{
+		"转人工、转接不是回访事项",
+		"不得为这些话术生成 missingCallback",
+		"已经转人工不影响其他漏项",
+		"不要因为已经转人工就整通不补",
+		"不引用转人工请求或 BOT 的转接播报",
+		"不得包含“转人工”",
+		"missingCallbacks 仍为空",
 	} {
 		if !strings.Contains(systemPrompt, want) {
 			t.Errorf("system prompt lacks %q", want)

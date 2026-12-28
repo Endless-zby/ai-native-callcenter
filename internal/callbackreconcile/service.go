@@ -31,9 +31,9 @@ import (
 )
 
 const (
-	PromptVersion  = "CALLBACK_RECONCILE_V6"
+	PromptVersion  = "CALLBACK_RECONCILE_V7"
 	textModelName  = "deepseek-v4.1-flash"
-	defaultTimeout = 20 * time.Second
+	defaultTimeout = 30 * time.Second
 	// V2 sends only the deliverable list from the flow. Keep a conservative
 	// ceiling for long calls; the renderer drops the oldest transcript lines
 	// while preserving later corrections and cancellations.
