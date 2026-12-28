@@ -37,7 +37,7 @@ const (
 
 const (
 	// requestPrefix opens every callback message.
-	requestPrefix = "根据以下信息，直接使用 hotel-task-management 生成服务动作并创建任务并返回 response："
+	requestPrefix = "以下信息为住客实时派发的工单，直接使用hotel-task-management 技能创建任务。住客工单属于重点任务，要注意以下事项："
 	// currentMessage labels the JSON that carries the call's own data.
 	currentMessage = "本次消息"
 )
@@ -45,22 +45,21 @@ const (
 // workOrderPrompt is the fixed dispatch instruction sent with every callback
 // message.  The room number and the message content come from the JSON that
 // follows it (callbackPayload).
-const workOrderPrompt = `工单派单规则
-适用来源：消息来源（source）为"AI电话"或前端小程序扫码提交，两种来源适用同一套派单规则。
+const workOrderPrompt = `工单派单规则适用来源：
+- 消息来源(source)为"AI电话"或1。
 
 字段取值：
-- 来源取自消息的 source 字段（如"AI电话"），原样记录到任务的 source 字段，不要改写；
-- callId 取自消息的 callId 字段，创建任务时原样映射到任务的 sourceId 字段，不得改写或截断；同一通电话派发的所有任务使用同一个 sourceId；
-- 通话/消息内容取自 message 字段，房号取自 roomNum 字段；
-- message 中按"1. 2. 3."编号或多个并列需求列出时，每个需求单独派发一个任务，有几个需求派几个任务，不得合并；任务内容须带上房号（如"9898房-衣架"）。
+- 输入的 source 为"AI电话时，原样填写至任务的 source；
+- callid 取自输入的 callid，原样填写至任务的 sourceId，基于同一个callid所创建的任务都应填写同一个 sourceId；
+- 客户需求取自 message 字段，message 中按"1，2，3，"列出多个需求时，应为每个需求单独创建一个任务，根据工单创建的任务需在标题前加入“加急”；
+- 房号取自 roomNum 字段；
 
-监督人（协作人）：
-- 22:00-次日10:00：只有前台工作机（值班人员）一个；
-- 10:00-22:00：前台工作机（值班人员）和当日上班的文员，共两人，均须填入协作人，不得漏派。
+任务派发：
+- 选派任务执行人时，应尽量指派给一名具体的员工，如果没有职责匹配且当前在岗的执行人，应将所有职责相关或当前在岗的人员同时设为执行人，确保任务被看见；
+- 任务创建时必须指派任务协作人，尽量选择当前为在岗状态、对该任务有监管义务的人员，无论部门，如果无明确协作人，应将当前在岗的人员同时设为执行人，22:00-次日10:00:只有前台工作机(值班人员)一个，10:00-22:00:前台工作机(值班人员)和当日上班的文员,共两人,均须填入协作人,不得漏派。
 
-执行人：仅由当时排班、处于上班时间内的对应岗位工作人员担任，不在班人员不派单；执行岗位以各标准服务动作中写明的岗位为准；支持多人协同，不得只派给单个人员。
-
-派单对象必须明确到岗到人，避免工单漏发。`
+通知相关人员：
+无论任务创建成功还是失败，应使用 ` + "`voice_notify`" + ` 通知该任务的执行人和协作人，明确该条任务由客户创建，通知协作人的内容要额外强调：任务已交办给谁执行，请他监督什么。`
 
 type Config struct {
 	// BaseURL is the complete URL of the chat endpoint.
