@@ -23,6 +23,9 @@ const (
 	// ScopeAuditRead — Read the audit trail.
 	ScopeAuditRead = "audit:read"
 
+	// ScopeCallauditsConfigure — Read and change the call-audit settings: whether finished calls are audited and who is notified.
+	ScopeCallauditsConfigure = "callaudits:configure"
+
 	// ScopeCallsControl — Drive a call: answer, hold, retrieve, mute, transfer, DTMF, business data, hang up, and the callbacks that promise a call.
 	ScopeCallsControl = "calls:control"
 
@@ -114,6 +117,7 @@ var AllScopes = []string{
 	ScopeAgentManage,
 	ScopeAgentRead,
 	ScopeAuditRead,
+	ScopeCallauditsConfigure,
 	ScopeCallsControl,
 	ScopeCallsCreate,
 	ScopeCallsCreateAI,
@@ -150,6 +154,7 @@ var ScopeDescriptions = map[string]string{
 	ScopeAgentManage:         "Supervise other agents: read the roster and force one out. Separate from agent:act, which only ever reaches the subject's own agent identity.",
 	ScopeAgentRead:           "Read this subject's own agent presence and the wrap-up vocabulary.",
 	ScopeAuditRead:           "Read the audit trail.",
+	ScopeCallauditsConfigure: "Read and change the call-audit settings: whether finished calls are audited and who is notified.",
 	ScopeCallsControl:        "Drive a call: answer, hold, retrieve, mute, transfer, DTMF, business data, hang up, and the callbacks that promise a call.",
 	ScopeCallsCreate:         "Place a call.",
 	ScopeCallsCreateAI:       "Start the bot on a number: originate the customer leg and hand whoever answers to the flow published behind the DID. Required in addition to calls:create for kind=AI_OUTBOUND, because one operation carries one scope and this route serves two kinds of call with two different answers — click-to-dial is an agent's own work, starting a bot on a number is an operations decision.",

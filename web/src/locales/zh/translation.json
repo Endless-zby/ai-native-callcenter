@@ -67,7 +67,8 @@
     "testNumbers": "测试号码",
     "switch": "SIP 交换",
     "modelAccounts": "模型账户",
-    "upgradePrompts": "升级提醒"
+    "upgradePrompts": "升级提醒",
+    "callAudits": "通话质检"
   },
   "roles": {
     "AGENT": "坐席",
@@ -2314,5 +2315,206 @@
       "UNKNOWN": "结果未确认",
       "CANCELLED": "已取消"
     }
+  },
+  "callAudits": {
+    "title": "通话质检",
+    "description": "回访核对结束后，对已结束的 AI 通话做决策模型质检，结果保存在本地。",
+    "detailTitle": "通话质检详情",
+    "all": "全部",
+    "status": "状态",
+    "nextAction": "后续动作",
+    "actionRequired": "需要动作",
+    "refreshing": "刷新中",
+    "updatedAt": "更新于 {{time}}",
+    "refreshFailed": "刷新失败",
+    "callId": "通话 ID",
+    "hotel": "酒店",
+    "searchHotel": "输入酒店名称搜索",
+    "notice": "通知内容",
+    "noHotelMatch": "没有匹配的酒店",
+    "confidence": "置信度",
+    "probabilities": "各选项概率：{{items}}",
+    "listSeparator": "、",
+    "caller": "主叫",
+    "notify": "通知",
+    "empty": "当前筛选下没有质检记录。",
+    "invalidCallId": "请输入完整的通话 ID。",
+    "noStats": "还没有已保存的结果。",
+    "actions": "后续动作分布",
+    "issues": "问题分布",
+    "notFound": "没有这通电话的质检记录",
+    "notFoundHint": "这通电话可能还没有完成回访核对。",
+    "answers": "各题答案",
+    "noAnswers": "没有保存答案。",
+    "noIssues": "没有保存问题。",
+    "question": "题目",
+    "choice": "选项",
+    "issueCode": "问题",
+    "reason": "原因",
+    "priority": "优先级",
+    "emotion": "情绪",
+    "skipReason": "跳过原因",
+    "lastError": "最近错误",
+    "notifyError": "通知错误",
+    "modelInput": "模型输入",
+    "modelOutput": "模型原始输出",
+    "kpi": {
+      "total": "已完成质检",
+      "failed": "未通过率",
+      "notified": "通知成功率",
+      "duration": "平均耗时",
+      "totalNote": "共 {{total}} 条记录",
+      "failedNote": "{{count}} 通未通过",
+      "notifiedNote": "{{sent}} / {{attempted}} 次发送成功"
+    },
+    "statuses": {
+      "PENDING": "待处理",
+      "RUNNING": "处理中",
+      "RETRY": "待重试",
+      "DONE": "已完成",
+      "FAILED": "失败",
+      "SKIPPED": "已跳过"
+    },
+    "action": {
+      "NO_ACTION": "无需动作",
+      "SILENT_ORDER_FIX": "工单待核对",
+      "HUMAN_CALLBACK_REMEDY": "需人工回拨",
+      "COMPLAINT_CARE_ALERT": "客诉知会",
+      "QA_LOG_ONLY": "仅记入复盘",
+      "MANUAL_VERIFY": "需人工复核"
+    },
+    "notifyStatus": {
+      "SKIPPED": "未通知",
+      "SENT": "已发送",
+      "FAILED": "发送失败",
+      "DISABLED": "未开启",
+      "PENDING": "待发送",
+      "SENDING": "发送中"
+    },
+    "skipReasons": {
+      "NO_CUSTOMER_SPEECH": "客户没有有效发言",
+      "NOT_AI_CALL": "不是已接通的 AI 通话",
+      "AUDIT_DISABLED": "质检已关闭"
+    },
+    "suggestion": "处理建议",
+    "issueList": "问题列表",
+    "callTime": "通话时间",
+    "duration": "质检耗时",
+    "businessRules": "业务规则",
+    "dialogue": "对话与工具调用",
+    "explanation": "说明",
+    "priorities": {
+      "P0": "P0 高优",
+      "normal": "普通"
+    },
+    "questions": {
+      "work_order_accuracy": "工单登记是否完整准确",
+      "service_promise_compliance": "服务承诺或登记是否合规",
+      "transfer_outcome": "应执行的转人工是否成功接通",
+      "call_closure": "通话是否正常收束且诉求闭环",
+      "ai_dialogue_defect": "AI 对话与流程是否正常",
+      "customer_emotion": "用户情绪"
+    },
+    "choices": {
+      "work_order_accuracy": {
+        "completed": "已完整登记",
+        "missing_or_unbacked": "漏建或未落单",
+        "wrong_or_duplicate": "记错或重复",
+        "not_required": "无需登记",
+        "unknown": "无法判断"
+      },
+      "service_promise_compliance": {
+        "compliant": "合规",
+        "violation": "违反服务规则",
+        "not_applicable": "不涉及",
+        "unknown": "无法判断"
+      },
+      "transfer_outcome": {
+        "connected": "已接通",
+        "failed_or_abandoned": "未接通",
+        "not_required": "无需转人工",
+        "unknown": "无法判断"
+      },
+      "call_closure": {
+        "closed": "已闭环",
+        "abrupt_or_unfulfilled": "未闭环",
+        "unknown": "无法判断"
+      },
+      "ai_dialogue_defect": {
+        "normal": "正常",
+        "defect": "有缺陷",
+        "unknown": "无法判断"
+      },
+      "customer_emotion": {
+        "calm": "平稳",
+        "impatient": "急躁",
+        "complaint_or_abusive": "投诉或辱骂",
+        "unknown": "无法判断"
+      }
+    },
+    "explanations": {
+      "work_order_accuracy": {
+        "completed": "应建单的有效需求均已准确登记且无重复。",
+        "not_required": "没有需要登记工单的有效需求。"
+      },
+      "service_promise_compliance": {
+        "compliant": "服务承诺与登记均符合业务规则。",
+        "not_applicable": "未涉及受规则约束的服务承诺或登记。"
+      },
+      "transfer_outcome": {
+        "connected": "转人工已执行并由人工坐席接通。",
+        "not_required": "无需执行转人工。"
+      },
+      "call_closure": {
+        "closed": "通话正常收束且诉求已闭环。"
+      },
+      "ai_dialogue_defect": {
+        "normal": "AI 对话与流程表现正常。"
+      },
+      "customer_emotion": {
+        "calm": "用户情绪平稳，无明显不满。",
+        "impatient": "用户出现轻度不耐烦、受挫或催促。",
+        "complaint_or_abusive": "用户明显不满、提出投诉或使用辱骂性语言。",
+        "unknown": "无法判断用户情绪。"
+      }
+    },
+    "issueNames": {
+      "WORK_ORDER_MISSING_OR_UNBACKED": "工单漏建或未落单",
+      "WORK_ORDER_WRONG_OR_DUPLICATE": "工单记错或重复",
+      "WORK_ORDER_UNKNOWN": "工单情况无法判断",
+      "SERVICE_PROMISE_VIOLATION": "服务承诺违规",
+      "SERVICE_COMPLIANCE_UNKNOWN": "服务合规无法判断",
+      "TRANSFER_FAILED_OR_ABANDONED": "转人工未接通",
+      "TRANSFER_UNKNOWN": "转人工结果无法判断",
+      "CALL_ABRUPT_OR_UNFULFILLED": "通话未闭环",
+      "CALL_CLOSURE_UNKNOWN": "通话闭环无法判断",
+      "AI_DIALOGUE_DEFECT": "AI 对话缺陷",
+      "AI_DIALOGUE_UNKNOWN": "AI 对话表现无法判断",
+      "ANSWERS_MISSING": "模型响应缺少答案",
+      "ANSWER_MISSING": "缺少单题答案",
+      "ANSWER_INVALID": "单题答案格式错误",
+      "ANSWER_TYPE_INVALID": "单题题型错误",
+      "CHOICE_MISSING_OR_INVALID": "缺少有效选项",
+      "CHOICE_NOT_ALLOWED": "返回了未定义选项"
+    }
+  },
+  "callAuditSettings": {
+    "title": "通话质检配置",
+    "description": "控制是否对结束的 AI 通话做质检，以及员工通知使用的酒店渠道和接收人。MCP 地址仍由部署环境提供。",
+    "enable": "对四类后续动作发送通知",
+    "channelCode": "酒店渠道",
+    "channelHint": "只填数字。指定员工的 userId 必须以 _hotel_ 加该渠道结尾。",
+    "targetType": "通知范围",
+    "recipients": "接收人",
+    "userHint": "每行一个完整 userId，例如 2078974_hotel_22546。",
+    "departmentHint": "每行一个部门名称。",
+    "open": "质检配置",
+    "targets": {
+      "USER": "指定员工",
+      "DEPARTMENT": "指定部门",
+      "ALL": "渠道全员"
+    },
+    "enableAudit": "开启通话质检",
+    "enableAuditHint": "关闭期间结束的通话不会质检，重新开启后也不会补做。"
   }
 }

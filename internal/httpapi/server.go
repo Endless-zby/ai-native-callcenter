@@ -143,6 +143,7 @@ type Server struct {
 	serverUsageAlerts *serverusage.AlertService
 	hotelDelivery     *keenon.Dispatch
 	callChain         CallChainService
+	callAudits        *store.CallAuditStore
 	workOrderTasks    WorkOrderTaskSource
 	callChainPortFlow CallChainPortFlowService
 	keys              KeyService
@@ -208,6 +209,8 @@ type Deps struct {
 	ServerUsageAlerts *serverusage.AlertService
 	HotelDelivery     *keenon.Dispatch
 	CallChain         CallChainService
+	// CallAudits serves stored post-call audits and their notification settings.
+	CallAudits *store.CallAuditStore
 	// WorkOrderTasks reads the hotel task platform for a work order. Nil makes
 	// the task-list endpoint answer that the dependency is unavailable.
 	WorkOrderTasks WorkOrderTaskSource
@@ -262,6 +265,7 @@ func New(cfg config.Config, deps Deps) *Server {
 		serverUsageAlerts: deps.ServerUsageAlerts,
 		hotelDelivery:     deps.HotelDelivery,
 		callChain:         deps.CallChain,
+		callAudits:        deps.CallAudits,
 		workOrderTasks:    deps.WorkOrderTasks,
 		callChainPortFlow: deps.CallChainPortFlow,
 		keys:              deps.Keys,
@@ -469,6 +473,11 @@ func (s *Server) router() chi.Router {
 					private.Get("/call-chain", op.ListCallChain)
 					private.Get("/call-chain/stats", op.GetCallChainStats)
 					private.Get("/call-chain/{callId}", op.GetCallChain)
+					private.Get("/call-audits", op.ListCallAudits)
+					private.Get("/call-audits/stats", op.GetCallAuditStats)
+					private.Get("/call-audits/{callId}", op.GetCallAudit)
+					private.Get("/call-audit-settings", op.GetCallAuditSettings)
+					private.Put("/call-audit-settings", op.UpdateCallAuditSettings)
 					private.Get("/calls/{callId}/reviews", op.ListCallReviews)
 					private.Get("/calls/{callId}/queue-events", op.ListCallQueueEvents)
 					private.Post("/recordings/{recordingId}/reviews", op.CreateRecordingReview)

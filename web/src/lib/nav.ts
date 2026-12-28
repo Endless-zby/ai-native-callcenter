@@ -100,6 +100,7 @@ export const NAV: NavGroup[] = [
       { to: '/admin/cdr', labelKey: 'nav.cdr', icon: FileClock, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
       { to: '/admin/call-chain', labelKey: 'nav.callChain', icon: Activity, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
       { to: '/admin/callback-reconciliations', labelKey: 'nav.callbackReconciliations', icon: ListChecks, roles: ['ADMIN'], isReady: true },
+      { to: '/admin/call-audits', labelKey: 'nav.callAudits', icon: ShieldCheck, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
       { to: '/admin/reports', labelKey: 'nav.reports', icon: BarChart3, roles: ['ADMIN', 'SUPERVISOR'], isReady: true },
       // The trail names accounts and carries what their requests contained,
       // which is administration rather than supervision.
