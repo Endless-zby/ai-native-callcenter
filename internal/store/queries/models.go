@@ -267,6 +267,19 @@ type Callback struct {
 	LastAttemptStatus *string            `json:"lastAttemptStatus"`
 }
 
+// 每次回访对账尝试的模型输入、原始输出和报错，供管理页面排障。
+type CallbackReconcileAttempt struct {
+	CallID      uuid.UUID          `json:"callId"`
+	Attempt     int32              `json:"attempt"`
+	Status      string             `json:"status"`
+	WorkerID    string             `json:"workerId"`
+	StartedAt   pgtype.Timestamptz `json:"startedAt"`
+	CompletedAt pgtype.Timestamptz `json:"completedAt"`
+	ModelInput  []byte             `json:"modelInput"`
+	RawOutput   *string            `json:"rawOutput"`
+	Error       string             `json:"error"`
+}
+
 // 通话结束后的回访自动对账任务，同时作为持久化任务队列和处理审计记录
 type CallbackReconcileJob struct {
 	// 通话ID，一通电话最多创建一条回访对账任务

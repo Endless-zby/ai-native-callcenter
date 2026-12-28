@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -96,6 +97,25 @@ func callbackReconciliationDetailOf(row store.CallbackReconciliation) api.Callba
 		StartedAt:          row.StartedAt,
 		Status:             api.CallbackReconciliationStatus(row.Status),
 		WorkerID:           row.WorkerID,
+		ModelAttempts:      make([]api.CallbackReconciliationAttempt, 0, len(row.ModelAttempts)),
+	}
+	for _, attempt := range row.ModelAttempts {
+		converted := api.CallbackReconciliationAttempt{
+			Attempt:     attempt.Attempt,
+			Status:      api.CallbackReconciliationAttemptStatus(attempt.Status),
+			WorkerID:    attempt.WorkerID,
+			StartedAt:   attempt.StartedAt,
+			CompletedAt: attempt.CompletedAt,
+			Error:       attempt.Error,
+			RawOutput:   attempt.RawOutput,
+		}
+		if len(attempt.ModelInput) > 0 {
+			var input map[string]any
+			if err := json.Unmarshal(attempt.ModelInput, &input); err == nil {
+				converted.ModelInput = &input
+			}
+		}
+		detail.ModelAttempts = append(detail.ModelAttempts, converted)
 	}
 	if row.ModelOutput != nil {
 		detail.ModelOutput = &row.ModelOutput

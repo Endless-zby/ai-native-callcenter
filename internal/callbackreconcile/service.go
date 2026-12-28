@@ -85,6 +85,7 @@ type Ledger interface {
 	SkipCallbackReconcile(context.Context, store.CallbackReconcileClaim, string, string) error
 	CompleteCallbackReconcile(context.Context, store.CallbackReconcileClaim, store.CallbackReconcileResult) ([]store.Callback, error)
 	FailCallbackReconcile(context.Context, store.CallbackReconcileClaim, string, time.Time, string) error
+	RecordCallbackReconcileAttempt(context.Context, store.CallbackReconcileAttempt) error
 }
 
 // Flows supplies the immutable published flow revision used as model policy.
@@ -249,7 +250,20 @@ type missingCallback struct {
 	PolicyEvidence string `json:"policyEvidence"`
 }
 
-func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim) error {
+type reconcileTrace struct {
+	startedAt    time.Time
+	modelInput   []byte
+	rawOutput    string
+	hasRawOutput bool
+	skipped      bool
+}
+
+func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim) (retErr error) {
+	trace := &reconcileTrace{startedAt: time.Now()}
+	defer func() {
+		s.recordAttempt(j, trace, retErr)
+	}()
+
 	cdr, err := s.ledger.GetCDR(ctx, j.CallID)
 	if err != nil {
 		return fmt.Errorf("read CDR: %w", err)
@@ -259,7 +273,11 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 		return fmt.Errorf("read transcript: %w", err)
 	}
 	if !needsReconcile(cdr, lines) {
-		return s.completeSkipped(ctx, j)
+		if err := s.completeSkipped(ctx, j); err != nil {
+			return err
+		}
+		trace.skipped = true
+		return nil
 	}
 
 	revisionID, rawSpec, err := s.flowRevision(ctx, j, *cdr.FlowID)
@@ -287,10 +305,16 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 		return fmt.Errorf("build text model: %w", err)
 	}
 	modelRequest := textllm.Request{System: systemPrompt, User: prompt, JSON: true}
+	modelInput, err := llm.RequestJSON(modelRequest)
+	if err != nil {
+		return fmt.Errorf("encode model input: %w", err)
+	}
+	trace.modelInput = modelInput
 	rawAnswer, err := llm.Complete(ctx, modelRequest)
 	if err != nil {
 		return fmt.Errorf("text model: %w", err)
 	}
+	trace.rawOutput, trace.hasRawOutput = rawAnswer, true
 	answer, err := parseAnswer(rawAnswer, lines)
 	if err != nil {
 		return err
@@ -311,10 +335,6 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 		answer.ExpectedCount = correctExpected
 	}
 	modelOutput, _ := json.Marshal(answer)
-	modelInput, err := llm.RequestJSON(modelRequest)
-	if err != nil {
-		return fmt.Errorf("encode successful model input: %w", err)
-	}
 
 	phone, ok := callbackNumber(cdr, s.country, s.dialForm)
 	if !ok && len(answer.MissingCallbacks) > 0 {
@@ -724,6 +744,35 @@ func (s *Service) fail(j store.CallbackReconcileClaim, cause error) {
 	if err != nil {
 		s.log.Error("could not settle callback reconciliation failure", "callId", j.CallID, "error", err)
 		return
+	}
+}
+
+func (s *Service) recordAttempt(j store.CallbackReconcileClaim, trace *reconcileTrace, reconcileErr error) {
+	if j.Attempts <= 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	status := "DONE"
+	errorText := ""
+	if reconcileErr != nil {
+		status = "FAILED"
+		errorText = truncateRunes(reconcileErr.Error(), maxErrorRunes)
+	} else if trace.skipped {
+		status = "SKIPPED"
+	}
+	var rawOutput *string
+	if trace.hasRawOutput {
+		rawOutput = &trace.rawOutput
+	}
+	if err := s.ledger.RecordCallbackReconcileAttempt(ctx, store.CallbackReconcileAttempt{
+		CallID: j.CallID, Attempt: j.Attempts, Status: status, WorkerID: s.workerID,
+		StartedAt: trace.startedAt, CompletedAt: time.Now(),
+		ModelInput: trace.modelInput, RawOutput: rawOutput, Error: errorText,
+	}); err != nil {
+		s.log.WarnContext(ctx, "could not record callback reconciliation attempt",
+			"callId", j.CallID, "attempt", j.Attempts, "error", err)
 	}
 }
 

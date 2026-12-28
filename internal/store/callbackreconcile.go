@@ -38,30 +38,47 @@ type CallbackReconcileResult struct {
 	MissingMessages []string
 }
 
+// CallbackReconcileAttempt is one completed model attempt for a reconciliation
+// job. ModelInput is the exact credential-free request body; RawOutput is the
+// assistant content before parsing and validation. Both are empty when the
+// attempt failed before reaching the model.
+type CallbackReconcileAttempt struct {
+	CallID      uuid.UUID
+	Attempt     int
+	Status      string
+	WorkerID    string
+	StartedAt   time.Time
+	CompletedAt time.Time
+	ModelInput  []byte
+	RawOutput   *string
+	Error       string
+}
+
 // CallbackReconciliation is one durable post-call reconciliation job as read
 // by the administrative API. ModelOutput is the validated JSON answer that
 // decided what to create; nil means the call was skipped before a model run.
 type CallbackReconciliation struct {
-	CallID             uuid.UUID      `json:"callId"`
-	Status             string         `json:"status"`
-	Attempts           int            `json:"attempts"`
-	NextAttemptAt      time.Time      `json:"nextAttemptAt"`
-	WorkerID           string         `json:"workerId"`
-	ClaimToken         *uuid.UUID     `json:"claimToken,omitempty"`
-	LeaseUntil         *time.Time     `json:"leaseUntil,omitempty"`
-	FlowRevisionID     *uuid.UUID     `json:"flowRevisionId,omitempty"`
-	PromptVersion      string         `json:"promptVersion"`
-	Model              string         `json:"model"`
-	ExpectedCount      int            `json:"expectedCount"`
-	ExistingCount      int            `json:"existingCount"`
-	CreatedCount       int            `json:"createdCount"`
-	CreatedCallbackIDs []uuid.UUID    `json:"createdCallbackIds"`
-	ModelInput         map[string]any `json:"modelInput,omitempty"`
-	ModelOutput        map[string]any `json:"modelOutput,omitempty"`
-	LastError          string         `json:"lastError"`
-	CreatedAt          time.Time      `json:"createdAt"`
-	StartedAt          *time.Time     `json:"startedAt,omitempty"`
-	CompletedAt        *time.Time     `json:"completedAt,omitempty"`
+	CallID             uuid.UUID                  `json:"callId"`
+	Status             string                     `json:"status"`
+	Attempts           int                        `json:"attempts"`
+	NextAttemptAt      time.Time                  `json:"nextAttemptAt"`
+	WorkerID           string                     `json:"workerId"`
+	ClaimToken         *uuid.UUID                 `json:"claimToken,omitempty"`
+	LeaseUntil         *time.Time                 `json:"leaseUntil,omitempty"`
+	FlowRevisionID     *uuid.UUID                 `json:"flowRevisionId,omitempty"`
+	PromptVersion      string                     `json:"promptVersion"`
+	Model              string                     `json:"model"`
+	ExpectedCount      int                        `json:"expectedCount"`
+	ExistingCount      int                        `json:"existingCount"`
+	CreatedCount       int                        `json:"createdCount"`
+	CreatedCallbackIDs []uuid.UUID                `json:"createdCallbackIds"`
+	ModelInput         map[string]any             `json:"modelInput,omitempty"`
+	ModelOutput        map[string]any             `json:"modelOutput,omitempty"`
+	LastError          string                     `json:"lastError"`
+	CreatedAt          time.Time                  `json:"createdAt"`
+	StartedAt          *time.Time                 `json:"startedAt,omitempty"`
+	CompletedAt        *time.Time                 `json:"completedAt,omitempty"`
+	ModelAttempts      []CallbackReconcileAttempt `json:"-"`
 }
 
 type CallbackReconciliationFilter struct {
@@ -108,7 +125,41 @@ func (l *LedgerStore) GetCallbackReconciliation(ctx context.Context, callID uuid
 	if err != nil {
 		return CallbackReconciliation{}, err
 	}
-	return callbackReconciliationFromRow(row), nil
+	out := callbackReconciliationFromRow(row)
+	attempts, err := l.ListCallbackReconcileAttempts(ctx, callID)
+	if err != nil {
+		return CallbackReconciliation{}, err
+	}
+	out.ModelAttempts = attempts
+	return out, nil
+}
+
+func callbackReconcileAttemptFromRow(row queries.CallbackReconcileAttempt) CallbackReconcileAttempt {
+	return CallbackReconcileAttempt{
+		CallID: row.CallID, Attempt: int(row.Attempt), Status: row.Status, WorkerID: row.WorkerID,
+		StartedAt: row.StartedAt.Time, CompletedAt: row.CompletedAt.Time,
+		ModelInput: row.ModelInput, RawOutput: row.RawOutput, Error: row.Error,
+	}
+}
+
+func (l *LedgerStore) ListCallbackReconcileAttempts(ctx context.Context, callID uuid.UUID) ([]CallbackReconcileAttempt, error) {
+	rows, err := l.q.ListCallbackReconcileAttempts(ctx, callID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CallbackReconcileAttempt, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, callbackReconcileAttemptFromRow(row))
+	}
+	return out, nil
+}
+
+func (l *LedgerStore) RecordCallbackReconcileAttempt(ctx context.Context, attempt CallbackReconcileAttempt) error {
+	return l.q.RecordCallbackReconcileAttempt(ctx, queries.RecordCallbackReconcileAttemptParams{
+		CallID: attempt.CallID, Attempt: int32(attempt.Attempt), Status: attempt.Status,
+		WorkerID: attempt.WorkerID, StartedAt: stamp(attempt.StartedAt), CompletedAt: stamp(attempt.CompletedAt),
+		ModelInput: attempt.ModelInput, RawOutput: attempt.RawOutput, Error: attempt.Error,
+	})
 }
 
 func callbackReconciliationFromRow(row queries.CallbackReconcileJob) CallbackReconciliation {

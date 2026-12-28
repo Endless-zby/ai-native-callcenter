@@ -243,6 +243,42 @@ func (q *Queries) GetCallbackReconciliation(ctx context.Context, callID uuid.UUI
 	return i, err
 }
 
+const listCallbackReconcileAttempts = `-- name: ListCallbackReconcileAttempts :many
+SELECT call_id, attempt, status, worker_id, started_at, completed_at, model_input, raw_output, error FROM callback_reconcile_attempts
+WHERE call_id = $1
+ORDER BY attempt
+`
+
+func (q *Queries) ListCallbackReconcileAttempts(ctx context.Context, callID uuid.UUID) ([]CallbackReconcileAttempt, error) {
+	rows, err := q.db.Query(ctx, listCallbackReconcileAttempts, callID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CallbackReconcileAttempt{}
+	for rows.Next() {
+		var i CallbackReconcileAttempt
+		if err := rows.Scan(
+			&i.CallID,
+			&i.Attempt,
+			&i.Status,
+			&i.WorkerID,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.ModelInput,
+			&i.RawOutput,
+			&i.Error,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCallbackReconciliations = `-- name: ListCallbackReconciliations :many
 SELECT call_id, status, attempts, next_attempt_at, worker_id, claim_token, lease_until, flow_revision_id, prompt_version, model, expected_count, existing_count, created_count, created_callback_ids, model_output, last_error, created_at, started_at, completed_at, model_input
 FROM callback_reconcile_jobs
@@ -363,6 +399,51 @@ func (q *Queries) PinCallbackReconcileFlowRevision(ctx context.Context, arg PinC
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const recordCallbackReconcileAttempt = `-- name: RecordCallbackReconcileAttempt :exec
+INSERT INTO callback_reconcile_attempts (
+    call_id, attempt, status, worker_id, started_at, completed_at,
+    model_input, raw_output, error
+)
+VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
+)
+ON CONFLICT (call_id, attempt) DO UPDATE SET
+    status = EXCLUDED.status,
+    worker_id = EXCLUDED.worker_id,
+    started_at = EXCLUDED.started_at,
+    completed_at = EXCLUDED.completed_at,
+    model_input = EXCLUDED.model_input,
+    raw_output = EXCLUDED.raw_output,
+    error = EXCLUDED.error
+`
+
+type RecordCallbackReconcileAttemptParams struct {
+	CallID      uuid.UUID          `json:"callId"`
+	Attempt     int32              `json:"attempt"`
+	Status      string             `json:"status"`
+	WorkerID    string             `json:"workerId"`
+	StartedAt   pgtype.Timestamptz `json:"startedAt"`
+	CompletedAt pgtype.Timestamptz `json:"completedAt"`
+	ModelInput  []byte             `json:"modelInput"`
+	RawOutput   *string            `json:"rawOutput"`
+	Error       string             `json:"error"`
+}
+
+func (q *Queries) RecordCallbackReconcileAttempt(ctx context.Context, arg RecordCallbackReconcileAttemptParams) error {
+	_, err := q.db.Exec(ctx, recordCallbackReconcileAttempt,
+		arg.CallID,
+		arg.Attempt,
+		arg.Status,
+		arg.WorkerID,
+		arg.StartedAt,
+		arg.CompletedAt,
+		arg.ModelInput,
+		arg.RawOutput,
+		arg.Error,
+	)
+	return err
 }
 
 const skipCallbackReconcile = `-- name: SkipCallbackReconcile :execrows

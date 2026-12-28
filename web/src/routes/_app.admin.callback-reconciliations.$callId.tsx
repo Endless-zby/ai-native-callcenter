@@ -41,6 +41,7 @@ function CallbackReconciliationDetailPage() {
   const formatTime = (value?: string) => value ? dateFormat.format(new Date(value)) : '—'
   const modelInput = data.modelInput === undefined ? '—' : JSON.stringify(data.modelInput, null, 2)
   const modelOutput = data.modelOutput === undefined ? '—' : JSON.stringify(data.modelOutput, null, 2)
+  const modelAttempts = data.modelAttempts ?? []
 
   return (
     <>
@@ -102,17 +103,77 @@ function CallbackReconciliationDetailPage() {
         </Section>
       </div>
 
-      <Section title={t('callbackReconciliations.modelInput')} className="mt-4">
-        <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs wrap-anywhere">
-          {modelInput}
-        </pre>
-      </Section>
+      {modelAttempts.length > 0 ? (
+        <Section title={t('callbackReconciliations.modelAttempts')} className="mt-4">
+          <p className="mb-3 text-xs text-muted-foreground">
+            {t('callbackReconciliations.modelAttemptsHint')}
+          </p>
+          {data.attempts > modelAttempts.length && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              {t('callbackReconciliations.attemptHistoryPartial')}
+            </p>
+          )}
+          <ol className="space-y-4">
+            {modelAttempts.map((attempt) => (
+              <li key={attempt.attempt} className="min-w-0 rounded-md border p-4">
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <h3 className="text-[13px] font-medium">
+                    {t('callbackReconciliations.attemptLabel', { attempt: attempt.attempt })}
+                  </h3>
+                  <Badge>{t(`callbackReconciliations.attemptStatuses.${attempt.status}`)}</Badge>
+                  <span className="tabular text-xs text-muted-foreground">
+                    {formatTime(attempt.startedAt)} → {formatTime(attempt.completedAt)}
+                  </span>
+                </div>
+                {attempt.error && (
+                  <div className="mb-3">
+                    <div className="text-xs text-muted-foreground">
+                      {t('callbackReconciliations.attemptError')}
+                    </div>
+                    <p role="alert" className="mt-1 text-[13px] text-destructive wrap-anywhere">
+                      {attempt.error}
+                    </p>
+                  </div>
+                )}
+                <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+                  <div className="min-w-0">
+                    <div className="mb-1 text-xs text-muted-foreground">
+                      {t('callbackReconciliations.attemptInput')}
+                    </div>
+                    <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs wrap-anywhere">
+                      {attempt.modelInput === undefined
+                        ? '—'
+                        : JSON.stringify(attempt.modelInput, null, 2)}
+                    </pre>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="mb-1 text-xs text-muted-foreground">
+                      {t('callbackReconciliations.attemptOutput')}
+                    </div>
+                    <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs wrap-anywhere">
+                      {attempt.rawOutput || '—'}
+                    </pre>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      ) : (
+        <>
+          <Section title={t('callbackReconciliations.modelInput')} className="mt-4">
+            <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs wrap-anywhere">
+              {modelInput}
+            </pre>
+          </Section>
 
-      <Section title={t('callbackReconciliations.modelOutput')} className="mt-4">
-        <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs wrap-anywhere">
-          {modelOutput}
-        </pre>
-      </Section>
+          <Section title={t('callbackReconciliations.modelOutput')} className="mt-4">
+            <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs wrap-anywhere">
+              {modelOutput}
+            </pre>
+          </Section>
+        </>
+      )}
     </>
   )
 }
