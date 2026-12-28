@@ -66,6 +66,54 @@ type AuditLog struct {
 	AgentID     *uuid.UUID         `json:"agentId"`
 }
 
+type CallAuditJob struct {
+	CallID           uuid.UUID          `json:"callId"`
+	Status           string             `json:"status"`
+	Attempts         int32              `json:"attempts"`
+	NextAttemptAt    pgtype.Timestamptz `json:"nextAttemptAt"`
+	WorkerID         string             `json:"workerId"`
+	ClaimToken       *uuid.UUID         `json:"claimToken"`
+	LeaseUntil       pgtype.Timestamptz `json:"leaseUntil"`
+	FlowRevisionID   *uuid.UUID         `json:"flowRevisionId"`
+	Model            string             `json:"model"`
+	FromNumber       string             `json:"fromNumber"`
+	StartedAtCall    pgtype.Timestamptz `json:"startedAtCall"`
+	ModelInput       []byte             `json:"modelInput"`
+	ModelOutput      []byte             `json:"modelOutput"`
+	Answers          []byte             `json:"answers"`
+	Issues           []byte             `json:"issues"`
+	NextAction       string             `json:"nextAction"`
+	NextActionLabel  string             `json:"nextActionLabel"`
+	Priority         string             `json:"priority"`
+	Emotion          string             `json:"emotion"`
+	IsQualityPassed  *bool              `json:"isQualityPassed"`
+	DurationMs       *int32             `json:"durationMs"`
+	SkipReason       string             `json:"skipReason"`
+	LastError        string             `json:"lastError"`
+	NotifyStatus     string             `json:"notifyStatus"`
+	NotifyError      string             `json:"notifyError"`
+	NotifyTitle      string             `json:"notifyTitle"`
+	NotifyText       string             `json:"notifyText"`
+	NotifyAttempts   int32              `json:"notifyAttempts"`
+	NotifyNextAt     pgtype.Timestamptz `json:"notifyNextAt"`
+	NotifyClaimToken *uuid.UUID         `json:"notifyClaimToken"`
+	NotifyLeaseUntil pgtype.Timestamptz `json:"notifyLeaseUntil"`
+	CreatedAt        pgtype.Timestamptz `json:"createdAt"`
+	StartedAt        pgtype.Timestamptz `json:"startedAt"`
+	CompletedAt      pgtype.Timestamptz `json:"completedAt"`
+}
+
+type CallAuditSetting struct {
+	ID              int16              `json:"id"`
+	IsAuditEnabled  bool               `json:"isAuditEnabled"`
+	AuditSince      pgtype.Timestamptz `json:"auditSince"`
+	IsNotifyEnabled bool               `json:"isNotifyEnabled"`
+	ChannelCode     string             `json:"channelCode"`
+	TargetType      string             `json:"targetType"`
+	Recipients      []string           `json:"recipients"`
+	UpdatedAt       pgtype.Timestamptz `json:"updatedAt"`
+}
+
 type CallChainAnomaly struct {
 	ID          int64              `json:"id"`
 	CallID      uuid.UUID          `json:"callId"`
