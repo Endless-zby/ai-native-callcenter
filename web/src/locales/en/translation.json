@@ -607,6 +607,7 @@
     "totalCalls": "Calls",
     "inWindow": "in this window",
     "totalCallsWindow": "Total calls in this window: {{count}}",
+    "totalCallsWindowShare": "{{percent}} · Total calls in this window: {{count}}",
     "errorCalls": "Errors",
     "errorCallsNote_one": "{{count}} call with errors",
     "errorCallsNote_other": "{{count}} calls with errors",
@@ -628,7 +629,7 @@
     "filterByCategory": "Filter by category: {{category}}",
     "noBreakdown": "No data",
     "share": "{{percent}}% · {{count}} {{unit}}",
-    "shareOfTotal": "{{count}}/{{total}}",
+    "shareOfTotal": "{{count}}/{{total}} · {{percent}}",
     "sipStatus": "SIP {{status}}",
     "units": {
       "calls_one": "call",

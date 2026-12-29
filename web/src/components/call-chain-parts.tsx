@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { StatusDot } from '@/components/status-pill'
-import { formatDb, formatMs } from '@/lib/call-chain'
+import { formatDb, formatMs, formatPercent } from '@/lib/call-chain'
 import type { CallChainSummary } from '@/lib/call-chain'
 import { formatDuration } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
@@ -320,7 +320,11 @@ export function DistributionCard({
                       </span>
                       <span className="shrink-0 tabular text-xs text-muted-foreground">
                         {denominator != null
-                          ? t('callChain.shareOfTotal', { count, total: denominator })
+                          ? t('callChain.shareOfTotal', {
+                              count,
+                              total: denominator,
+                              percent: formatPercent(count, denominator),
+                            })
                           : t('callChain.share', {
                               count,
                               percent: Math.round(percent),

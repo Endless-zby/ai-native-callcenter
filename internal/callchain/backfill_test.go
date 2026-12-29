@@ -31,7 +31,7 @@ func TestServiceBackfillsCallerAudioFromRecording(t *testing.T) {
 	dir := t.TempDir()
 	base := time.Date(2026, 12, 28, 8, 53, 42, 0, time.UTC)
 	callID := uuid.Must(uuid.NewV7())
-	// 20 voiced frames at -36 dBFS then 60 non-voiced frames at -55 dBFS.
+	// 20 voiced frames at -36 dBFS then 60 non-voiced frames at -42 dBFS.
 	var samples []int16
 	for range 20 {
 		for range 160 {
@@ -40,7 +40,7 @@ func TestServiceBackfillsCallerAudioFromRecording(t *testing.T) {
 	}
 	for range 60 {
 		for range 160 {
-			samples = append(samples, 58)
+			samples = append(samples, 260)
 		}
 	}
 	key := filepath.ToSlash(filepath.Join("2026", "12", "28", callID.String()+".wav"))
@@ -83,8 +83,8 @@ func TestServiceBackfillsCallerAudioFromRecording(t *testing.T) {
 	if summary.CallerSpeechLevelDb == nil || math.Abs(*summary.CallerSpeechLevelDb-(-36)) > 0.2 {
 		t.Fatalf("callerSpeechLevelDb = %v, want about -36", summary.CallerSpeechLevelDb)
 	}
-	if summary.CallerNoiseFloorDb == nil || math.Abs(*summary.CallerNoiseFloorDb-(-55)) > 0.5 {
-		t.Fatalf("callerNoiseFloorDb = %v, want about -55", summary.CallerNoiseFloorDb)
+	if summary.CallerNoiseFloorDb == nil || math.Abs(*summary.CallerNoiseFloorDb-(-42)) > 0.5 {
+		t.Fatalf("callerNoiseFloorDb = %v, want about -42", summary.CallerNoiseFloorDb)
 	}
 	if !hasAnomaly(store.anomalies[callID], CodeCallerAudioTooQuiet) {
 		t.Fatalf("anomalies = %v, want %s", anomalyCodes(store.anomalies[callID]), CodeCallerAudioTooQuiet)

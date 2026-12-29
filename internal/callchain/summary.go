@@ -18,11 +18,14 @@ const (
 	QueueWaitSlowSec = 30
 	// CallerAudioLowDb is the caller speech level below which the phone is too
 	// quiet for the model to hear reliably. The level is the energy-weighted
-	// RMS of voiced caller frames, in dBFS.
-	CallerAudioLowDb = -30.0
+	// RMS of voiced caller frames, in dBFS; soft speakers down to -35 dBFS are
+	// still heard reliably.
+	CallerAudioLowDb = -35.0
 	// CallerNoiseFloorHighDb is the median non-voiced caller frame level at or
 	// above which the uplink carries a persistent background noise, in dBFS.
-	CallerNoiseFloorHighDb = -60.0
+	// Ordinary handsets and G.711 lines idle around -55 to -60 dBFS, so only a
+	// clearly audible floor counts.
+	CallerNoiseFloorHighDb = -45.0
 )
 
 // BuildSummary turns the ordered event chain, the finished CDR when there is

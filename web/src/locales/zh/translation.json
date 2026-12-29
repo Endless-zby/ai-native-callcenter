@@ -605,6 +605,7 @@
     "totalCalls": "通话量",
     "inWindow": "统计窗口内",
     "totalCallsWindow": "当前时间总通话量 {{count}} 通",
+    "totalCallsWindowShare": "占比 {{percent}} · 当前时间总通话量 {{count}} 通",
     "errorCalls": "错误",
     "errorCallsNote": "{{count}} 通含错误",
     "postCallErrors": "通话后错误",
@@ -623,7 +624,7 @@
     "filterByCategory": "按分类筛选：{{category}}",
     "noBreakdown": "暂无数据",
     "share": "{{percent}}% · {{count}} {{unit}}",
-    "shareOfTotal": "{{count}}/{{total}}",
+    "shareOfTotal": "{{count}}/{{total}} · {{percent}}",
     "sipStatus": "SIP {{status}}",
     "units": {
       "calls_one": "通",
