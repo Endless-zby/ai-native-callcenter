@@ -2820,7 +2820,7 @@ export interface paths {
         };
         /**
          * Search call chains
-         * @description One row per call, newest first, with a searchable verdict, the primary problem and its evidence. The row is a persisted projection: use GET /call-chain/{callId} for the ordered events and anomaly detail. Filters are additive; an unparseable UUID or time is refused by the generated parameter binder.
+         * @description One row per call, newest first, with a searchable verdict, the primary problem and its evidence. The row is a persisted projection: use GET /call-chain/{callId} for the ordered events and anomaly detail. Filters are additive, except that callId ignores every other filter; an unparseable UUID or time is refused by the generated parameter binder.
          */
         get: operations["listCallChain"];
         put?: never;
@@ -2840,7 +2840,7 @@ export interface paths {
         };
         /**
          * Call-chain distribution and latency aggregates
-         * @description Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window and query filters.
+         * @description Counts by verdict, outcome, hangup party, primary issue, anomaly category/code and severity, plus average and p95 first-media, first-model and queue-wait values for the selected start window and query filters. A callId ignores the window and every other filter.
          */
         get: operations["getCallChainStats"];
         put?: never;
@@ -11350,6 +11350,7 @@ export interface operations {
                 from?: string;
                 /** @description RFC 3339 window end, applied to the call start. */
                 to?: string;
+                /** @description Exact call ID; when present every other filter, including the time window, is ignored. */
                 callId?: string;
                 sipCallId?: string;
                 /** @description Substring of either end's number. */
@@ -11419,6 +11420,7 @@ export interface operations {
                 from?: string;
                 /** @description RFC 3339 window end, applied to the call start. */
                 to?: string;
+                /** @description Exact call ID; when present every other filter, including the time window, is ignored. */
                 callId?: string;
                 sipCallId?: string;
                 /** @description Substring of either end's number. */

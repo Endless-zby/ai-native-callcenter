@@ -54,6 +54,9 @@ function CallChainList() {
   const searchText = search.trim()
 
   const statsFilter = useMemo<CallChainStatsFilter>(() => {
+    // A call ID identifies one call on its own; the window and every other
+    // filter are ignored so a lookup works regardless of the current view.
+    if (searchText && UUID.test(searchText)) return { callId: searchText }
     const next: CallChainStatsFilter = { from, to }
     if (verdict) next.verdict = verdict
     if (issues.length > 0) next.primaryIssueCodes = issues
@@ -62,10 +65,7 @@ function CallChainList() {
     if (hasWarningOnly) next.hasWarningOnly = true
     if (callers.length > 0) next.callers = callers
     if (callees.length > 0) next.callees = callees
-    if (searchText) {
-      if (UUID.test(searchText)) next.callId = searchText
-      else next.number = searchText
-    }
+    if (searchText) next.number = searchText
     return next
   }, [
     from, to, verdict, issues, anomalyCategory, hasError, hasWarningOnly,
