@@ -190,10 +190,10 @@ func (g *answerGuard) forgetAnythingElse() { g.anythingElse.turn, g.anythingElse
 func anythingElseCue(lang string) string {
 	if lang == flow.LangZH {
 		return "（来电者已经听到了你的回答，之后一直没有说话。不要重复回答里的任何内容。" +
-			"只用一句简短的话问对方还有没有其他需要。）"
+			"还有没有其他需要的提醒以本次系统指定短句为准，只说一句，不另外提问。）"
 	}
 	return "(The caller has heard your answer and has been silent since. Do not repeat any of it. " +
-		"Ask only, in one short sentence, whether they need anything else.)"
+		"The supplied line handles whether they need anything else; say only that line, without adding a question.)"
 }
 
 // refusesHangup decides whether the hangup this TOOL_CALL asks for is refused

@@ -210,7 +210,7 @@ func TestACueIsNotAnsweredWithAnotherCueAndSilenceGetsTheClaimAwareOne(t *testin
 	// Taken once: the next silence is the ordinary prompt.
 	h.session.emit(Event{Type: EventTypeNoInput})
 	texts = h.awaitUserTexts(t, 3)
-	if !strings.Contains(texts[2], "简短重复当前的问题") {
+	if !strings.Contains(texts[2], "这是系统静默提醒") {
 		t.Errorf("third text = %q, want the ordinary dead-air cue once the claim cue was spent", texts[2])
 	}
 	if !strings.Contains(h.logs.String(), "trigger=PLAYBACK_DONE") ||
@@ -241,7 +241,7 @@ func TestACueTheModelActsOnIsBacked(t *testing.T) {
 	// A claim cue is spent: the silence after the answer is an ordinary one.
 	h.session.emit(Event{Type: EventTypeNoInput})
 	texts := h.awaitUserTexts(t, 2)
-	if len(h.claimCueTexts()) != 1 || !strings.Contains(texts[1], "简短重复当前的问题") {
+	if len(h.claimCueTexts()) != 1 || !strings.Contains(texts[1], "这是系统静默提醒") {
 		t.Errorf("texts = %q, want the ordinary dead-air cue", texts)
 	}
 }

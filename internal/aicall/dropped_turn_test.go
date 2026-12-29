@@ -119,7 +119,7 @@ func TestACallerWhoNeverSpokeKeepsTodaysCueAndCount(t *testing.T) {
 
 		h.session.emit(Event{Type: EventTypeNoInput})
 		texts := h.awaitUserTexts(t, 1)
-		if !strings.Contains(texts[0], silentCueMarker) || !strings.Contains(texts[0], "still there") {
+		if !strings.Contains(texts[0], silentCueMarker) || !strings.Contains(texts[0], "Say exactly this") {
 			t.Errorf("cue = %q, want the silent-caller cue", texts[0])
 		}
 		if n := noInputCount(t, h.runtime.Engine()); n != 1 {

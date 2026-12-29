@@ -424,6 +424,9 @@ type Session struct {
 	idleGeneration  uint64
 	// turnSeq numbers model turns, so events can say which turn they belong to.
 	turnSeq int
+	// silenceReminders is owned only by drive, not the media/event pumps.
+	// It varies wording without becoming another silence counter or timer.
+	silenceReminders silenceReminderState
 	// turnText is what the turn in progress has said so far, from the model's
 	// transcript (noteBotWords), at most maxTurnTextBytes; turnTextHasDeltas
 	// says a delta fed it, so the final that repeats them is not added again;

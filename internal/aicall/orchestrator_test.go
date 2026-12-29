@@ -765,7 +765,7 @@ func TestSilenceWithNoMoveStillPromptsTheModel(t *testing.T) {
 		t.Errorf("spoken lines = %v, want none", got)
 	}
 	if got := model.recordedUserText(); len(got) != 1 ||
-		!strings.Contains(got[0], "still there") {
+		!strings.Contains(got[0], silentCueMarker) {
 		t.Errorf("cues sent = %v, want the re-engagement cue once", got)
 	}
 }
@@ -858,7 +858,7 @@ func TestSilenceAfterAnOrdinaryTurnStillSendsTheCue(t *testing.T) {
 	if engine.IsTerminal() || actions.isArmed() {
 		t.Fatal("an ordinary question ended the call")
 	}
-	if got := model.recordedUserText(); len(got) != 1 || !strings.Contains(got[0], "still there") {
+	if got := model.recordedUserText(); len(got) != 1 || !strings.Contains(got[0], silentCueMarker) {
 		t.Errorf("cues sent = %v, want the re-engagement cue once", got)
 	}
 }
