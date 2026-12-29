@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { useNameThisPage } from '@/lib/breadcrumb'
 import { ApiError } from '@/lib/api'
 import {
-  formatMs, useCallChain, useCallChainEvents, useCallChainPortFlow,
+  formatDb, formatMs, useCallChain, useCallChainEvents, useCallChainPortFlow,
 } from '@/lib/call-chain'
 import { describeError } from '@/lib/errors'
 import { requireRole } from '@/lib/guards'
@@ -194,6 +194,12 @@ function CallChainDetail() {
             {summary.firstCallerSpeechAt
               ? timeFormat.format(new Date(summary.firstCallerSpeechAt))
               : '—'}
+          </Fact>
+          <Fact label={t('callChain.detail.facts.callerSpeechLevel')}>
+            <span className="tabular">{formatDb(summary.callerSpeechLevelDb)}</span>
+          </Fact>
+          <Fact label={t('callChain.detail.facts.callerNoiseFloor')}>
+            <span className="tabular">{formatDb(summary.callerNoiseFloorDb)}</span>
           </Fact>
           <Fact label={t('callChain.detail.facts.openingAudio')}>
             {summary.openingAudioAt

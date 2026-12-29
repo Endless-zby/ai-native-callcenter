@@ -4367,6 +4367,10 @@ export interface components {
             firstMediaMs?: number;
             /** Format: date-time */
             firstCallerSpeechAt?: string;
+            /** @description Energy-weighted RMS level of the caller's voiced uplink frames in dBFS. Absent when too few voiced frames were observed. */
+            callerSpeechLevelDb?: number;
+            /** @description Median RMS level of the caller's non-voiced uplink frames in dBFS. Absent when too few non-voiced frames were observed. */
+            callerNoiseFloorDb?: number;
             /** Format: date-time */
             openingAudioAt?: string;
             openingAudioMs?: number;

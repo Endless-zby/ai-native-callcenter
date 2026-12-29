@@ -14,7 +14,7 @@ import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/c
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
-  callChainWindowRange, distributionRows, formatMs,
+  callChainWindowRange, distributionRows, formatDb, formatMs,
   callChainApi, useCallChainList, useCallChainStats,
   type CallChainFilter, type CallChainStatsFilter, type CallChainSummary, type CallChainWindow,
 } from '@/lib/call-chain'
@@ -93,6 +93,9 @@ function CallChainList() {
   const errorCalls = statsData?.errorCalls ?? 0
   const warnCalls = statsData?.warnCalls ?? 0
   const calls = statsData?.total ?? 0
+  // The unfiltered window total is the denominator of every issue's share, so
+  // selecting one issue still shows "9/500" against the current time range.
+  const windowTotal = facetData?.total ?? calls
   const issueRows = useMemo(
     () => distributionRows(statsData?.primaryIssues),
     [statsData?.primaryIssues],
@@ -433,7 +436,7 @@ function CallChainList() {
         <KpiCard
           label={t('callChain.totalCalls')}
           value={statsData ? calls : '—'}
-          note={t('callChain.inWindow')}
+          note={t('callChain.totalCallsWindow', { count: windowTotal })}
           onClick={clearFilters}
         />
         <KpiCard
@@ -486,6 +489,7 @@ function CallChainList() {
           unitKey="calls"
           onSelect={toggleIssue}
           selectedKeys={issues}
+          denominator={windowTotal}
           collapsible
           defaultOpen={false}
         />
@@ -590,6 +594,20 @@ function CallChainList() {
                         value: formatMs(row.firstModelReplyMs),
                       })}
                     </div>
+                    {row.callerSpeechLevelDb != null && (
+                      <div>
+                        {t('callChain.metrics.callerSpeech', {
+                          value: formatDb(row.callerSpeechLevelDb),
+                        })}
+                      </div>
+                    )}
+                    {row.callerNoiseFloorDb != null && (
+                      <div>
+                        {t('callChain.metrics.callerNoise', {
+                          value: formatDb(row.callerNoiseFloorDb),
+                        })}
+                      </div>
+                    )}
                   </div>
                 </Td>
                 <Td>

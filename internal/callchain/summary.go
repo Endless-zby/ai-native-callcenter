@@ -16,6 +16,13 @@ const (
 	FirstMediaSlowMs = 1000
 	FirstModelSlowMs = 2000
 	QueueWaitSlowSec = 30
+	// CallerAudioLowDb is the caller speech level below which the phone is too
+	// quiet for the model to hear reliably. The level is the energy-weighted
+	// RMS of voiced caller frames, in dBFS.
+	CallerAudioLowDb = -30.0
+	// CallerNoiseFloorHighDb is the median non-voiced caller frame level at or
+	// above which the uplink carries a persistent background noise, in dBFS.
+	CallerNoiseFloorHighDb = -60.0
 )
 
 // BuildSummary turns the ordered event chain, the finished CDR when there is
@@ -168,6 +175,13 @@ func applyEvents(summary *Summary, events []Event, queueEvents []QueueEvent) {
 		case EventCallerTranscript:
 			if attrInt(*event, "textLength") > 0 && summary.FirstCallerSpeechAt == nil {
 				summary.FirstCallerSpeechAt = timePtr(event.OccurredAt)
+			}
+		case EventCallerAudioLevel:
+			if level, ok := attrFloat(*event, "callerSpeechLevelDb"); ok {
+				summary.CallerSpeechLevelDb = floatPtr(level)
+			}
+			if floor, ok := attrFloat(*event, "callerNoiseFloorDb"); ok {
+				summary.CallerNoiseFloorDb = floatPtr(floor)
 			}
 		case EventModelResponseStarted:
 			if summary.FirstModelResponseAt == nil && attrInt(*event, "turn") > 1 {
@@ -456,6 +470,35 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 	// timestamp is the earliest observable point of the caller's audio path.
 	for _, event := range events {
 		switch event.Code {
+		case EventCallerAudioLevel:
+			evidence := map[string]any{
+				"callerSpeechMs": attrInt(event, "callerSpeechMs"),
+				"callerNoiseMs":  attrInt(event, "callerNoiseMs"),
+			}
+			level, hasLevel := attrFloat(event, "callerSpeechLevelDb")
+			floor, hasFloor := attrFloat(event, "callerNoiseFloorDb")
+			if hasLevel {
+				evidence["callerSpeechLevelDb"] = level
+			}
+			if hasFloor {
+				evidence["callerNoiseFloorDb"] = floor
+			}
+			if hasLevel && level < CallerAudioLowDb {
+				low := cloneEvidence(evidence)
+				low["thresholdDb"] = CallerAudioLowDb
+				add(CodeCallerAudioTooQuiet, event.OccurredAt,
+					fmt.Sprintf("话机声音太小，ai听不到（主叫语音 %.1f dBFS，低于 %.0f dBFS）",
+						level, CallerAudioLowDb),
+					low)
+			}
+			if hasFloor && floor >= CallerNoiseFloorHighDb {
+				high := cloneEvidence(evidence)
+				high["thresholdDb"] = CallerNoiseFloorHighDb
+				add(CodeCallerNoiseFloorHigh, event.OccurredAt,
+					fmt.Sprintf("客户上行持续存在底噪（底噪 %.1f dBFS，达到 %.0f dBFS）",
+						floor, CallerNoiseFloorHighDb),
+					high)
+			}
 		case EventOpeningBeforeMedia:
 			add(CodeMediaNoInboundBeforeOpening, event.OccurredAt,
 				"ai开场白说完了，用户没听到",
@@ -933,6 +976,29 @@ func attrInt(event Event, key string) int {
 		return 0
 	}
 	return valueInt(event.Attributes[key])
+}
+
+func attrFloat(event Event, key string) (float64, bool) {
+	if event.Attributes == nil {
+		return 0, false
+	}
+	value, ok := event.Attributes[key]
+	if !ok || value == nil {
+		return 0, false
+	}
+	return valueFloat(value), true
+}
+
+func cloneEvidence(source map[string]any) map[string]any {
+	out := make(map[string]any, len(source)+1)
+	for key, value := range source {
+		out[key] = value
+	}
+	return out
+}
+
+func floatPtr(value float64) *float64 {
+	return &value
 }
 
 func attrBool(event Event, key string) bool {

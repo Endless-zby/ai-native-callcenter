@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { StatusDot } from '@/components/status-pill'
-import { formatMs } from '@/lib/call-chain'
+import { formatDb, formatMs } from '@/lib/call-chain'
 import type { CallChainSummary } from '@/lib/call-chain'
 import { formatDuration } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
@@ -197,6 +197,14 @@ export function CallChainDiagnosis({
       summary.hangupCause,
       summary.hangupSipStatus ? t('callChain.sipStatus', { status: summary.hangupSipStatus }) : '',
     ].filter(Boolean).join(' · ')
+  } else if (code === 'CALLER_AUDIO_TOO_QUIET' && summary.callerSpeechLevelDb != null) {
+    detail = t('callChain.detailValues.callerSpeech', {
+      value: formatDb(summary.callerSpeechLevelDb),
+    })
+  } else if (code === 'CALLER_NOISE_FLOOR_HIGH' && summary.callerNoiseFloorDb != null) {
+    detail = t('callChain.detailValues.callerNoise', {
+      value: formatDb(summary.callerNoiseFloorDb),
+    })
   }
 
   return (
@@ -243,6 +251,7 @@ export function DistributionCard({
   onSelect,
   selectedKeys,
   filterLabelFor,
+  denominator,
   collapsible = false,
   defaultOpen = true,
 }: {
@@ -253,6 +262,8 @@ export function DistributionCard({
   /** When present, each row becomes a drill-down control. */
   onSelect?: (key: string) => void
   selectedKeys?: string[]
+  /** Share denominator shown as count/total; defaults to the sum of the rows. */
+  denominator?: number
   /** Accessible label of a drill-down row; defaults to the primary-issue wording. */
   filterLabelFor?: (label: string) => string
   /** When true, the rows start according to defaultOpen and the header toggles them. */
@@ -262,7 +273,8 @@ export function DistributionCard({
   const { t } = useTranslation()
   const [open, setOpen] = useState(defaultOpen)
   const expanded = !collapsible || open
-  const total = rows.reduce((sum, [, count]) => sum + count, 0)
+  const rowTotal = rows.reduce((sum, [, count]) => sum + count, 0)
+  const shareBase = denominator ?? rowTotal
   return (
     <div className="rounded-md border bg-card p-4">
       {collapsible ? (
@@ -299,7 +311,7 @@ export function DistributionCard({
               {rows.map(([key, count]) => {
                 const label = labelFor(key)
                 const unit = t(`callChain.units.${unitKey}`, { count })
-                const percent = total > 0 ? (count / total) * 100 : 0
+                const percent = shareBase > 0 ? (count / shareBase) * 100 : 0
                 const content = (
                   <>
                     <div className="flex items-baseline justify-between gap-2">
@@ -307,11 +319,13 @@ export function DistributionCard({
                         {label}
                       </span>
                       <span className="shrink-0 tabular text-xs text-muted-foreground">
-                        {t('callChain.share', {
-                          count,
-                          percent: Math.round(percent),
-                          unit,
-                        })}
+                        {denominator != null
+                          ? t('callChain.shareOfTotal', { count, total: denominator })
+                          : t('callChain.share', {
+                              count,
+                              percent: Math.round(percent),
+                              unit,
+                            })}
                       </span>
                     </div>
                     <div className="mt-1 h-1.5 rounded-full bg-muted">
@@ -348,6 +362,11 @@ export function DistributionCard({
                 )
               })}
             </div>
+          )}
+          {denominator != null && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {t('callChain.totalCallsWindow', { count: denominator })}
+            </p>
           )}
         </>
       )}

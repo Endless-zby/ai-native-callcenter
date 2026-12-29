@@ -209,10 +209,12 @@ describe('call-chain overview', () => {
     expect(screen.getAllByText('Errors: 2').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Warnings: 1').length).toBeGreaterThan(0)
     expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
-    // Primary issues start collapsed; expanding shows the share buttons.
-    expect(screen.queryByText('50% · 1 call')).not.toBeInTheDocument()
+    // Primary issues start collapsed; expanding shows the share against the
+    // current window's total call count.
+    expect(screen.queryByText('1/1')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Primary issues' }))
-    expect(screen.getAllByText('50% · 1 call').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('1/1').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Total calls in this window: 1').length).toBeGreaterThan(0)
   })
 
   it('refetches the list and statistics when Refresh is clicked', async () => {

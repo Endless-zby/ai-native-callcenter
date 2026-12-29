@@ -606,6 +606,7 @@
     "searchPlaceholder": "Caller, callee or call ID",
     "totalCalls": "Calls",
     "inWindow": "in this window",
+    "totalCallsWindow": "Total calls in this window: {{count}}",
     "errorCalls": "Errors",
     "errorCallsNote_one": "{{count}} call with errors",
     "errorCallsNote_other": "{{count}} calls with errors",
@@ -626,6 +627,7 @@
     "filterByCategory": "Filter by category: {{category}}",
     "noBreakdown": "No data",
     "share": "{{percent}}% · {{count}} {{unit}}",
+    "shareOfTotal": "{{count}}/{{total}}",
     "sipStatus": "SIP {{status}}",
     "units": {
       "calls_one": "call",
@@ -687,12 +689,16 @@
     },
     "metrics": {
       "firstMedia": "Media {{value}}",
-      "firstModel": "Model {{value}}"
+      "firstModel": "Model {{value}}",
+      "callerSpeech": "Caller {{value}}",
+      "callerNoise": "Noise {{value}}"
     },
     "detailValues": {
       "mediaDelay": "First media {{value}}",
       "modelDelay": "First model audio {{value}}",
-      "queueWait": "Queue wait {{value}}"
+      "queueWait": "Queue wait {{value}}",
+      "callerSpeech": "Caller speech {{value}}",
+      "callerNoise": "Uplink noise floor {{value}}"
     },
     "verdicts": {
       "NORMAL": "Normal",
@@ -753,6 +759,8 @@
       "MEDIA_NEVER_STARTED": "AI hears no phone audio for 30 seconds",
       "MEDIA_FIRST_MEDIA_DELAY": "First media delayed",
       "MEDIA_RTP_LOSS": "RTP media loss",
+      "CALLER_AUDIO_TOO_QUIET": "Phone audio too quiet for the AI to hear",
+      "CALLER_NOISE_FLOOR_HIGH": "Persistent noise on the caller uplink",
       "MODEL_AUDIO_DROPPED": "Caller hears missing or choppy words",
       "AI_PROVIDER_NO_RESPONSE": "Provider did not answer in time",
       "AI_PROVIDER_RECOVERABLE_ERROR": "Provider recoverable error",
@@ -794,6 +802,7 @@
       "MODEL_AUDIO_DROPPED": "Caller hears missing or choppy words",
       "TURN_LATENCY": "Turn latency",
       "CALLER_TRANSCRIPT": "Caller transcript",
+      "CALLER_AUDIO_LEVEL": "Caller audio level",
       "BOT_TRANSCRIPT": "Bot transcript",
       "PROVIDER_NO_RESPONSE": "Provider no response",
       "PROVIDER_RECOVERABLE_ERROR": "Provider recoverable error",
@@ -928,6 +937,8 @@
         "humanAnswered": "Human answered",
         "firstMedia": "First media",
         "firstCallerSpeech": "First caller speech",
+        "callerSpeechLevel": "Caller speech level",
+        "callerNoiseFloor": "Caller uplink noise floor",
         "openingAudio": "Opening audio",
         "firstModelResponse": "First model response",
         "firstModelReply": "First model audio",
