@@ -449,8 +449,9 @@ function CallChainList() {
           label={t('callChain.totalCalls')}
           value={statsData ? calls : '—'}
           note={t('callChain.totalCallsWindowShare', {
+            part: statsData ? calls : '—',
+            total: windowTotal,
             percent: statsData ? formatPercent(calls, windowTotal) : '—',
-            count: windowTotal,
           })}
           onClick={clearFilters}
         />

@@ -607,7 +607,7 @@
     "totalCalls": "Calls",
     "inWindow": "in this window",
     "totalCallsWindow": "Total calls in this window: {{count}}",
-    "totalCallsWindowShare": "{{percent}} · Total calls in this window: {{count}}",
+    "totalCallsWindowShare": "Total calls in this window: {{total}} · {{part}}/{{total}} ({{percent}}) share",
     "errorCalls": "Errors",
     "errorCallsNote_one": "{{count}} call with errors",
     "errorCallsNote_other": "{{count}} calls with errors",
