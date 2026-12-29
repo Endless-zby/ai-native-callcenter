@@ -173,7 +173,8 @@ Unrecognised call-scoped WARN/ERROR lines become `UNCLASSIFIED_WARNING` or
 The additive read API is:
 
 - `GET /call-chain`: filtered summary page, with `history:read:all`.
-  `primaryIssueCodes` may repeat to select several primary issues; the
+  `primaryIssueCodes` may repeat to select several issue codes and matches
+  either a call's primary issue or any anomaly row with that code; the
   singular `primaryIssueCode` remains a compatibility alias.
 - `GET /call-chain/stats`: verdict, outcome, hangup, issue, category, code and
   severity distributions plus average/p95 latency metrics for a start window.
@@ -195,8 +196,11 @@ issue in the multi-select filter and scrolls to the list. The list exports the
 rows under its current filters as CSV (paging through the same API). The
 primary-issue card shows each issue as `count/windowTotal` against the
 unfiltered total calls of the current time window, and displays that window
-total beneath the rows; the anomaly-category card keeps its within-card
-percentage and anomaly-row denominator. The screen never reads raw provider
+total beneath the rows; the anomaly-category and anomaly-type cards keep
+their within-card percentage and anomaly-row denominator, and the
+anomaly-type card filters by `anomalyCode` so a secondary finding is still
+searchable. The newest caller-audio issue codes stay selectable in the issue
+filter before their first occurrence. The screen never reads raw provider
 payloads.
 
 ## 6. Deferred work

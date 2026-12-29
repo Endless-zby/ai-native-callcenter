@@ -217,6 +217,35 @@ describe('call-chain overview', () => {
     expect(screen.getAllByText('Total calls in this window: 1').length).toBeGreaterThan(0)
   })
 
+  it('lists the caller-audio issue types before any call has triggered them', async () => {
+    renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+
+    fireEvent.click(screen.getByLabelText('Primary issue'))
+    expect(await screen.findByRole('checkbox', {
+      name: 'Phone audio too quiet for the AI to hear',
+    })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', {
+      name: 'Persistent noise on the caller uplink',
+    })).toBeInTheDocument()
+  })
+
+  it('filters by an anomaly type from the anomaly types card', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText('Caller → callee')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anomaly types' }))
+    fireEvent.click(await screen.findByRole('button', {
+      name: 'Filter by AI opening finished, user heard nothing',
+    }))
+    await waitFor(() => {
+      expect(lastUrl(app, '/call-chain').searchParams.get('anomalyCode'))
+        .toBe('MEDIA_NO_INBOUND_BEFORE_OPENING')
+      expect(lastUrl(app, '/call-chain/stats').searchParams.get('anomalyCode'))
+        .toBe('MEDIA_NO_INBOUND_BEFORE_OPENING')
+    })
+  })
+
   it('refetches the list and statistics when Refresh is clicked', async () => {
     const app = renderApp('/admin/call-chain', backend())
     await screen.findByText(callId)

@@ -622,7 +622,9 @@ func summaryWhere(filter callchain.Filter) (string, []any) {
 		add("s.hangup_party = " + next(filter.HangupParty))
 	}
 	if len(filter.PrimaryIssueCodes) > 0 {
-		add("s.primary_issue_code = ANY(" + next(filter.PrimaryIssueCodes) + ")")
+		primary := next(filter.PrimaryIssueCodes)
+		anyAnomaly := next(filter.PrimaryIssueCodes)
+		add(fmt.Sprintf("(s.primary_issue_code = ANY(%s) OR EXISTS (SELECT 1 FROM call_chain_anomalies a WHERE a.call_id = s.call_id AND a.code = ANY(%s)))", primary, anyAnomaly))
 	}
 	if filter.AnomalyCode != "" {
 		add("EXISTS (SELECT 1 FROM call_chain_anomalies a WHERE a.call_id = s.call_id AND a.code = " + next(filter.AnomalyCode) + ")")
