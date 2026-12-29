@@ -604,6 +604,7 @@
     "searchPlaceholder": "主叫、被叫或通话 ID",
     "totalCalls": "通话量",
     "inWindow": "统计窗口内",
+    "totalCallsWindow": "当前时间总通话量 {{count}} 通",
     "errorCalls": "错误",
     "errorCallsNote": "{{count}} 通含错误",
     "postCallErrors": "通话后错误",
@@ -621,6 +622,7 @@
     "filterByCategory": "按分类筛选：{{category}}",
     "noBreakdown": "暂无数据",
     "share": "{{percent}}% · {{count}} {{unit}}",
+    "shareOfTotal": "{{count}}/{{total}}",
     "sipStatus": "SIP {{status}}",
     "units": {
       "calls_one": "通",
@@ -682,12 +684,16 @@
     },
     "metrics": {
       "firstMedia": "首次收声 {{value}}",
-      "firstModel": "模型回答 {{value}}"
+      "firstModel": "模型回答 {{value}}",
+      "callerSpeech": "主叫语音 {{value}}",
+      "callerNoise": "上行底噪 {{value}}"
     },
     "detailValues": {
       "mediaDelay": "首次收声 {{value}}",
       "modelDelay": "模型回答 {{value}}",
-      "queueWait": "排队 {{value}}"
+      "queueWait": "排队 {{value}}",
+      "callerSpeech": "主叫语音 {{value}}",
+      "callerNoise": "上行底噪 {{value}}"
     },
     "verdicts": {
       "NORMAL": "正常",
@@ -748,6 +754,8 @@
       "MEDIA_NEVER_STARTED": "AI 30秒听不到话机声音",
       "MEDIA_FIRST_MEDIA_DELAY": "首媒体延迟",
       "MEDIA_RTP_LOSS": "RTP 媒体丢帧",
+      "CALLER_AUDIO_TOO_QUIET": "话机声音太小，ai听不到",
+      "CALLER_NOISE_FLOOR_HIGH": "客户上行持续存在底噪",
       "MODEL_AUDIO_DROPPED": "客户听到缺字、断句",
       "AI_PROVIDER_NO_RESPONSE": "模型未及时响应",
       "AI_PROVIDER_RECOVERABLE_ERROR": "模型可恢复错误",
@@ -789,6 +797,7 @@
       "MODEL_AUDIO_DROPPED": "客户听到缺字、断句",
       "TURN_LATENCY": "轮次首音延迟",
       "CALLER_TRANSCRIPT": "主叫转写",
+      "CALLER_AUDIO_LEVEL": "主叫音频电平",
       "BOT_TRANSCRIPT": "机器人转写",
       "PROVIDER_NO_RESPONSE": "模型未响应",
       "PROVIDER_RECOVERABLE_ERROR": "模型可恢复错误",
@@ -923,6 +932,8 @@
         "humanAnswered": "人工是否接听",
         "firstMedia": "首次收到主叫声音",
         "firstCallerSpeech": "首次收到主叫语音",
+        "callerSpeechLevel": "主叫语音电平",
+        "callerNoiseFloor": "主叫上行底噪",
         "openingAudio": "开场白播放",
         "firstModelResponse": "首次模型响应",
         "firstModelReply": "首次模型回答（首音）",

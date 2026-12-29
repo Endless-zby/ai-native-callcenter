@@ -24,6 +24,7 @@ const callChainSummaryColumns = `s.call_id, s.started_at, s.answered_at, s.ended
 	s.human_answered_at, s.queue_joined_at, s.queue_wait_sec, s.bot_sec,
 	s.talk_sec, s.total_sec, s.ring_sec,
 	s.first_media_at, s.first_media_ms, s.first_caller_speech_at,
+	s.caller_speech_level_db, s.caller_noise_floor_db,
 	s.opening_audio_at, s.opening_audio_ms,
 	s.first_model_response_at, s.first_model_reply_at, s.first_model_reply_ms,
 	s.verdict, s.primary_issue_code, s.primary_issue_text,
@@ -152,7 +153,8 @@ func (s *CallChainStore) SaveResult(ctx context.Context, summary callchain.Summa
 		status, outcome, is_finished, is_contained, missed_reason, hangup_party,
 		hangup_cause, hangup_sip_status, transfer_attempted, human_answered, human_answered_at,
 		queue_joined_at, queue_wait_sec, bot_sec, talk_sec, total_sec, ring_sec,
-		first_media_at, first_media_ms, first_caller_speech_at, opening_audio_at,
+		first_media_at, first_media_ms, first_caller_speech_at,
+		caller_speech_level_db, caller_noise_floor_db, opening_audio_at,
 		opening_audio_ms, first_model_response_at, first_model_reply_at,
 		first_model_reply_ms, verdict, primary_issue_code, primary_issue_text,
 		primary_problem_stage, primary_problem_domain, primary_user_impact,
@@ -166,7 +168,8 @@ func (s *CallChainStore) SaveResult(ctx context.Context, summary callchain.Summa
 		@status, @outcome, @is_finished, @is_contained, @missed_reason, @hangup_party,
 		@hangup_cause, @hangup_sip_status, @transfer_attempted, @human_answered, @human_answered_at,
 		@queue_joined_at, @queue_wait_sec, @bot_sec, @talk_sec, @total_sec, @ring_sec,
-		@first_media_at, @first_media_ms, @first_caller_speech_at, @opening_audio_at,
+		@first_media_at, @first_media_ms, @first_caller_speech_at,
+		@caller_speech_level_db, @caller_noise_floor_db, @opening_audio_at,
 		@opening_audio_ms, @first_model_response_at, @first_model_reply_at,
 		@first_model_reply_ms, @verdict, @primary_issue_code, @primary_issue_text,
 		@primary_problem_stage, @primary_problem_domain, @primary_user_impact,
@@ -191,6 +194,8 @@ func (s *CallChainStore) SaveResult(ctx context.Context, summary callchain.Summa
 		talk_sec = EXCLUDED.talk_sec, total_sec = EXCLUDED.total_sec, ring_sec = EXCLUDED.ring_sec,
 		first_media_at = EXCLUDED.first_media_at, first_media_ms = EXCLUDED.first_media_ms,
 		first_caller_speech_at = EXCLUDED.first_caller_speech_at,
+		caller_speech_level_db = EXCLUDED.caller_speech_level_db,
+		caller_noise_floor_db = EXCLUDED.caller_noise_floor_db,
 		opening_audio_at = EXCLUDED.opening_audio_at, opening_audio_ms = EXCLUDED.opening_audio_ms,
 		first_model_response_at = EXCLUDED.first_model_response_at,
 		first_model_reply_at = EXCLUDED.first_model_reply_at,
@@ -225,7 +230,9 @@ func (s *CallChainStore) SaveResult(ctx context.Context, summary callchain.Summa
 			"bot_sec": summary.BotSec, "talk_sec": summary.TalkSec, "total_sec": summary.TotalSec,
 			"ring_sec": summary.RingSec, "first_media_at": summary.FirstMediaAt,
 			"first_media_ms": summary.FirstMediaMs, "first_caller_speech_at": summary.FirstCallerSpeechAt,
-			"opening_audio_at": summary.OpeningAudioAt, "opening_audio_ms": summary.OpeningAudioMs,
+			"caller_speech_level_db": summary.CallerSpeechLevelDb,
+			"caller_noise_floor_db":  summary.CallerNoiseFloorDb,
+			"opening_audio_at":       summary.OpeningAudioAt, "opening_audio_ms": summary.OpeningAudioMs,
 			"first_model_response_at": summary.FirstModelResponseAt, "first_model_reply_at": summary.FirstModelReplyAt,
 			"first_model_reply_ms": summary.FirstModelReplyMs, "verdict": summary.Verdict,
 			"primary_issue_code": summary.PrimaryIssueCode, "primary_issue_text": summary.PrimaryIssueText,
@@ -664,6 +671,7 @@ func scanCallChainSummary(row interface{ Scan(dest ...any) error }) (callchain.S
 	var started, answered, ended, humanAnsweredAt, queueJoinedAt *time.Time
 	var firstMediaAt, firstCallerSpeechAt, openingAudioAt, firstModelResponseAt, firstModelReplyAt *time.Time
 	var firstMediaMs, openingAudioMs, firstModelReplyMs *int
+	var callerSpeechLevelDb, callerNoiseFloorDb *float64
 	var flowID, queueID, primaryAgentID *uuid.UUID
 	var agentIDs []uuid.UUID
 	var evidence []byte
@@ -677,7 +685,8 @@ func scanCallChainSummary(row interface{ Scan(dest ...any) error }) (callchain.S
 		&summary.HangupCause, &summary.HangupSIPStatus, &summary.TransferAttempted, &summary.HumanAnswered,
 		&humanAnsweredAt, &queueJoinedAt, &summary.QueueWaitSec, &summary.BotSec,
 		&summary.TalkSec, &summary.TotalSec, &summary.RingSec,
-		&firstMediaAt, &firstMediaMs, &firstCallerSpeechAt, &openingAudioAt,
+		&firstMediaAt, &firstMediaMs, &firstCallerSpeechAt, &callerSpeechLevelDb,
+		&callerNoiseFloorDb, &openingAudioAt,
 		&openingAudioMs, &firstModelResponseAt, &firstModelReplyAt,
 		&firstModelReplyMs, &summary.Verdict, &summary.PrimaryIssueCode,
 		&summary.PrimaryIssueText, &summary.PrimaryProblemStage,
@@ -694,6 +703,7 @@ func scanCallChainSummary(row interface{ Scan(dest ...any) error }) (callchain.S
 	summary.HumanAnsweredAt, summary.QueueJoinedAt = humanAnsweredAt, queueJoinedAt
 	summary.FirstMediaAt, summary.FirstMediaMs = firstMediaAt, firstMediaMs
 	summary.FirstCallerSpeechAt, summary.OpeningAudioAt = firstCallerSpeechAt, openingAudioAt
+	summary.CallerSpeechLevelDb, summary.CallerNoiseFloorDb = callerSpeechLevelDb, callerNoiseFloorDb
 	summary.OpeningAudioMs, summary.FirstModelResponseAt = openingAudioMs, firstModelResponseAt
 	summary.FirstModelReplyAt, summary.FirstModelReplyMs = firstModelReplyAt, firstModelReplyMs
 	summary.FlowID, summary.QueueID, summary.AgentIDs, summary.PrimaryAgentID = flowID, queueID, agentIDs, primaryAgentID

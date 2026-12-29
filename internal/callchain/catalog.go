@@ -61,7 +61,7 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "16"
+	RuleVersion = "17"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
@@ -71,6 +71,8 @@ const (
 	CodeMediaNeverStarted             = "MEDIA_NEVER_STARTED"
 	CodeMediaFirstMediaDelay          = "MEDIA_FIRST_MEDIA_DELAY"
 	CodeMediaRTPLoss                  = "MEDIA_RTP_LOSS"
+	CodeCallerAudioTooQuiet           = "CALLER_AUDIO_TOO_QUIET"
+	CodeCallerNoiseFloorHigh          = "CALLER_NOISE_FLOOR_HIGH"
 	CodeModelAudioDropped             = "MODEL_AUDIO_DROPPED"
 	CodeAIProviderNoResponse          = "AI_PROVIDER_NO_RESPONSE"
 	CodeAIProviderRecoverableError    = "AI_PROVIDER_RECOVERABLE_ERROR"
@@ -138,6 +140,16 @@ var catalog = map[string]Definition{
 		Code: CodeModelAudioDropped, Title: "客户听到缺字、断句",
 		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityError,
 		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "HIGH", RuleVersion: RuleVersion,
+	},
+	CodeCallerAudioTooQuiet: {
+		Code: CodeCallerAudioTooQuiet, Title: "话机声音太小，ai听不到",
+		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityWarn,
+		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "MEDIUM", RuleVersion: RuleVersion,
+	},
+	CodeCallerNoiseFloorHigh: {
+		Code: CodeCallerNoiseFloorHigh, Title: "客户上行持续存在底噪",
+		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityWarn,
+		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "MEDIUM", RuleVersion: RuleVersion,
 	},
 	CodeAIProviderNoResponse: {
 		Code: CodeAIProviderNoResponse, Title: "provider 未在 3 秒内响应",

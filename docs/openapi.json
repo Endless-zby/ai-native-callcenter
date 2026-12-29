@@ -15186,6 +15186,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "callerSpeechLevelDb": {
+            "type": "number",
+            "description": "Energy-weighted RMS level of the caller's voiced uplink frames in dBFS. Absent when too few voiced frames were observed."
+          },
+          "callerNoiseFloorDb": {
+            "type": "number",
+            "description": "Median RMS level of the caller's non-voiced uplink frames in dBFS. Absent when too few non-voiced frames were observed."
+          },
           "openingAudioAt": {
             "type": "string",
             "format": "date-time"

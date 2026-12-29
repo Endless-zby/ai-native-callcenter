@@ -88,6 +88,12 @@ them.
 - `firstModelReplyAt` / `firstModelReplyMs`: the first caller-turn latency's
   first audio and total latency. The opening is not reported as the caller's
   first model reply.
+- `callerSpeechLevelDb`: the energy-weighted RMS level (dBFS) of the caller's
+  voiced uplink frames as delivered to the provider (mean square at or above
+  the -40 dBFS VAD boundary, at least 200 ms). `callerNoiseFloorDb`: the median
+  RMS level (dBFS) of the caller's non-voiced uplink frames (at least 1 s).
+  Both are measured on the existing uplink frames without changing audio, and
+  written as one `caller audio level` log line at call teardown.
 - `transferAttempted`: a transfer tool or a queue join. `humanAnswered`: a
   queue bridge or a CDR talk time above zero.
 - `HangupParty` is `CALLER` for a queue abandonment, `AI` for an AI leg's final
@@ -132,6 +138,10 @@ The first catalog covers:
   `MEDIA_NEVER_STARTED` when no inbound call media arrives within the UAS's
   first-media timeout (`AI 30秒听不到话机声音`), and `MODEL_AUDIO_DROPPED` when
   the model-audio send queue dropped frames (`客户听到缺字、断句`);
+  `CALLER_AUDIO_TOO_QUIET` when `callerSpeechLevelDb < -30 dBFS`
+  (`话机声音太小，ai听不到`) and `CALLER_NOISE_FLOOR_HIGH` when
+  `callerNoiseFloorDb >= -60 dBFS` (`客户上行持续存在底噪`) are independent
+  warning-level media findings;
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim, and
   `AI_MODEL_TPM_LIMIT` (`模型TPM超过阈值`) when a model session is refused for
@@ -182,11 +192,12 @@ interpreted chain events (collapsed by default and rendered in pages of 200)
 and a link to the original CDR/recording/transcript.
 The primary-issue share rows are drill-down controls: selecting one toggles that
 issue in the multi-select filter and scrolls to the list. The list exports the
-rows under its current filters as CSV (paging through the same API). Share rows show the
-within-card percentage first and its count with a unit second; the
-primary-issue card's denominator is the calls with a primary issue, while the
-anomaly-category card's denominator is the anomaly rows. The screen never
-reads raw provider payloads.
+rows under its current filters as CSV (paging through the same API). The
+primary-issue card shows each issue as `count/windowTotal` against the
+unfiltered total calls of the current time window, and displays that window
+total beneath the rows; the anomaly-category card keeps its within-card
+percentage and anomaly-row denominator. The screen never reads raw provider
+payloads.
 
 ## 6. Deferred work
 

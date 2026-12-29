@@ -2861,14 +2861,20 @@ type CallChainStats struct {
 
 // CallChainSummary One call's persisted diagnosis row. Optional fields are omitted when the evidence is unavailable; primaryIssueText is the human-readable conclusion.
 type CallChainSummary struct {
-	AbnormalCategories   *[]string               `json:"abnormalCategories,omitempty"`
-	AbnormalCodes        *[]string               `json:"abnormalCodes,omitempty"`
-	AbnormalCount        int                     `json:"abnormalCount"`
-	AgentIDs             *[]openapi_types.UUID   `json:"agentIds,omitempty"`
-	AnsweredAt           *time.Time              `json:"answeredAt,omitempty"`
-	BotSec               *int                    `json:"botSec,omitempty"`
-	CallID               openapi_types.UUID      `json:"callId"`
-	CallType             *string                 `json:"callType,omitempty"`
+	AbnormalCategories *[]string             `json:"abnormalCategories,omitempty"`
+	AbnormalCodes      *[]string             `json:"abnormalCodes,omitempty"`
+	AbnormalCount      int                   `json:"abnormalCount"`
+	AgentIDs           *[]openapi_types.UUID `json:"agentIds,omitempty"`
+	AnsweredAt         *time.Time            `json:"answeredAt,omitempty"`
+	BotSec             *int                  `json:"botSec,omitempty"`
+	CallID             openapi_types.UUID    `json:"callId"`
+	CallType           *string               `json:"callType,omitempty"`
+
+	// CallerNoiseFloorDB Median RMS level of the caller's non-voiced uplink frames in dBFS. Absent when too few non-voiced frames were observed.
+	CallerNoiseFloorDB *float32 `json:"callerNoiseFloorDb,omitempty"`
+
+	// CallerSpeechLevelDB Energy-weighted RMS level of the caller's voiced uplink frames in dBFS. Absent when too few voiced frames were observed.
+	CallerSpeechLevelDB  *float32                `json:"callerSpeechLevelDb,omitempty"`
 	DataQuality          string                  `json:"dataQuality"`
 	DID                  *string                 `json:"did,omitempty"`
 	EndedAt              *time.Time              `json:"endedAt,omitempty"`

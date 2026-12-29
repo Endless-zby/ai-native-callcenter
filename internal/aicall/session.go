@@ -298,7 +298,7 @@ type Session struct {
 	// transcript, nil for the real one. A test sets it before Start.
 	ct        callerTurns
 	finalWait func(d time.Duration) <-chan time.Time
-	uplink *media.Converter
+	uplink    *media.Converter
 	// law is the leg's G.711 law, kept for the uplink level measurement
 	// (media.Law.MeanSquare on the frame the provider is about to get).
 	law media.Law
@@ -309,6 +309,9 @@ type Session struct {
 	// non-silent frame the uplink fed the provider, zero until one is sent.
 	// Written by the uplink pump and consumed by onSpeechStopped.
 	lastNonSilentUplinkNano atomic.Int64
+	// callerAudio accumulates the caller's uplink speech level and noise floor
+	// for the call-chain read model (audiolevel.go). Uplink pump goroutine only.
+	callerAudio callerAudioMeter
 	// vadLagNow is the time source of the speech-end lag measurement, time.Now.
 	// A test sets it to drive the measurement in virtual time.
 	vadLagNow func() time.Time
@@ -1048,7 +1051,12 @@ func (s *Session) sendDueSlots(clock *uplinkClock, probe *echoprobe.Monitor, now
 		// Judge the frame the provider is actually about to get, after echo
 		// suppression, and date it on the clock's own slot axis. Fills and
 		// hushed or listened-to slots never reach here. Measurement only.
-		isVoiced := frame != nil && s.law.MeanSquare(frame) >= vadSpeechEndEnergyThreshold
+		isVoiced := false
+		if frame != nil {
+			meanSquare := s.law.MeanSquare(frame)
+			isVoiced = meanSquare >= vadSpeechEndEnergyThreshold
+			s.callerAudio.observe(meanSquare)
+		}
 		var err error
 		converted, err = s.feedSlot(clock, frame, converted)
 		if isVoiced && err == nil {
@@ -1083,6 +1091,7 @@ func (s *Session) feedSlot(clock *uplinkClock, frame, converted []byte) ([]byte,
 // one log line and the matching metrics.
 func (s *Session) finishUplink(clock *uplinkClock) {
 	s.finishEchoProbe()
+	s.logCallerAudioLevels()
 	queued := clock.queued()
 	clock.release()
 	st := clock.stats

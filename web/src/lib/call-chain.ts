@@ -136,6 +136,12 @@ export function formatMs(value?: number | null): string {
   return `${(value / 1000).toFixed(1)} s`
 }
 
+/** A one-decimal dBFS level for caller uplink measurements. */
+export function formatDb(value?: number | null): string {
+  if (value == null) return '—'
+  return `${value.toFixed(1)} dBFS`
+}
+
 /** Stable descending distribution rows for the small share lists. */
 export function distributionRows(map?: Record<string, number>): Array<[string, number]> {
   if (!map) return []

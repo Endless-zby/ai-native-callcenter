@@ -78,6 +78,7 @@ const (
 	EventSilenceClosing       = "SILENCE_CLOSING"
 	EventAICWarning           = "AICC_WARNING"
 	EventAICError             = "AICC_ERROR"
+	EventCallerAudioLevel     = "CALLER_AUDIO_LEVEL"
 	EventWorkflowDecision     = "WORKFLOW_DECISION"
 )
 
@@ -182,6 +183,8 @@ type Summary struct {
 	FirstMediaAt         *time.Time
 	FirstMediaMs         *int
 	FirstCallerSpeechAt  *time.Time
+	CallerSpeechLevelDb  *float64
+	CallerNoiseFloorDb   *float64
 	OpeningAudioAt       *time.Time
 	OpeningAudioMs       *int
 	FirstModelResponseAt *time.Time

@@ -222,6 +222,19 @@ func mapLogMessage(event *Event, msg string, record map[string]any) bool {
 		event.Attributes["provider"] = valueString(record["provider"])
 		event.Attributes["model"] = valueString(record["model"])
 		event.Attributes["providerSessionId"] = valueString(record["providerSessionId"])
+	case "caller audio level":
+		event.Code = EventCallerAudioLevel
+		event.Stage = StageMedia
+		event.SourceRole, event.TargetRole = "CALLER", "AI_UAS"
+		event.Transport = "RTP"
+		if value, ok := record["callerSpeechLevelDb"]; ok {
+			event.Attributes["callerSpeechLevelDb"] = valueFloat(value)
+		}
+		if value, ok := record["callerNoiseFloorDb"]; ok {
+			event.Attributes["callerNoiseFloorDb"] = valueFloat(value)
+		}
+		event.Attributes["callerSpeechMs"] = valueInt(record["callerSpeechMs"])
+		event.Attributes["callerNoiseMs"] = valueInt(record["callerNoiseMs"])
 	case "first media":
 		event.Code = EventFirstMedia
 		event.Stage = StageMedia
@@ -530,6 +543,28 @@ func valueString(value any) string {
 		return s
 	}
 	return fmt.Sprint(value)
+}
+
+func valueFloat(value any) float64 {
+	switch v := value.(type) {
+	case float64:
+		return v
+	case float32:
+		return float64(v)
+	case int:
+		return float64(v)
+	case int64:
+		return float64(v)
+	case json.Number:
+		f, _ := v.Float64()
+		return f
+	case string:
+		var f float64
+		_, _ = fmt.Sscanf(v, "%g", &f)
+		return f
+	default:
+		return 0
+	}
 }
 
 func valueInt(value any) int {
