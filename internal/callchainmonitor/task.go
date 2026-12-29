@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/rasonyang/ai-native-callcenter/internal/callchain"
 	"github.com/rasonyang/ai-native-callcenter/internal/tasknotify"
 )
 
@@ -73,6 +74,7 @@ type Task struct {
 	Status          Status
 	ScanIntervalSec int
 	Channels        []Channel
+	AnomalyCodes    []string
 	SMSRecipients   []string
 	DSHRecipients   []string
 	DSHNotification tasknotify.DSHNotification
@@ -89,6 +91,8 @@ type Finding struct {
 	Title      string
 	Summary    string
 	OccurredAt time.Time
+	// CallStartedAt is when the call began; notifications show it as the call time.
+	CallStartedAt time.Time
 }
 
 type Delivery struct {
@@ -147,6 +151,23 @@ func (s *Service) Channels() []Channel {
 		}
 	}
 	return configured
+}
+
+// AnomalyCodes returns every catalog code that can trigger a notification.
+func (s *Service) AnomalyCodes() []string {
+	definitions := callchain.Definitions()
+	codes := make([]string, 0, len(definitions))
+	for _, definition := range definitions {
+		if isAlertSeverity(definition.Severity) {
+			codes = append(codes, definition.Code)
+		}
+	}
+	return codes
+}
+
+func isAlertSeverity(severity string) bool {
+	return severity == callchain.SeverityWarn || severity == callchain.SeverityError ||
+		severity == callchain.SeverityCritical
 }
 
 func (s *Service) Create(ctx context.Context, task Task) (Task, error) {
@@ -230,6 +251,29 @@ func (s *Service) validate(task *Task) error {
 		return &ValidationError{Field: "channels", Rule: "INVALID_CHANNEL"}
 	}
 	task.Channels = ordered
+
+	if len(task.AnomalyCodes) > 100 {
+		return &ValidationError{Field: "anomalyCodes", Rule: "OUT_OF_RANGE"}
+	}
+	known := make(map[string]bool)
+	for _, code := range s.AnomalyCodes() {
+		known[code] = true
+	}
+	normalizedCodes := make([]string, 0, len(task.AnomalyCodes))
+	for _, code := range task.AnomalyCodes {
+		code = strings.TrimSpace(code)
+		if !known[code] {
+			return &ValidationError{Field: "anomalyCodes", Rule: "INVALID_ANOMALY_CODE"}
+		}
+		if !slices.Contains(normalizedCodes, code) {
+			normalizedCodes = append(normalizedCodes, code)
+		}
+	}
+	slices.Sort(normalizedCodes)
+	if len(normalizedCodes) == 0 {
+		normalizedCodes = nil
+	}
+	task.AnomalyCodes = normalizedCodes
 
 	hasSMS := slices.Contains(ordered, ChannelSMS)
 	hasDSH := slices.Contains(ordered, ChannelDSHWorkbench)

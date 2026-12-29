@@ -205,9 +205,9 @@ func (q *Queries) InsertCallChainMonitorDelivery(ctx context.Context, arg Insert
 const insertCallChainMonitorTask = `-- name: InsertCallChainMonitorTask :one
 INSERT INTO call_chain_monitor_tasks (
     id, name, is_enabled, status, scan_interval_sec, channels, sms_recipients,
-    dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at
+    dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, anomaly_codes)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at, anomaly_codes
 `
 
 type InsertCallChainMonitorTaskParams struct {
@@ -222,6 +222,7 @@ type InsertCallChainMonitorTaskParams struct {
 	DshNotification []byte             `json:"dshNotification"`
 	LastScannedAt   pgtype.Timestamptz `json:"lastScannedAt"`
 	ScanCursorAt    pgtype.Timestamptz `json:"scanCursorAt"`
+	AnomalyCodes    []string           `json:"anomalyCodes"`
 }
 
 func (q *Queries) InsertCallChainMonitorTask(ctx context.Context, arg InsertCallChainMonitorTaskParams) (CallChainMonitorTask, error) {
@@ -237,6 +238,7 @@ func (q *Queries) InsertCallChainMonitorTask(ctx context.Context, arg InsertCall
 		arg.DshNotification,
 		arg.LastScannedAt,
 		arg.ScanCursorAt,
+		arg.AnomalyCodes,
 	)
 	var i CallChainMonitorTask
 	err := row.Scan(
@@ -255,12 +257,14 @@ func (q *Queries) InsertCallChainMonitorTask(ctx context.Context, arg InsertCall
 		&i.LastTestAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AnomalyCodes,
 	)
 	return i, err
 }
 
 const listCallChainMonitorAnomaliesForTask = `-- name: ListCallChainMonitorAnomaliesForTask :many
-SELECT s.call_id, s.from_number, s.to_number, a.code, a.severity, a.title, a.summary, a.occurred_at
+SELECT s.call_id, s.from_number, s.to_number, a.code, a.severity, a.title, a.summary, a.occurred_at,
+       COALESCE(s.started_at, a.occurred_at) AS call_started_at
 FROM call_chain_summary AS s
 JOIN call_chain_anomalies AS a ON a.call_id = s.call_id
 WHERE s.updated_at > $1 AND s.updated_at <= $2
@@ -282,14 +286,15 @@ type ListCallChainMonitorAnomaliesForTaskParams struct {
 }
 
 type ListCallChainMonitorAnomaliesForTaskRow struct {
-	CallID     uuid.UUID          `json:"callId"`
-	FromNumber string             `json:"fromNumber"`
-	ToNumber   string             `json:"toNumber"`
-	Code       string             `json:"code"`
-	Severity   string             `json:"severity"`
-	Title      string             `json:"title"`
-	Summary    string             `json:"summary"`
-	OccurredAt pgtype.Timestamptz `json:"occurredAt"`
+	CallID        uuid.UUID          `json:"callId"`
+	FromNumber    string             `json:"fromNumber"`
+	ToNumber      string             `json:"toNumber"`
+	Code          string             `json:"code"`
+	Severity      string             `json:"severity"`
+	Title         string             `json:"title"`
+	Summary       string             `json:"summary"`
+	OccurredAt    pgtype.Timestamptz `json:"occurredAt"`
+	CallStartedAt pgtype.Timestamptz `json:"callStartedAt"`
 }
 
 func (q *Queries) ListCallChainMonitorAnomaliesForTask(ctx context.Context, arg ListCallChainMonitorAnomaliesForTaskParams) ([]ListCallChainMonitorAnomaliesForTaskRow, error) {
@@ -310,6 +315,7 @@ func (q *Queries) ListCallChainMonitorAnomaliesForTask(ctx context.Context, arg 
 			&i.Title,
 			&i.Summary,
 			&i.OccurredAt,
+			&i.CallStartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -374,7 +380,7 @@ func (q *Queries) ListCallChainMonitorDeliveries(ctx context.Context, taskID uui
 
 const listCallChainMonitorTasks = `-- name: ListCallChainMonitorTasks :many
 
-SELECT id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at FROM call_chain_monitor_tasks ORDER BY name, id
+SELECT id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at, anomaly_codes FROM call_chain_monitor_tasks ORDER BY name, id
 `
 
 // SPDX-License-Identifier: Apache-2.0
@@ -403,6 +409,7 @@ func (q *Queries) ListCallChainMonitorTasks(ctx context.Context) ([]CallChainMon
 			&i.LastTestAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AnomalyCodes,
 		); err != nil {
 			return nil, err
 		}
@@ -415,7 +422,7 @@ func (q *Queries) ListCallChainMonitorTasks(ctx context.Context) ([]CallChainMon
 }
 
 const lockCallChainMonitorTask = `-- name: LockCallChainMonitorTask :one
-SELECT id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at FROM call_chain_monitor_tasks WHERE id = $1 FOR UPDATE
+SELECT id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at, anomaly_codes FROM call_chain_monitor_tasks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockCallChainMonitorTask(ctx context.Context, id uuid.UUID) (CallChainMonitorTask, error) {
@@ -437,6 +444,7 @@ func (q *Queries) LockCallChainMonitorTask(ctx context.Context, id uuid.UUID) (C
 		&i.LastTestAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AnomalyCodes,
 	)
 	return i, err
 }
@@ -445,7 +453,7 @@ const renameCallChainMonitorTask = `-- name: RenameCallChainMonitorTask :one
 UPDATE call_chain_monitor_tasks
 SET name = $2, revision = revision + 1, updated_at = now()
 WHERE id = $1
-RETURNING id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at
+RETURNING id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at, anomaly_codes
 `
 
 type RenameCallChainMonitorTaskParams struct {
@@ -472,6 +480,7 @@ func (q *Queries) RenameCallChainMonitorTask(ctx context.Context, arg RenameCall
 		&i.LastTestAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AnomalyCodes,
 	)
 	return i, err
 }
@@ -522,9 +531,10 @@ UPDATE call_chain_monitor_tasks
 SET name = $2, is_enabled = $3, status = $4, scan_interval_sec = $5,
     channels = $6, sms_recipients = $7, dsh_recipients = $8,
     dsh_notification = $9, last_scanned_at = $10, scan_cursor_at = $11,
+    anomaly_codes = $12,
     revision = revision + 1, updated_at = now()
 WHERE id = $1
-RETURNING id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at
+RETURNING id, revision, name, is_enabled, status, scan_interval_sec, channels, sms_recipients, dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, last_test_at, created_at, updated_at, anomaly_codes
 `
 
 type UpdateCallChainMonitorTaskParams struct {
@@ -539,6 +549,7 @@ type UpdateCallChainMonitorTaskParams struct {
 	DshNotification []byte             `json:"dshNotification"`
 	LastScannedAt   pgtype.Timestamptz `json:"lastScannedAt"`
 	ScanCursorAt    pgtype.Timestamptz `json:"scanCursorAt"`
+	AnomalyCodes    []string           `json:"anomalyCodes"`
 }
 
 func (q *Queries) UpdateCallChainMonitorTask(ctx context.Context, arg UpdateCallChainMonitorTaskParams) (CallChainMonitorTask, error) {
@@ -554,6 +565,7 @@ func (q *Queries) UpdateCallChainMonitorTask(ctx context.Context, arg UpdateCall
 		arg.DshNotification,
 		arg.LastScannedAt,
 		arg.ScanCursorAt,
+		arg.AnomalyCodes,
 	)
 	var i CallChainMonitorTask
 	err := row.Scan(
@@ -572,6 +584,7 @@ func (q *Queries) UpdateCallChainMonitorTask(ctx context.Context, arg UpdateCall
 		&i.LastTestAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AnomalyCodes,
 	)
 	return i, err
 }

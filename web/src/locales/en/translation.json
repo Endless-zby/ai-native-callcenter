@@ -156,6 +156,7 @@
       "INVALID_DSH_NOTIFICATION": "Choose a valid audience and use at most 200 characters for the title and 2000 for the content, without unsupported characters.",
       "INVALID_DSH_CHANNEL": "Enter a hotel channel number containing 1 to 40 digits.",
       "INVALID_DSH_UID": "Enter raw employee UIDs containing 1 to 60 digits, without the hotel channel suffix.",
+      "INVALID_ANOMALY_CODE": "Contains an unknown error type. Select the error types again.",
       "INVALID_NAME": "Enter a name of up to 80 characters.",
       "INVALID_TIMEZONE": "Enter an IANA time zone, such as Asia/Shanghai.",
       "INVALID_WINDOW_TIME": "Enter a start time and a different end time.",
@@ -1445,6 +1446,9 @@
       "SMS": "SMS",
       "DSH_WORKBENCH": "DSH workbench"
     },
+    "anomalyTypes": "Error types",
+    "anomalyTypesHint": "Choose which error types trigger alerts; leave all unchecked to watch every error type.",
+    "allAnomalyTypes": "All error types",
     "recipients": "Recipients",
     "smsRecipients": "SMS recipients",
     "smsHint": "Enter up to 10 mainland China mobile numbers, separated by commas.",

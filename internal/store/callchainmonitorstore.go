@@ -219,10 +219,14 @@ func (s *CallChainMonitorStore) Scan(ctx context.Context, task callchainmonitor.
 			}
 			findings = make([]callchainmonitor.Finding, 0, len(rows))
 			for _, finding := range rows {
+				if len(current.AnomalyCodes) > 0 && !slices.Contains(current.AnomalyCodes, finding.Code) {
+					continue
+				}
 				findings = append(findings, callchainmonitor.Finding{
 					CallID: finding.CallID, FromNumber: finding.FromNumber, ToNumber: finding.ToNumber,
 					Severity: finding.Severity, Code: finding.Code, Title: finding.Title,
 					Summary: finding.Summary, OccurredAt: finding.OccurredAt.Time,
+					CallStartedAt: finding.CallStartedAt.Time,
 				})
 			}
 		}
@@ -291,6 +295,7 @@ func callChainMonitorTaskParams(task callchainmonitor.Task) (queries.InsertCallC
 	return queries.InsertCallChainMonitorTaskParams{
 		ID: task.ID, Name: task.Name, IsEnabled: task.IsEnabled, Status: string(task.Status),
 		ScanIntervalSec: int32(task.ScanIntervalSec), Channels: channels,
+		AnomalyCodes:  callChainMonitorStrings(task.AnomalyCodes),
 		SmsRecipients: callChainMonitorStrings(task.SMSRecipients),
 		DshRecipients: callChainMonitorStrings(task.DSHRecipients), DshNotification: options,
 		LastScannedAt: scheduledTaskStamp(task.LastScannedAt), ScanCursorAt: scheduledTaskStamp(task.ScanCursorAt),
@@ -300,6 +305,7 @@ func callChainMonitorTaskParams(task callchainmonitor.Task) (queries.InsertCallC
 func sameCallChainMonitorConfig(previous, next callchainmonitor.Task) bool {
 	return previous.IsEnabled == next.IsEnabled && previous.ScanIntervalSec == next.ScanIntervalSec &&
 		slices.Equal(previous.Channels, next.Channels) &&
+		slices.Equal(previous.AnomalyCodes, next.AnomalyCodes) &&
 		slices.Equal(previous.SMSRecipients, next.SMSRecipients) &&
 		slices.Equal(previous.DSHRecipients, next.DSHRecipients) &&
 		previous.DSHNotification == next.DSHNotification
@@ -317,7 +323,8 @@ func callChainMonitorTaskFrom(row queries.CallChainMonitorTask) (callchainmonito
 	return callchainmonitor.Task{
 		ID: row.ID, Revision: row.Revision, Name: row.Name, IsEnabled: row.IsEnabled,
 		Status: callchainmonitor.Status(row.Status), ScanIntervalSec: int(row.ScanIntervalSec),
-		Channels: channels, SMSRecipients: row.SmsRecipients, DSHRecipients: row.DshRecipients,
+		Channels: channels, AnomalyCodes: row.AnomalyCodes,
+		SMSRecipients: row.SmsRecipients, DSHRecipients: row.DshRecipients,
 		DSHNotification: options, LastScannedAt: timeOrNil(row.LastScannedAt),
 		ScanCursorAt: timeOrNil(row.ScanCursorAt),
 	}, nil

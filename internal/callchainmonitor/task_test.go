@@ -28,6 +28,7 @@ func TestMonitorValidation(t *testing.T) {
 
 	both := Task{
 		Name: "Call chain", Channels: []Channel{ChannelSMS, ChannelDSHWorkbench},
+		AnomalyCodes:  []string{"SIP_UPSTREAM_FAILURE", "CALLER_AUDIO_TOO_QUIET", "SIP_UPSTREAM_FAILURE"},
 		SMSRecipients: []string{"13800138000"}, DSHRecipients: []string{"2078974"},
 		DSHNotification: tasknotify.DSHNotification{TargetType: tasknotify.DSHTargetUser, ChannelCode: "10190"},
 		ScanIntervalSec: 60, IsEnabled: true,
@@ -36,8 +37,16 @@ func TestMonitorValidation(t *testing.T) {
 		t.Fatalf("validate both channels: %v", err)
 	}
 	if both.Status != StatusActive || both.ScanIntervalSec != 60 ||
-		!slices.Equal(both.Channels, []Channel{ChannelSMS, ChannelDSHWorkbench}) {
+		!slices.Equal(both.Channels, []Channel{ChannelSMS, ChannelDSHWorkbench}) ||
+		!slices.Equal(both.AnomalyCodes, []string{"CALLER_AUDIO_TOO_QUIET", "SIP_UPSTREAM_FAILURE"}) {
 		t.Fatalf("normalized monitor = %+v", both)
+	}
+	allTypes := Task{
+		Name: "All types", Channels: []Channel{ChannelSMS},
+		SMSRecipients: []string{"13800138000"}, AnomalyCodes: []string{},
+	}
+	if err := service.validate(&allTypes); err != nil || allTypes.AnomalyCodes != nil {
+		t.Fatalf("validate empty anomaly codes = %+v, %v", allTypes, err)
 	}
 
 	dshOnly := Task{
@@ -75,6 +84,12 @@ func TestMonitorValidation(t *testing.T) {
 			name:  "interval is too short",
 			task:  Task{Name: "Fast", Channels: []Channel{ChannelSMS}, ScanIntervalSec: 30},
 			field: "scanIntervalSec", rule: "OUT_OF_RANGE",
+		},
+		{
+			name: "unknown anomaly code",
+			task: Task{Name: "Unknown anomaly", Channels: []Channel{ChannelSMS},
+				SMSRecipients: []string{"13800138000"}, AnomalyCodes: []string{"NO_SUCH_ANOMALY"}},
+			field: "anomalyCodes", rule: "INVALID_ANOMALY_CODE",
 		},
 		{
 			name:  "SMS needs recipients",
@@ -141,9 +156,10 @@ func TestMonitorDeliveriesCarryTheCallAndIssue(t *testing.T) {
 	finding := Finding{
 		CallID: callID, FromNumber: "2123", ToNumber: "8003",
 		Severity: "ERROR", Code: "SIP_UPSTREAM_FAILURE",
-		Title:      "上游 SIP/FS 以异常原因结束",
-		Summary:    "上游 SIP/FS 以 NORMAL_TEMPORARY_FAILURE（SIP 503）结束",
-		OccurredAt: at,
+		Title:         "上游 SIP/FS 以异常原因结束",
+		Summary:       "上游 SIP/FS 以 NORMAL_TEMPORARY_FAILURE（SIP 503）结束",
+		OccurredAt:    at.Add(5 * time.Minute),
+		CallStartedAt: at,
 	}
 	deliveries := service.newDeliveries(task, []Finding{finding}, at, false)
 	if len(deliveries) != 2 {
@@ -158,7 +174,7 @@ func TestMonitorDeliveriesCarryTheCallAndIssue(t *testing.T) {
 		}
 	}
 	sms := byChannel[ChannelSMS]
-	for _, want := range []string{"2123", "8003", callID.String(), finding.Title, finding.Summary} {
+	for _, want := range []string{"2123", "8003", callID.String(), finding.Title, finding.Summary, "通话时间:2026-12-25 11:00:00"} {
 		if !strings.Contains(sms.SMSContent, want) {
 			t.Errorf("SMS content %q does not contain %q", sms.SMSContent, want)
 		}
@@ -172,6 +188,7 @@ func TestMonitorDeliveriesCarryTheCallAndIssue(t *testing.T) {
 		!strings.Contains(dsh.DSHNotification.Title, finding.Title) ||
 		!strings.Contains(dsh.DSHNotification.Text, callID.String()) ||
 		!strings.Contains(dsh.DSHNotification.Text, finding.Summary) ||
+		!strings.Contains(dsh.DSHNotification.Text, "通话时间：2026-12-25 11:00:00") ||
 		utf8.RuneCountInString(dsh.DSHNotification.Text) > dshTextLimit {
 		t.Errorf("DSH delivery = %+v", dsh)
 	}

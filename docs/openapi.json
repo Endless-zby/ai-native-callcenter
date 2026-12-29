@@ -12053,6 +12053,17 @@
             "maxItems": 2,
             "uniqueItems": true
           },
+          "anomalyCodes": {
+            "type": "array",
+            "description": "Anomaly codes that trigger notifications. Omit or send an empty array to notify on every warning or error.",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
           "smsRecipients": {
             "type": "array",
             "description": "Mainland China mobile numbers for SMS. Required when SMS is selected; empty otherwise.",
@@ -12093,6 +12104,7 @@
           "isEnabled",
           "scanIntervalSec",
           "channels",
+          "anomalyCodes",
           "smsRecipients",
           "dshRecipients"
         ],
@@ -12129,6 +12141,15 @@
             "maxItems": 2,
             "uniqueItems": true
           },
+          "anomalyCodes": {
+            "type": "array",
+            "description": "Anomaly codes that trigger notifications; empty means all warning and error types.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "uniqueItems": true
+          },
           "smsRecipients": {
             "type": "array",
             "description": "SMS audience; empty when SMS is not selected.",
@@ -12163,7 +12184,8 @@
         "additionalProperties": false,
         "required": [
           "items",
-          "availableChannels"
+          "availableChannels",
+          "availableAnomalyCodes"
         ],
         "properties": {
           "items": {
@@ -12178,6 +12200,13 @@
             "description": "Channels configured for sending.",
             "items": {
               "$ref": "#/components/schemas/CallChainMonitorChannel"
+            }
+          },
+          "availableAnomalyCodes": {
+            "type": "array",
+            "description": "Anomaly codes that can trigger notifications in this deployment.",
+            "items": {
+              "type": "string"
             }
           }
         }

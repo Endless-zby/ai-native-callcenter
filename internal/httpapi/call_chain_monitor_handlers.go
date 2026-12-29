@@ -30,7 +30,10 @@ func (s *Server) ListCallChainMonitorTasks(w http.ResponseWriter, r *http.Reques
 	for _, channel := range channels {
 		available = append(available, api.CallChainMonitorChannel(channel))
 	}
-	writeJSON(w, http.StatusOK, api.CallChainMonitorTaskList{Items: items, AvailableChannels: available})
+	writeJSON(w, http.StatusOK, api.CallChainMonitorTaskList{
+		Items: items, AvailableChannels: available,
+		AvailableAnomalyCodes: s.callChainMonitors.AnomalyCodes(),
+	})
 }
 
 func (s *Server) CreateCallChainMonitorTask(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +125,9 @@ func decodeCallChainMonitorTask(w http.ResponseWriter, r *http.Request) (callcha
 	for _, channel := range body.Channels {
 		task.Channels = append(task.Channels, callchainmonitor.Channel(channel))
 	}
+	if body.AnomalyCodes != nil {
+		task.AnomalyCodes = append([]string(nil), (*body.AnomalyCodes)...)
+	}
 	if body.SMSRecipients != nil {
 		task.SMSRecipients = append([]string(nil), (*body.SMSRecipients)...)
 	}
@@ -145,6 +151,7 @@ func apiCallChainMonitorTask(task callchainmonitor.Task) api.CallChainMonitorTas
 	out := api.CallChainMonitorTask{
 		TaskID: task.ID, Name: task.Name, Status: api.CallChainMonitorTaskStatus(task.Status),
 		IsEnabled: task.IsEnabled, ScanIntervalSec: task.ScanIntervalSec, Channels: channels,
+		AnomalyCodes:  append([]string{}, task.AnomalyCodes...),
 		SMSRecipients: append([]string{}, task.SMSRecipients...),
 		DSHRecipients: append([]string{}, task.DSHRecipients...),
 		LastScannedAt: task.LastScannedAt,

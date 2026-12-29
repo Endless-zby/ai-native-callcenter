@@ -97,7 +97,7 @@ layoutTest('scheduled tasks with long values and a check window', async (ctx) =>
     handle: ({ path, method }) => {
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [task], availableChannels: ['SMS', 'WEBHOOK'] }
-        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'], availableAnomalyCodes: ['CALLER_AUDIO_TOO_QUIET', 'SIP_UPSTREAM_FAILURE'] }
         if (path === '/server-usage' || path.startsWith('/server-usage?')) return serverUsage
         if (path === '/server-usage/alert-config') return serverUsageAlertConfig
         if (path === '/server-usage/alert-config/deliveries') return { items: [] }
@@ -262,6 +262,7 @@ layoutTest('independent call-chain monitor section', async (ctx) => {
     isEnabled: true,
     scanIntervalSec: 300,
     channels: ['SMS', 'DSH_WORKBENCH'],
+    anomalyCodes: ['SIP_UPSTREAM_FAILURE'],
     smsRecipients: ['13800138000'],
     dshRecipients: ['2078974'],
     dshNotification: { targetType: 'USER', channelCode: '10190' },
@@ -290,7 +291,10 @@ layoutTest('independent call-chain monitor section', async (ctx) => {
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [], availableChannels: ['SMS', 'WEBHOOK'] }
         if (path === '/call-chain-monitor-tasks') {
-          return { items: [monitorTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+          return {
+            items: [monitorTask], availableChannels: ['SMS', 'DSH_WORKBENCH'],
+            availableAnomalyCodes: ['CALLER_AUDIO_TOO_QUIET', 'SIP_UPSTREAM_FAILURE'],
+          }
         }
         if (path === '/flows' || path === '/dids' || path === '/queues') return { items: [] }
         if (path === '/server-usage' || path.startsWith('/server-usage?')) return serverUsage
@@ -321,6 +325,9 @@ layoutTest('independent call-chain monitor section', async (ctx) => {
   expect(form.queryByRole('combobox', { name: t('scheduledTasks.flow') })).toBeNull()
   expect(form.queryByRole('spinbutton', { name: t('scheduledTasks.threshold') })).toBeNull()
   await user.click(form.getByRole('checkbox', { name: t('callChainMonitor.channels.DSH_WORKBENCH') }))
+  expect(form.getByRole<HTMLInputElement>('checkbox', { name: t('callChainMonitor.allAnomalyTypes') }).checked).toBe(true)
+  await user.click(form.getByRole('checkbox', { name: t('callChain.codes.CALLER_AUDIO_TOO_QUIET') }))
+  expect(form.getByRole<HTMLInputElement>('checkbox', { name: t('callChainMonitor.allAnomalyTypes') }).checked).toBe(false)
   await user.type(form.getByRole('textbox', { name: t('callChainMonitor.smsRecipients') }), '13800138000')
   await user.type(form.getByRole('textbox', { name: t('callChainMonitor.dshChannelCode') }), '10190')
   await user.type(form.getByRole('textbox', { name: t('callChainMonitor.dshUserUids') }), '2078974')
@@ -335,6 +342,7 @@ layoutTest('independent call-chain monitor section', async (ctx) => {
     body: {
       name: 'All-channel chain', scanIntervalSec: 300, isEnabled: false,
       channels: ['SMS', 'DSH_WORKBENCH'],
+      anomalyCodes: ['CALLER_AUDIO_TOO_QUIET'],
       smsRecipients: ['13800138000'], dshRecipients: ['2078974'],
       dshNotification: { targetType: 'USER', channelCode: '10190' },
     },
@@ -352,7 +360,7 @@ layoutTest('DSH workbench audience, content, and channel switching', async (ctx)
     handle: ({ path, method }) => {
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [workbenchTask], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
-        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'], availableAnomalyCodes: ['CALLER_AUDIO_TOO_QUIET', 'SIP_UPSTREAM_FAILURE'] }
         if (path === '/server-usage' || path.startsWith('/server-usage?')) return serverUsage
         if (path === '/server-usage/alert-config') return serverUsageAlertConfig
         if (path === '/server-usage/alert-config/deliveries') return { items: [] }
@@ -437,7 +445,7 @@ layoutTest('server resource usage dashboard', async (ctx) => {
     handle: ({ path, method, body }) => {
       if (method === 'GET') {
         if (path === '/scheduled-tasks') return { items: [], availableChannels: ['SMS', 'WEBHOOK'] }
-        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'] }
+        if (path === '/call-chain-monitor-tasks') return { items: [], availableChannels: ['SMS', 'DSH_WORKBENCH'], availableAnomalyCodes: ['CALLER_AUDIO_TOO_QUIET', 'SIP_UPSTREAM_FAILURE'] }
         if (path === '/flows' || path === '/dids' || path === '/queues') return { items: [] }
         if (path === '/server-usage' || path.startsWith('/server-usage?')) return serverUsage
         if (path === '/server-usage/alert-config') return alertConfig
