@@ -4,6 +4,7 @@ package aicall
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -200,11 +201,11 @@ func (o *Orchestrator) recoverSilenceEnding(session *Session, runtime *flow.Runt
 	return true
 }
 
-func silenceRecoveryCue(language string) string {
+func silenceRecoveryCue(language, callerText string) string {
 	if flow.Lang(language) == flow.LangZH {
-		return "（刚才因静默准备结束，但来电者已继续说话，本次静默结束已取消。请直接处理对方最新的问题；尚未说完就让对方继续。不再道别，不重复执行已完成的查询或登记。）"
+		return fmt.Sprintf("（刚才因静默准备结束，但来电者已继续说话，本次静默结束已取消。对方最新原话为%q。刚才被打断的回复没有完整播给对方，不能视为已回答。请针对这句原话重新完整答复；尚未说完就让对方继续。不要只问还有什么需要，不再道别，不重复执行已完成的查询或登记。）", callerText)
 	}
-	return "(The silence ending was cancelled because the caller continued. Address their latest request, or let them finish. Do not say goodbye or repeat completed lookups or registrations.)"
+	return fmt.Sprintf("(The silence ending was cancelled because the caller continued. Their latest words were %q. The interrupted response was not fully heard and does not count as an answer. Answer those words in full, or let them finish. Do not merely ask whether they need anything else. Do not say goodbye or repeat completed lookups or registrations.)", callerText)
 }
 
 // stopSilenceReply also fences a goodbye requested but not started yet. Its

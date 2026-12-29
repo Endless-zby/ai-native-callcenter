@@ -59,8 +59,12 @@ func assertSilenceRecovered(t *testing.T, h *claimsHarness) {
 func TestSilenceEndingRecoversFromLateWordsBeforeAnyGoodbyeAudio(t *testing.T) {
 	eachProfile(t, func(t *testing.T, profile provider.Profile) {
 		h := silenceHarness(t, profile)
-		h.callerSays("还有个同学明天要来，他才十七。")
+		request := "还有个同学明天要来，他才十七。"
+		h.callerSays(request)
 		assertSilenceRecovered(t, h)
+		if cue := h.awaitUserTexts(t, 4)[3]; !strings.Contains(cue, request) {
+			t.Fatalf("the recovery lost the caller's unanswered request: %q", cue)
+		}
 		// Old cap/playback callbacks cannot close the restored call.
 		h.actions.finishSilenceEnding(1)
 		h.session.emit(Event{Type: EventTypeNoInput})
