@@ -143,8 +143,8 @@ The first catalog covers:
   first-media timeout (`AI 30秒听不到话机声音`), and `MODEL_AUDIO_DROPPED` when
   the model-audio send queue dropped frames (`客户听到缺字、断句`);
   `CALLER_AUDIO_TOO_QUIET` when `callerSpeechLevelDb < -35 dBFS`
-  (`话机声音太小，ai听不到`) and `CALLER_NOISE_FLOOR_HIGH` when
-  `callerNoiseFloorDb >= -45 dBFS` (`客户上行持续存在底噪`) are independent
+  (`话机声音太小，ai可能听不到`) and `CALLER_NOISE_FLOOR_HIGH` when
+  `callerNoiseFloorDb >= -45 dBFS` (`通话有噪音`) are independent
   warning-level media findings;
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim, and

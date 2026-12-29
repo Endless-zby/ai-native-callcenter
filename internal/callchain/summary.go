@@ -490,7 +490,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 				low := cloneEvidence(evidence)
 				low["thresholdDb"] = CallerAudioLowDb
 				add(CodeCallerAudioTooQuiet, event.OccurredAt,
-					fmt.Sprintf("话机声音太小，ai听不到（主叫语音 %.1f dBFS，低于 %.0f dBFS）",
+					fmt.Sprintf("话机声音太小，ai可能听不到（主叫语音 %.1f dBFS，低于 %.0f dBFS）",
 						level, CallerAudioLowDb),
 					low)
 			}
@@ -498,7 +498,7 @@ func detectAnomalies(summary *Summary, events []Event, queueEvents []QueueEvent)
 				high := cloneEvidence(evidence)
 				high["thresholdDb"] = CallerNoiseFloorHighDb
 				add(CodeCallerNoiseFloorHigh, event.OccurredAt,
-					fmt.Sprintf("客户上行持续存在底噪（底噪 %.1f dBFS，达到 %.0f dBFS）",
+					fmt.Sprintf("通话有噪音（底噪 %.1f dBFS，达到 %.0f dBFS）",
 						floor, CallerNoiseFloorHighDb),
 					high)
 			}
