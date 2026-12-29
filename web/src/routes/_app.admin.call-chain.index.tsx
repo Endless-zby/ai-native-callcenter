@@ -14,7 +14,7 @@ import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/c
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
-  callChainWindowRange, distributionRows, formatDb, formatMs,
+  ALWAYS_LISTED_ISSUE_CODES, callChainWindowRange, distributionRows, formatDb, formatMs,
   callChainApi, useCallChainList, useCallChainStats,
   type CallChainFilter, type CallChainStatsFilter, type CallChainSummary, type CallChainWindow,
 } from '@/lib/call-chain'
@@ -41,6 +41,7 @@ function CallChainList() {
   const [verdict, setVerdict] = useState('')
   const [issues, setIssues] = useState<string[]>([])
   const [anomalyCategory, setAnomalyCategory] = useState('')
+  const [anomalyCode, setAnomalyCode] = useState('')
   const [hasError, setHasError] = useState(false)
   const [hasWarningOnly, setHasWarningOnly] = useState(false)
   const [callers, setCallers] = useState<string[]>([])
@@ -63,6 +64,7 @@ function CallChainList() {
     if (verdict) next.verdict = verdict
     if (issues.length > 0) next.primaryIssueCodes = issues
     if (anomalyCategory) next.anomalyCategory = anomalyCategory
+    if (anomalyCode) next.anomalyCode = anomalyCode
     if (hasError) next.hasError = true
     if (hasWarningOnly) next.hasWarningOnly = true
     if (callers.length > 0) next.callers = callers
@@ -70,7 +72,7 @@ function CallChainList() {
     if (searchText) next.number = searchText
     return next
   }, [
-    from, to, verdict, issues, anomalyCategory, hasError, hasWarningOnly,
+    from, to, verdict, issues, anomalyCategory, anomalyCode, hasError, hasWarningOnly,
     callers, callees, searchText,
   ])
   const filter = useMemo<CallChainFilter>(
@@ -104,8 +106,13 @@ function CallChainList() {
     () => distributionRows(statsData?.anomalyCategories),
     [statsData?.anomalyCategories],
   )
+  const codeRows = useMemo(
+    () => distributionRows(statsData?.anomalyCodes),
+    [statsData?.anomalyCodes],
+  )
   const issueOptions = useMemo(() => {
-    const codes = new Set(Object.keys(facetData?.primaryIssues ?? {}))
+    const codes = new Set<string>(ALWAYS_LISTED_ISSUE_CODES)
+    for (const code of Object.keys(facetData?.primaryIssues ?? {})) codes.add(code)
     for (const code of issues) codes.add(code)
     return [...codes].map((code) => ({
       value: code,
@@ -268,6 +275,7 @@ function CallChainList() {
     ))
     setVerdict('')
     setAnomalyCategory('')
+    setAnomalyCode('')
     setHasError(false)
     setHasWarningOnly(false)
     setSearch('')
@@ -281,6 +289,10 @@ function CallChainList() {
   }
   const toggleAnomalyCategory = (category: string) => {
     setAnomalyCategory((current) => (current === category ? '' : category))
+    setPage(0)
+  }
+  const toggleAnomalyCode = (code: string) => {
+    setAnomalyCode((current) => (current === code ? '' : code))
     setPage(0)
   }
   // The KPI cards are mutually exclusive presets: choosing one replaces the
@@ -310,6 +322,7 @@ function CallChainList() {
     setVerdict('')
     setIssues([])
     setAnomalyCategory('')
+    setAnomalyCode('')
     setHasError(false)
     setHasWarningOnly(false)
     setCallers([])
@@ -481,7 +494,7 @@ function CallChainList() {
         />
       </div>
 
-      <div className="mb-4 grid grid-cols-2 items-start gap-4">
+      <div className="mb-4 grid grid-cols-2 items-start gap-4 xl:grid-cols-3">
         <DistributionCard
           title={t('callChain.primaryIssues')}
           rows={issueRows}
@@ -503,6 +516,17 @@ function CallChainList() {
           onSelect={toggleAnomalyCategory}
           selectedKeys={anomalyCategory ? [anomalyCategory] : []}
           filterLabelFor={(label) => t('callChain.filterByCategory', { category: label })}
+          collapsible
+          defaultOpen={false}
+        />
+        <DistributionCard
+          title={t('callChain.anomalyCodes')}
+          rows={codeRows}
+          labelFor={(code) => t(`callChain.codes.${code}`, { defaultValue: code })}
+          unitKey="anomalies"
+          onSelect={toggleAnomalyCode}
+          selectedKeys={anomalyCode ? [anomalyCode] : []}
+          filterLabelFor={(label) => t('callChain.filterByIssue', { issue: label })}
           collapsible
           defaultOpen={false}
         />

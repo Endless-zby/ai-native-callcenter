@@ -622,6 +622,7 @@
     "firstModelNote": "avg {{value}}",
     "primaryIssues": "Primary issues",
     "anomalyCategories": "Anomaly categories",
+    "anomalyCodes": "Anomaly types",
     "clickToFilter": "Click a row to filter the list.",
     "filterByIssue": "Filter by {{issue}}",
     "filterByCategory": "Filter by category: {{category}}",

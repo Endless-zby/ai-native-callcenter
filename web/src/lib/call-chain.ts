@@ -24,6 +24,12 @@ export type CallChainStatsFilter = NonNullable<operations['getCallChainStats']['
 
 export type CallChainWindow = 'today' | '24h' | '7d' | '30d'
 
+/** Caller-audio findings stay selectable before the first call triggers them. */
+export const ALWAYS_LISTED_ISSUE_CODES = [
+  'CALLER_AUDIO_TOO_QUIET',
+  'CALLER_NOISE_FLOOR_HIGH',
+] as const
+
 function query(params: Record<string, string | number | boolean | string[] | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
