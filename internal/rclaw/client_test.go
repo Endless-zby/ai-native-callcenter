@@ -141,7 +141,7 @@ func TestChatRequestAndTaskReceipts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, sent, header := chatClient(t, func(*http.Request) (*http.Response, error) { return tc.reply, nil })
-			ids, conversationID, result, reason, _ := client.submit(t.Context(), testCallID, testPlatform, testRoom, testMessage)
+			ids, conversationID, result, reason, _, _ := client.submit(t.Context(), testCallID, testPlatform, testRoom, testMessage)
 			if result != "SUCCEEDED" || reason != "" || !reflect.DeepEqual(ids, tc.wantID) || conversationID == "" {
 				t.Fatalf("submit = %q %q %q %q", ids, conversationID, result, reason)
 			}
@@ -221,7 +221,7 @@ func TestChatOutcomes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client, _, _ := chatClient(t, tc.reply)
-			ids, _, result, reason, status := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+			ids, _, result, reason, status, _ := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
 			if result != tc.result || reason != tc.reason || status != tc.wantStatus {
 				t.Fatalf("submit = %q %q %q status %d, want %q %q status %d",
 					ids, result, reason, status, tc.result, tc.reason, tc.wantStatus)
@@ -242,43 +242,24 @@ func TestChatTimeoutNeverResends(t *testing.T) {
 		}
 		return nil, context.DeadlineExceeded
 	})
-	_, _, result, reason, _ := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
-	if result != "UNKNOWN" || reason != "REQUEST" || calls != 1 {
+	_, _, result, reason, _, errorDetail := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
+	if result != "UNKNOWN" || reason != "REQUEST" || calls != 1 || !strings.Contains(errorDetail, "context deadline exceeded") {
 		t.Fatalf("timeout = %s, %s, %d requests", result, reason, calls)
 	}
 }
 
-func TestTransportErrorLogsTheConcreteError(t *testing.T) {
-	var output bytes.Buffer
-	client, err := NewClient(Config{
-		BaseURL: "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
-		Log:     slog.New(slog.NewJSONHandler(&output, nil)),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestTransportErrorReturnsTheConcreteError(t *testing.T) {
 	wantErr := errors.New("dial tcp: lookup airouter.ymtcloud.com: no such host")
-	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+	client, _, _ := chatClient(t, func(*http.Request) (*http.Response, error) {
 		return nil, wantErr
 	})
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
-	_, _, result, reason, status := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage)
+	_, _, result, reason, status, errorDetail := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage)
 	if result != "UNKNOWN" || reason != "REQUEST" || status != 0 {
 		t.Fatalf("submit = %s, %s, %d", result, reason, status)
 	}
-
-	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
-	var record map[string]any
-	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &record); err != nil {
-		t.Fatalf("decode log: %v (%s)", err, output.String())
-	}
-	gotError, _ := record["error"].(string)
-	if record["msg"] != "RClaw request failed" || record["callId"] != callID.String() ||
-		record["url"] != client.endpoint || !strings.Contains(gotError, wantErr.Error()) {
-		t.Fatalf("failure log = %v", record)
-	}
-	if _, ok := record["durationMs"]; !ok {
-		t.Fatalf("failure log has no duration: %v", record)
+	if !strings.Contains(errorDetail, wantErr.Error()) {
+		t.Fatalf("error detail = %q, want it to contain %q", errorDetail, wantErr.Error())
 	}
 }
 
@@ -295,7 +276,7 @@ func TestRequestLogsTheCompleteJSONBody(t *testing.T) {
 		return jsonResponse(200, `{"id":"1","status":"created"}`), nil
 	})
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
-	if _, _, result, _, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "SUCCEEDED" {
+	if _, _, result, _, _, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "SUCCEEDED" {
 		t.Fatal("submit did not succeed")
 	}
 	var record struct {
@@ -334,7 +315,7 @@ func TestHTTPErrorLogsTheResponseBody(t *testing.T) {
 		return jsonResponse(500, `{"code":"-500","message":"上游工作流异常"}`), nil
 	})
 	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
-	if _, _, result, reason, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "UNKNOWN" || reason != "HTTP 500" {
+	if _, _, result, reason, _, _ := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage); result != "UNKNOWN" || reason != "HTTP 500" {
 		t.Fatalf("submit = %s, %s", result, reason)
 	}
 	var record struct {

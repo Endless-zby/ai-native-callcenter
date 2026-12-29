@@ -39,7 +39,7 @@ func (s *Syncer) Enqueue(callID uuid.UUID) {
 	select {
 	case s.queue <- callID:
 	default:
-		s.record(callID, 0, "SKIPPED", "QUEUE_FULL", nil, "", 0)
+		s.record(callID, 0, "SKIPPED", "QUEUE_FULL", nil, "", 0, "")
 	}
 }
 
@@ -57,12 +57,12 @@ func (s *Syncer) Run(ctx context.Context) {
 func (s *Syncer) sync(parent context.Context, callID uuid.UUID) {
 	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
-	count, result, reason, taskIDs, conversationID, httpStatus := s.deliver(ctx, callID)
-	s.record(callID, count, result, reason, taskIDs, conversationID, httpStatus)
+	count, result, reason, taskIDs, conversationID, httpStatus, errorDetail := s.deliver(ctx, callID)
+	s.record(callID, count, result, reason, taskIDs, conversationID, httpStatus, errorDetail)
 }
 
 func (s *Syncer) record(callID uuid.UUID, count int, result, reason string, taskIDs []string,
-	conversationID string, httpStatus int) {
+	conversationID string, httpStatus int, errorDetail string) {
 	level := slog.LevelWarn
 	if httpStatus == http.StatusOK {
 		level = slog.LevelInfo
@@ -76,6 +76,9 @@ func (s *Syncer) record(callID uuid.UUID, count int, result, reason string, task
 	}
 	if reason != "" {
 		attrs = append(attrs, slog.String("reason", reason))
+	}
+	if errorDetail != "" {
+		attrs = append(attrs, slog.String("error", errorDetail))
 	}
 	if len(taskIDs) > 0 {
 		attrs = append(attrs, slog.String("taskId", strings.Join(taskIDs, ", ")))
@@ -92,31 +95,31 @@ var (
 )
 
 func (s *Syncer) deliver(ctx context.Context, callID uuid.UUID) (count int, result, reason string,
-	taskIDs []string, conversationID string, httpStatus int) {
+	taskIDs []string, conversationID string, httpStatus int, errorDetail string) {
 	messages, err := s.ledger.ListWorkOrderMessagesForCall(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_WORK_ORDERS", nil, "", 0
+		return 0, "FAILED", "READ_WORK_ORDERS", nil, "", 0, ""
 	}
 	if len(messages) == 0 {
-		return 0, "SKIPPED", "NO_WORK_ORDERS", nil, "", 0
+		return 0, "SKIPPED", "NO_WORK_ORDERS", nil, "", 0, ""
 	}
 	platformID, err := s.ledger.CallPlatformID(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_PLATFORM", nil, "", 0
+		return 0, "FAILED", "READ_PLATFORM", nil, "", 0, ""
 	}
 	if platformID == nil || strings.TrimSpace(*platformID) == "" {
-		return 0, "SKIPPED", "NO_PLATFORM", nil, "", 0
+		return 0, "SKIPPED", "NO_PLATFORM", nil, "", 0, ""
 	}
 	cdr, err := s.ledger.GetCDR(ctx, callID)
 	if err != nil {
-		return 0, "FAILED", "READ_CDR", nil, "", 0
+		return 0, "FAILED", "READ_CDR", nil, "", 0, ""
 	}
 	room, body, count, reason := Prepare(cdr, messages)
 	if reason != "" {
-		return 0, "SKIPPED", reason, nil, "", 0
+		return 0, "SKIPPED", reason, nil, "", 0, ""
 	}
-	taskIDs, conversationID, result, reason, httpStatus = s.client.submit(ctx, callID, *platformID, room, body)
-	return count, result, reason, taskIDs, conversationID, httpStatus
+	taskIDs, conversationID, result, reason, httpStatus, errorDetail = s.client.submit(ctx, callID, *platformID, room, body)
+	return count, result, reason, taskIDs, conversationID, httpStatus, errorDetail
 }
 
 // Prepare resolves the room of a finished call and builds the message sent
