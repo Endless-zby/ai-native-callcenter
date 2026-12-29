@@ -74,6 +74,10 @@ const (
 type Event struct {
 	Type EventType
 
+	// A queued timeout is checked again by the driver before it changes phase.
+	isSilenceWatch bool
+	idleGeneration uint64
+
 	// Turn numbers the model turn an event belongs to (TURN_DONE,
 	// PLAYBACK_DONE, TOOL_CALL and BOT_SAID; on a BARGE_IN, the turn that was
 	// cut). A consumer sequencing an action "after the line that is
@@ -277,7 +281,8 @@ type Session struct {
 	// the stages of an AI outbound call's time to the first word.
 	ledgerCallID uuid.UUID
 
-	cfg Config
+	cfg     Config
+	silence silenceEnding
 	// quiet is the model's way of answering a tool call without asking for a
 	// turn, nil when it has none (provider.QuietToolAnswerer). Set once in New.
 	quiet provider.QuietToolAnswerer
@@ -384,7 +389,9 @@ type Session struct {
 	replayStop        func() bool
 	// turnOwedUntil is when an asked-for turn that has not started yet stops
 	// counting as the bot's floor; zero is none. See askedForATurn.
-	turnOwedUntil time.Time
+	turnOwedUntil         time.Time
+	isSilenceReplyPending bool
+	cancelledSilenceTurn  int
 	// audibleSince is when the caller started hearing the bot after the last
 	// silence, which is what the barge-in guard window is measured from. It is
 	// set by queueFrame when audio is queued on an idle leg, cleared when
@@ -1423,15 +1430,15 @@ func (s *Session) cutIn(reason provider.InterruptReason, isGuarded bool) {
 	isAudioInFlight := s.framesQueued > 0 && s.leg.Pending() > 0
 	s.mu.Unlock()
 
-	// A keypress also takes the floor from a turn that is still being made and
-	// has not spoken yet: one that is only calling a tool, or one waiting on a
-	// tool result's answer. Left running, that turn answers what came before
+	// A keypress or an explicit system cancellation also takes the floor from
+	// a turn still being made that has not spoken yet: a tool call, a tool
+	// result's answer, or a silence goodbye superseded by a new request. Left running, that turn answers what came before
 	// the key, and the keypress's own request for a reply is refused as a
 	// second response. Speech keeps the narrower gate: the provider's server
 	// detection already cancels a turn that has not spoken, and acting on a
 	// detection with nothing audible to echo would only duplicate it.
-	isKeyOverGeneration := reason == provider.InterruptReasonDTMF && isGenerating
-	if !isSpeaking && !isAudioInFlight && !isKeyOverGeneration {
+	isPreemptingGeneration := (reason == provider.InterruptReasonDTMF || reason == provider.InterruptReasonSystem) && isGenerating
+	if !isSpeaking && !isAudioInFlight && !isPreemptingGeneration {
 		if s.isHolding() && reason == provider.InterruptReasonSpeech && isGenerating {
 			// The provider no longer cancels a response on speech by itself,
 			// so a turn still being made and not yet heard is cancelled here,
@@ -1684,6 +1691,11 @@ func (s *Session) beginTurn(isSpokenLine, isLineAskedAgain bool) {
 	s.mu.Lock()
 	s.framesQueued = 0
 	s.turnSeq++
+	isCancelledSilence := s.isSilenceReplyPending
+	if isCancelledSilence {
+		s.isSilenceReplyPending = false
+		s.cancelledSilenceTurn = s.turnSeq
+	}
 	s.turnText = s.turnText[:0]
 	s.turnTextHasDeltas = false
 	s.turnToolCalls = 0
@@ -1729,6 +1741,10 @@ func (s *Session) beginTurn(isSpokenLine, isLineAskedAgain bool) {
 	s.drainGeneration++
 	s.idleGeneration++
 	s.mu.Unlock()
+	if isCancelledSilence {
+		s.MuteTurn(s.currentTurn(), "SILENCE_CANCELLED")
+		s.cutIn(provider.InterruptReasonSystem, false)
+	}
 }
 
 // responseSoFar is what a response had done by the moment one of its events
@@ -2067,7 +2083,8 @@ func (s *Session) awaitCallerOrDeadAir(generation uint64) (playbackMarker, bool,
 		// The application is about to prompt a caller whose last turn the
 		// engine never answered: that wait is not latency.
 		words, isUnanswered := s.stepIn(turnUnansweredNoInput)
-		s.emit(Event{Type: EventTypeNoInput, IsCallerUnanswered: isUnanswered, Text: words})
+		s.emit(Event{Type: EventTypeNoInput, IsCallerUnanswered: isUnanswered, Text: words,
+			isSilenceWatch: true, idleGeneration: generation})
 		return playbackMarker{}, false, true
 	}
 	return playbackMarker{}, false, false
