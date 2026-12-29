@@ -98,7 +98,7 @@ func TestServiceImportsLogsIncrementally(t *testing.T) {
 	}
 	store := newFakeChainStore()
 	ledger := &fakeChainLedger{cdrs: map[uuid.UUID]CDR{callID: cdr}}
-	svc := NewService(store, ledger, dir, time.Hour, time.Second,
+	svc := NewService(store, ledger, dir, "", time.Hour, time.Second,
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	svc.now = func() time.Time { return base.Add(time.Hour) }
 
@@ -150,7 +150,7 @@ func TestServiceRebuildsTheLookbackWhenTheRuleVersionChanges(t *testing.T) {
 		},
 	}}
 	store.states[stateCDR] = base.Add(time.Hour).Format(time.RFC3339Nano)
-	svc := NewService(store, ledger, "", time.Hour, time.Second,
+	svc := NewService(store, ledger, "", "", time.Hour, time.Second,
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	svc.now = func() time.Time { return base.Add(time.Hour) }
 
@@ -191,7 +191,7 @@ func TestServiceReparsesRecentLogsWhenTheRuleVersionChanges(t *testing.T) {
 			HangupCause: "NORMAL_CLEARING", TotalSec: 30,
 		},
 	}}
-	svc := NewService(store, ledger, dir, time.Hour, time.Second,
+	svc := NewService(store, ledger, dir, "", time.Hour, time.Second,
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	svc.now = func() time.Time { return base.Add(time.Hour) }
 
@@ -230,7 +230,7 @@ func TestServicePersistsPostCallStageForWarningsAfterTheCall(t *testing.T) {
 			HangupCause: "NORMAL_CLEARING", TotalSec: 30,
 		},
 	}}
-	svc := NewService(store, ledger, "", time.Hour, time.Second,
+	svc := NewService(store, ledger, "", "", time.Hour, time.Second,
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	svc.now = func() time.Time { return base.Add(time.Hour) }
 

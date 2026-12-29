@@ -526,7 +526,7 @@ func run() error {
 	callChain := st.CallChain()
 	callChainPortFlow := callchain.NewPortTrace(cfg.CallChainTraceURL)
 	if cfg.CallChainEnabled {
-		importer := callchain.NewService(callChain, callChain, cfg.LogDir,
+		importer := callchain.NewService(callChain, callChain, cfg.LogDir, cfg.RecordingDir,
 			cfg.CallChainLookback, cfg.CallChainInterval, slog.Default())
 		go importer.Run(ctx)
 	}

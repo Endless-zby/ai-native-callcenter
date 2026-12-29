@@ -93,7 +93,11 @@ them.
   the -40 dBFS VAD boundary, at least 200 ms). `callerNoiseFloorDb`: the median
   RMS level (dBFS) of the caller's non-voiced uplink frames (at least 1 s).
   Both are measured on the existing uplink frames without changing audio, and
-  written as one `caller audio level` log line at call teardown.
+  written as one `caller audio level` log line at call teardown. On the first
+  importer cycle of a recording-backed deployment the importer backfills
+  calls of the lookback window that lack the measurement, reading channel 0
+  of their FS recording and writing the same `CALLER_AUDIO_LEVEL` event once
+  (state marker `caller_audio_backfill`); the call path is untouched.
 - `transferAttempted`: a transfer tool or a queue join. `humanAnswered`: a
   queue bridge or a CDR talk time above zero.
 - `HangupParty` is `CALLER` for a queue abandonment, `AI` for an AI leg's final

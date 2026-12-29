@@ -98,6 +98,42 @@ func (s *CallChainStore) IngestEvents(ctx context.Context, events []callchain.Ev
 	return nil
 }
 
+// CallerAudioBackfillCandidates lists calls in the lookback window that have
+// a readable FS recording and no caller-audio measurement yet. Old recordings
+// keep the caller on channel 0, so the importer derives the same metrics the
+// live uplink meter logs.
+func (s *CallChainStore) CallerAudioBackfillCandidates(ctx context.Context, since time.Time) ([]callchain.CallerAudioCandidate, error) {
+	rows, err := s.store.Pool.Query(ctx, `SELECT s.call_id, COALESCE(s.ended_at, s.started_at), r.object_key
+		FROM call_chain_summary s
+		JOIN LATERAL (
+			SELECT object_key FROM recordings rec
+			WHERE rec.call_id = s.call_id AND rec.deleted_at IS NULL AND rec.backend = 'FS'
+			ORDER BY rec.created_at DESC LIMIT 1
+		) r ON true
+		WHERE s.started_at >= $1
+		  AND (s.flow_id IS NOT NULL OR s.bot_sec > 0)
+		  AND s.caller_speech_level_db IS NULL
+		  AND s.caller_noise_floor_db IS NULL
+		  AND NOT EXISTS (
+			SELECT 1 FROM call_chain_events e
+			WHERE e.call_id = s.call_id AND e.event_code = 'CALLER_AUDIO_LEVEL'
+		  )
+		ORDER BY s.started_at`, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []callchain.CallerAudioCandidate
+	for rows.Next() {
+		var candidate callchain.CallerAudioCandidate
+		if err := rows.Scan(&candidate.CallID, &candidate.OccurredAt, &candidate.RecordingKey); err != nil {
+			return nil, err
+		}
+		out = append(out, candidate)
+	}
+	return out, rows.Err()
+}
+
 func (s *CallChainStore) LoadEvents(ctx context.Context, callID uuid.UUID) ([]callchain.Event, error) {
 	rows, err := s.store.Pool.Query(ctx, `SELECT call_id, event_key, occurred_at, stage,
 		event_code, source, actor, source_role, target_role, transport, protocol, status,
