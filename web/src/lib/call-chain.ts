@@ -40,8 +40,10 @@ function query(params: Record<string, string | number | boolean | string[] | und
 }
 
 /** From/to in RFC3339. "Today" is local midnight to the next local midnight. */
-export function callChainWindowRange(window: CallChainWindow): { from: string; to: string } {
-  const now = new Date()
+export function callChainWindowRange(
+  window: CallChainWindow,
+  now: Date = new Date(),
+): { from: string; to: string } {
   if (window === 'today') {
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
     const end = new Date(start)
