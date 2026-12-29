@@ -61,7 +61,7 @@ const (
 	SlowestFirstModel = "FIRST_MODEL"
 	SlowestQueueWait  = "QUEUE_WAIT"
 
-	RuleVersion = "18"
+	RuleVersion = "19"
 )
 
 // Anomaly codes. These are stable API values; do not rename one after it has
@@ -142,12 +142,12 @@ var catalog = map[string]Definition{
 		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "HIGH", RuleVersion: RuleVersion,
 	},
 	CodeCallerAudioTooQuiet: {
-		Code: CodeCallerAudioTooQuiet, Title: "话机声音太小，ai听不到",
+		Code: CodeCallerAudioTooQuiet, Title: "话机声音太小，ai可能听不到",
 		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityWarn,
 		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "MEDIUM", RuleVersion: RuleVersion,
 	},
 	CodeCallerNoiseFloorHigh: {
-		Code: CodeCallerNoiseFloorHigh, Title: "客户上行持续存在底噪",
+		Code: CodeCallerNoiseFloorHigh, Title: "通话有噪音",
 		Category: "MEDIA", Stage: StageMedia, Source: "AICC", Severity: SeverityWarn,
 		UserImpact: ImpactDegraded, ProblemDomain: DomainMediaPath, Confidence: "MEDIUM", RuleVersion: RuleVersion,
 	},
