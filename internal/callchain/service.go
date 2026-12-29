@@ -32,16 +32,17 @@ const (
 // summary row per call. It is safe for more than one cycle to see the same log
 // line or CDR: event keys and summary upserts are idempotent.
 type Service struct {
-	store    Store
-	ledger   CDRLedger
-	logDir   string
-	lookback time.Duration
-	interval time.Duration
-	log      *slog.Logger
-	now      func() time.Time
+	store        Store
+	ledger       CDRLedger
+	logDir       string
+	recordingDir string
+	lookback     time.Duration
+	interval     time.Duration
+	log          *slog.Logger
+	now          func() time.Time
 }
 
-func NewService(store Store, ledger CDRLedger, logDir string, lookback, interval time.Duration, log *slog.Logger) *Service {
+func NewService(store Store, ledger CDRLedger, logDir, recordingDir string, lookback, interval time.Duration, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -52,7 +53,7 @@ func NewService(store Store, ledger CDRLedger, logDir string, lookback, interval
 		lookback = 7 * 24 * time.Hour
 	}
 	return &Service{
-		store: store, ledger: ledger, logDir: logDir,
+		store: store, ledger: ledger, logDir: logDir, recordingDir: recordingDir,
 		lookback: lookback, interval: interval, log: log,
 		now: func() time.Time { return time.Now().UTC() },
 	}
@@ -124,6 +125,7 @@ func (s *Service) cycle(ctx context.Context) {
 			}
 		}
 	}
+	s.maybeBackfillCallerAudio(ctx)
 }
 
 func (s *Service) ruleVersionChanged(ctx context.Context) bool {

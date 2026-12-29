@@ -322,3 +322,18 @@ type CDRLedger interface {
 	CallChainCDRIDsSince(ctx context.Context, from, to time.Time) ([]uuid.UUID, error)
 	CallChainQueueEvents(ctx context.Context, callID uuid.UUID) ([]QueueEvent, error)
 }
+
+// CallerAudioCandidate is one stored call whose recording can supply the
+// caller-audio metrics that live calls log from their uplink frames.
+type CallerAudioCandidate struct {
+	CallID       uuid.UUID
+	OccurredAt   time.Time
+	RecordingKey string
+}
+
+// callerAudioBackfillStore is the optional store capability used once per
+// recording-backed deployment to backfill calls recorded before audio levels
+// were logged.
+type callerAudioBackfillStore interface {
+	CallerAudioBackfillCandidates(ctx context.Context, since time.Time) ([]CallerAudioCandidate, error)
+}
