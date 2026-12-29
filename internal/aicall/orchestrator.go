@@ -950,6 +950,7 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 					// A wait line is the application's words, not a claim
 					// of the model's ("let me check" is what it says).
 					if !event.IsAside {
+						session.silenceReminders.observeBot(event.Turn, event.Text)
 						found := claims.onBotSaid(event.Turn, event.Text)
 						reportClaims(event.Turn, found)
 						// The words an owed closing line is held against.
@@ -1909,28 +1910,26 @@ func (o *Orchestrator) handleDeadAir(session *Session, runtime *flow.Runtime,
 		return
 	}
 
-	// A model that closed the conversation in words and never called hangup
-	// (#147) is waiting here too, and "repeat the current question" made it
-	// re-ask a question it had already filed. So the cue says which way to
-	// go: a closed conversation is ended with the tool, silently.
-	cue := "(The caller has been silent. If your last turn closed the conversation " +
-		"(a goodbye or a closing line), call hangup now without saying anything. " +
-		"Otherwise gently check that they are still there and briefly repeat the current question.)"
-	if runtime.Engine().Lang() == flow.LangZH {
-		cue = "（来电者一直没有说话。如果你上一轮已经结束了对话（道别或说了结束语），请立即调用 hangup，不要再说话。" +
-			"否则请温和地确认对方是否还在线，并简短重复当前的问题。）"
-	}
+	var cue string
 	switch {
 	case moved != "" && runtime.Engine().IsTerminal():
 		// The flow has decided the conversation is over; the model's next words
 		// are the goodbye, not another prompt.
 		cue = goodbyeCue(runtime.Engine().Lang(), true)
-	case isAnythingElse && moved == "":
-		// The last thing the caller heard was an answer, not a question, and
-		// "repeat the current question" had the answer said again (#555).
-		log.Info("dead air after the answer of a refused hangup; asking only whether anything else is needed",
-			"node", runtime.Engine().NodeID())
-		cue = anythingElseCue(runtime.Engine().Lang())
+	default:
+		// Read the count the flow already owns. Selection cannot add a
+		// silence, reset it, alter a timer or override a closing decision.
+		count, _ := runtime.Engine().Slot("noInput.count")
+		noInputCount, _ := count.(int)
+		reminder := session.silenceReminders.next(runtime.Engine().Lang(), noInputCount, isAnythingElse && moved == "")
+		cue = silenceReminderCue(runtime.Engine().Lang(), reminder.line)
+		if isAnythingElse && moved == "" {
+			log.Info("dead air after the answer of a refused hangup; asking only whether anything else is needed",
+				"node", runtime.Engine().NodeID())
+			cue = anythingElseCue(runtime.Engine().Lang()) + "\n" + cue
+		}
+		log.Info("silence reminder selected", "node", runtime.Engine().NodeID(),
+			"count", noInputCount, "scene", reminder.scene, "variant", reminder.variant)
 	}
 	if err := session.SendCue(cue); err != nil {
 		log.Warn("could not prompt a silent caller", "error", err)

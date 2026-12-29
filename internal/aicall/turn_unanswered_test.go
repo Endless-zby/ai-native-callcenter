@@ -670,8 +670,9 @@ func TestThreeDroppedTurnsWithNoTranscriptEndTheCallAsNoInput(t *testing.T) {
 	}
 	// The first two dead airs send the re-engagement cue; the third moves the
 	// flow to the closing target and its announce is the line, with no cue.
-	if len(cues) != 2 || !strings.Contains(cues[0], "still there") || cues[0] != cues[1] {
-		t.Errorf("cues = %q, want the same re-engagement cue twice", cues)
+	if len(cues) != 2 || !strings.Contains(cues[0], silentCueMarker) ||
+		!strings.Contains(cues[1], silentCueMarker) || cues[0] == cues[1] {
+		t.Errorf("cues = %q, want two different reminders before the original closing", cues)
 	}
 	if len(lines) != 1 || lines[0] != "Sorry to have bothered you, goodbye." {
 		t.Errorf("lines = %q, want the closing announce once", lines)

@@ -52,7 +52,7 @@ func TestADeadAirAfterARefusedStatementGetsTheAnythingElseCueOnce(t *testing.T) 
 
 			h.answerAndHangUp(lang, false, goodbyeHangup)
 			h.awaitSends(t, "SendToolResultQuietly,SendUserText")
-			if got := h.model.recordedUserText()[0]; got != anythingElseCue(lang) {
+			if got := h.model.recordedUserText()[0]; !strings.HasPrefix(got, anythingElseCue(lang)) {
 				t.Errorf("cue = %q, want the anything-else cue", got)
 			}
 			// The cue is sent after the flow was told, so the count is settled.
@@ -86,7 +86,7 @@ func TestADeadAirAfterARefusedStatementGetsTheAnythingElseCueOnce(t *testing.T) 
 
 // (b) The answer ended in a question and the caller stays silent: the
 // refusal goes quietly and the dead air gets the silent-caller cue, which
-// repeats the question the caller was asked.
+// uses a varied reminder rather than repeating the business question.
 func TestADeadAirAfterARefusedQuestionGetsTheSilentCallerCue(t *testing.T) {
 	for _, lang := range []string{"en", "zh"} {
 		t.Run(lang, func(t *testing.T) {
@@ -183,7 +183,7 @@ func TestTheReplyToTheAnythingElseCueIsJudgedAndNotCountedTowardsTheWall(t *test
 	// The silence the session would report; drive handles it after the
 	// response's end, which it is still handling or has handled.
 	h.session.emit(Event{Type: EventTypeNoInput})
-	if got := h.awaitUserTexts(t, 1)[0]; got != anythingElseCue("en") {
+	if got := h.awaitUserTexts(t, 1)[0]; !strings.HasPrefix(got, anythingElseCue("en")) {
 		t.Fatalf("cue = %q, want the anything-else cue", got)
 	}
 
