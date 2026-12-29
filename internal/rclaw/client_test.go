@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -244,6 +245,40 @@ func TestChatTimeoutNeverResends(t *testing.T) {
 	_, _, result, reason, _ := client.submit(t.Context(), uuid.New(), testPlatform, testRoom, testMessage)
 	if result != "UNKNOWN" || reason != "REQUEST" || calls != 1 {
 		t.Fatalf("timeout = %s, %s, %d requests", result, reason, calls)
+	}
+}
+
+func TestTransportErrorLogsTheConcreteError(t *testing.T) {
+	var output bytes.Buffer
+	client, err := NewClient(Config{
+		BaseURL: "https://airouter.ymtcloud.com/hotelAi/dify/hotel/v2/chat-messages",
+		Log:     slog.New(slog.NewJSONHandler(&output, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantErr := errors.New("dial tcp: lookup airouter.ymtcloud.com: no such host")
+	client.http.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		return nil, wantErr
+	})
+	callID := uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d")
+	_, _, result, reason, status := client.submit(t.Context(), callID, testPlatform, testRoom, testMessage)
+	if result != "UNKNOWN" || reason != "REQUEST" || status != 0 {
+		t.Fatalf("submit = %s, %s, %d", result, reason, status)
+	}
+
+	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+	var record map[string]any
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &record); err != nil {
+		t.Fatalf("decode log: %v (%s)", err, output.String())
+	}
+	gotError, _ := record["error"].(string)
+	if record["msg"] != "RClaw request failed" || record["callId"] != callID.String() ||
+		record["url"] != client.endpoint || !strings.Contains(gotError, wantErr.Error()) {
+		t.Fatalf("failure log = %v", record)
+	}
+	if _, ok := record["durationMs"]; !ok {
+		t.Fatalf("failure log has no duration: %v", record)
 	}
 }
 

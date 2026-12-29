@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -283,8 +284,16 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		slog.String("url", c.endpoint),
 		slog.Any("body", json.RawMessage(body)),
 	)
+	started := time.Now()
 	resp, err := c.http.Do(req)
 	if err != nil {
+		c.log.Warn("RClaw request failed",
+			slog.String("callId", callID.String()),
+			slog.String("method", http.MethodPost),
+			slog.String("url", c.endpoint),
+			slog.Int64("durationMs", time.Since(started).Milliseconds()),
+			slog.String("error", err.Error()),
+		)
 		return nil, "", "UNKNOWN", "REQUEST", 0
 	}
 	defer resp.Body.Close()
