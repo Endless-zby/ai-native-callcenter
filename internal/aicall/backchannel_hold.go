@@ -209,6 +209,10 @@ func (b *backchannelState) remove(u *utterance) {
 // onSpeechStarted handles the provider reporting that the caller started to
 // speak.
 func (s *Session) onSpeechStarted(itemID string) {
+	if s.silence.onSpeech() {
+		// A silence ending is provisional even at the tail of its goodbye.
+		s.stopSilenceReply()
+	}
 	// First: a barge-in flushes the audio the utterance's start is dated by.
 	s.noteCallerStarted(itemID)
 	if !s.isHolding() {
@@ -331,6 +335,7 @@ func (s *Session) actOnStop(u *utterance) {
 
 // onSpeechStopped handles the provider reporting the end of an utterance.
 func (s *Session) onSpeechStopped(itemID string) {
+	s.silence.onStopped()
 	// Measured on arrival, before any hold or cap can delay the turn timer.
 	s.recordSpeechEndLag()
 	s.noteCallerStopped(itemID)
@@ -389,6 +394,10 @@ func (s *Session) onInputTranscript(event provider.Event) {
 		// the turn timer (#448's cue), not the flow, not the dead-air watch.
 		s.emit(Event{Type: EventTypeCustomerSaid, Text: event.Text, IsFinal: true, IsBackchannel: true})
 		return
+	}
+	s.silence.onWords(s.cfg.Session.Language, event.Text)
+	if strings.TrimSpace(event.Text) != "" {
+		s.cancelDeadAirWatch()
 	}
 	s.mu.Lock()
 	s.timer.onCallerWords(event.Text)

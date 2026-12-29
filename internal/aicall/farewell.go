@@ -120,6 +120,9 @@ func (w *farewellWatch) onAudioPlayed() { w.isCallerHeard = false }
 func (o *Orchestrator) checkOwnFarewell(fw *farewellWatch, claims *claimWatch, isOwed, isLimitWaiting bool,
 	session *Session, runtime *flow.Runtime, actions *callActions, log *slog.Logger) bool {
 
+	if session.silence.active() {
+		return false
+	}
 	turn := claims.farewellPlayedInFull()
 	if turn == 0 || turn == fw.countedTurn {
 		return false

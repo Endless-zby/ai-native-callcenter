@@ -815,6 +815,7 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 	// while it was being made reports no audio (the flush emptied the queue),
 	// yet it spoke: closeToolBatch needs to know.
 	var bargedTurn int
+	var cancelledSilenceThrough int
 	// guard is the answer guard of #484 (answer_guard.go), with the count of
 	// the hangups it has no words to judge (#553, wordless_hangup.go). A
 	// wordless hangup still waiting for the caller's words when the call ends
@@ -838,6 +839,9 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 			continue
 
 		case <-limitDue:
+			// A recoverable silence ending must not consume the hard limit and
+			// then let a later request keep the call alive past it.
+			session.silence.lock()
 			if actions.isSettlingHandover() {
 				// The caller is being put through, unconfirmed: the handover
 				// decides the ending. Looked at again later, in case it never
@@ -872,6 +876,10 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 			if !ok {
 				return
 			}
+			if event.Turn > 0 && (event.Turn <= cancelledSilenceThrough || session.isCancelledSilenceTurn(event.Turn)) {
+				// Late events from the cancelled goodbye must not close or steer the restored call.
+				continue
+			}
 			switch event.Type {
 			case EventTypeCustomerSaid:
 				if event.IsFinal && event.IsBackchannel {
@@ -882,6 +890,21 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 					recorder.say(store.SpeakerCustomer, event.Text)
 				} else if event.IsFinal {
 					recorder.say(store.SpeakerCustomer, event.Text)
+					isRecovered := false
+					if silenceNeedsReply(runtime.Engine().Lang(), event.Text) {
+						cutThrough := session.currentTurn()
+						// The transcript may have been queued just before the silence move.
+						session.silence.onWords(runtime.Engine().Lang(), event.Text)
+						isRecovered = o.recoverSilenceEnding(session, runtime, actions, log)
+						if isRecovered {
+							cancelledSilenceThrough = cutThrough
+						}
+					}
+					if isRecovered {
+						fw = farewellWatch{}
+						claims.consumeFarewell()
+						wall.crossedInTurn = 0
+					}
 					moved, line := runtime.OnCallerSpoke(event.Text)
 					if moved != "" {
 						// The provider may already be answering under the old
@@ -895,6 +918,11 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 							if err := session.Speak(line, runtime.Engine().IsTerminal()); err != nil {
 								log.Warn("could not say caller-triggered phase line", "node", moved, "error", err)
 							}
+						}
+					}
+					if isRecovered && moved == "" {
+						if err := session.SendCue(silenceRecoveryCue(runtime.Engine().Lang())); err != nil {
+							log.Warn("could not resume the caller after silence", "error", err)
 						}
 					}
 					fw.onCallerSpoke()
@@ -951,6 +979,10 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 				o.answerToolCall(ctx, event, &batch, &guard, session, runtime, actions, recorder, log)
 
 			case EventTypeNoInput:
+				if event.isSilenceWatch && !session.isCurrentIdle(event.idleGeneration) {
+					log.Info("ignored a stale queued silence timeout")
+					continue
+				}
 				if actions.isSettlingHandover() {
 					// The caller was told they are being put through and
 					// hears nothing until the switch settles it.
@@ -1009,7 +1041,9 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 
 			case EventTypeBargeIn:
 				bargedTurn = event.Turn
-				actions.onBargeIn(event)
+				if !session.silence.active() {
+					actions.onBargeIn(event)
+				}
 				claims.onBargeIn(event.Turn)
 				fw.due = nil
 				guard.onCallerActed()
@@ -1767,6 +1801,11 @@ func (o *Orchestrator) armTheEnding(moved string, session *Session,
 	}
 	log.Info("flow reached a terminal phase; the call ends after the closing line",
 		"node", moved)
+	if session.silence.active() {
+		ticket := session.silence.ticket()
+		actions.arm(context.Background(), func() { actions.finishSilenceEnding(ticket) })
+		return
+	}
 	// The flow concluding the call is containment, exactly like the
 	// hangup tool concluding it — the ledger must not tell them apart.
 	if actions.recorder != nil {
@@ -1834,7 +1873,12 @@ func (o *Orchestrator) handleDeadAir(session *Session, runtime *flow.Runtime,
 		return
 	}
 
+	from := runtime.Engine().NodeID()
+	canRecover := !runtime.Engine().IsTerminal() && !actions.isArmed() && !actions.isEndingDecided()
 	moved := runtime.OnNoInput()
+	if canRecover && moved != "" && runtime.Engine().IsTerminal() {
+		session.silence.begin(from)
+	}
 	// A move that carried words of its own has already asked for the next
 	// turn, and those words are the flow's answer to the silence. The cue is
 	// sent only when no line was: asking for both is two turns at once — one
