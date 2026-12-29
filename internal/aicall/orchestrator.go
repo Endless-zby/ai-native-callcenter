@@ -915,7 +915,7 @@ func (o *Orchestrator) drive(ctx context.Context, session *Session,
 						}
 					}
 					if isRecovered && moved == "" {
-						if err := session.SendCue(silenceRecoveryCue(runtime.Engine().Lang())); err != nil {
+						if err := session.SendCue(silenceRecoveryCue(runtime.Engine().Lang(), event.Text)); err != nil {
 							log.Warn("could not resume the caller after silence", "error", err)
 						}
 					}
