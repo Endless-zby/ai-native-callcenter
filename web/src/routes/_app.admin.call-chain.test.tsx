@@ -215,6 +215,23 @@ describe('call-chain overview', () => {
     expect(screen.getAllByText('50% · 1 call').length).toBeGreaterThan(0)
   })
 
+  it('refetches the list and statistics when Refresh is clicked', async () => {
+    const app = renderApp('/admin/call-chain', backend())
+    await screen.findByText(callId)
+    const count = (pathname: string) => app.backend.requests.filter((request) => {
+      return new URL(request.path, 'http://x').pathname === pathname
+    }).length
+    const listBefore = count('/call-chain')
+    const statsBefore = count('/call-chain/stats')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+
+    await waitFor(() => {
+      expect(count('/call-chain')).toBeGreaterThan(listBefore)
+      expect(count('/call-chain/stats')).toBeGreaterThan(statsBefore)
+    })
+  })
+
   it('lists error, post-call error and warning call shares from statistics', async () => {
     const postCallStats: CallChainStats = {
       ...stats,

@@ -634,6 +634,8 @@
       "error": "错误：{{n}}",
       "warn": "告警：{{n}}"
     },
+    "refreshing": "刷新中",
+    "updatedAt": "更新于 {{time}}",
     "exporting": "正在导出…",
     "exportCsv": "导出 CSV",
     "csv": {

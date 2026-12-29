@@ -639,6 +639,8 @@
       "error": "Errors: {{n}}",
       "warn": "Warnings: {{n}}"
     },
+    "refreshing": "Refreshing",
+    "updatedAt": "Updated {{time}}",
     "exporting": "Exporting…",
     "exportCsv": "Export CSV",
     "csv": {

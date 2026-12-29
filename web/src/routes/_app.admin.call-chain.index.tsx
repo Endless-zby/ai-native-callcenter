@@ -1,5 +1,4 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw } from 'lucide-react'
@@ -15,13 +14,14 @@ import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/c
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
-  CALL_CHAIN_KEY, callChainWindowRange, distributionRows, formatMs,
+  callChainWindowRange, distributionRows, formatMs,
   callChainApi, useCallChainList, useCallChainStats,
   type CallChainFilter, type CallChainStatsFilter, type CallChainSummary, type CallChainWindow,
 } from '@/lib/call-chain'
 import { describeError } from '@/lib/errors'
 import { requireRole } from '@/lib/guards'
 import { formatDuration } from '@/lib/ledger'
+import { cn } from '@/lib/utils'
 
 /** One diagnosis per call, filterable, newest first. */
 export const Route = createFileRoute('/_app/admin/call-chain/')({
@@ -30,13 +30,13 @@ export const Route = createFileRoute('/_app/admin/call-chain/')({
 })
 
 const PAGE_SIZE = 50
+const MIN_REFRESH_MS = 500
 const WINDOWS: CallChainWindow[] = ['today', '24h', '7d', '30d']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function CallChainList() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const [window, setWindow] = useState<CallChainWindow>('today')
   const [verdict, setVerdict] = useState('')
   const [issues, setIssues] = useState<string[]>([])
@@ -49,8 +49,10 @@ function CallChainList() {
   const [page, setPage] = useState(0)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<unknown>(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [rangeNow, setRangeNow] = useState(() => new Date())
   const listRef = useRef<HTMLDivElement>(null)
-  const { from, to } = useMemo(() => callChainWindowRange(window), [window])
+  const { from, to } = useMemo(() => callChainWindowRange(window, rangeNow), [window, rangeNow])
   const searchText = search.trim()
 
   const statsFilter = useMemo<CallChainStatsFilter>(() => {
@@ -133,7 +135,35 @@ function CallChainList() {
   const timeFormat = new Intl.DateTimeFormat(i18n.language, {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
   })
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: CALL_CHAIN_KEY })
+  const updatedFormat = new Intl.DateTimeFormat(i18n.language, {
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  })
+  const refreshing = isRefreshing || list.isFetching || stats.isFetching || facetStats.isFetching
+  const updatedAt = list.dataUpdatedAt > 0 && stats.dataUpdatedAt > 0
+    ? Math.min(list.dataUpdatedAt, stats.dataUpdatedAt)
+    : 0
+  const refresh = async () => {
+    const nextNow = new Date()
+    const nextRange = callChainWindowRange(window, nextNow)
+    const rangeChanged = nextRange.from !== from || nextRange.to !== to
+    setIsRefreshing(true)
+    if (rangeChanged) setRangeNow(nextNow)
+    try {
+      await Promise.all([
+        // A moved window fetches under its new keys on render; the live keys
+        // otherwise need an explicit refetch. A fast answer would flash by
+        // unseen, so the refreshing state lasts at least MIN_REFRESH_MS.
+        ...(rangeChanged ? [] : [
+          list.refetch({ cancelRefetch: false }),
+          stats.refetch({ cancelRefetch: false }),
+          facetStats.refetch({ cancelRefetch: false }),
+        ]),
+        new Promise((resolve) => setTimeout(resolve, MIN_REFRESH_MS)),
+      ])
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
 
   const exportCsv = async () => {
     setExporting(true)
@@ -359,10 +389,29 @@ function CallChainList() {
           onChange={(event) => changeSearch(event.target.value)}
           aria-label={t('callChain.searchPlaceholder')}
         />
-        <Button size="sm" variant="ghost" onClick={refresh}>
-          <RefreshCw className="size-4" />
-          {t('common.refresh')}
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={refreshing}
+          aria-busy={refreshing}
+          onClick={() => void refresh()}
+        >
+          <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
+          {/* Both labels share one cell so the button keeps its width. */}
+          <span className="grid justify-items-center">
+            <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+              {t(refreshing ? 'common.refresh' : 'callChain.refreshing')}
+            </span>
+            <span className="col-start-1 row-start-1">
+              {t(refreshing ? 'callChain.refreshing' : 'common.refresh')}
+            </span>
+          </span>
         </Button>
+        {updatedAt > 0 && !list.isError && !stats.isError && (
+          <span className="text-xs whitespace-nowrap tabular text-muted-foreground">
+            {t('callChain.updatedAt', { time: updatedFormat.format(updatedAt) })}
+          </span>
+        )}
         <Button
           size="sm"
           variant="ghost"
