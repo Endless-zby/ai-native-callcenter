@@ -12,8 +12,8 @@ SELECT EXISTS (SELECT 1 FROM call_chain_monitor_tasks WHERE id = $1);
 -- name: InsertCallChainMonitorTask :one
 INSERT INTO call_chain_monitor_tasks (
     id, name, is_enabled, status, scan_interval_sec, channels, sms_recipients,
-    dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    dsh_recipients, dsh_notification, last_scanned_at, scan_cursor_at, anomaly_codes)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: UpdateCallChainMonitorTask :one
@@ -21,6 +21,7 @@ UPDATE call_chain_monitor_tasks
 SET name = $2, is_enabled = $3, status = $4, scan_interval_sec = $5,
     channels = $6, sms_recipients = $7, dsh_recipients = $8,
     dsh_notification = $9, last_scanned_at = $10, scan_cursor_at = $11,
+    anomaly_codes = $12,
     revision = revision + 1, updated_at = now()
 WHERE id = $1
 RETURNING *;
@@ -97,7 +98,8 @@ SET status = CASE WHEN is_retry_cancelled AND sqlc.arg(status)::text = 'PENDING'
 WHERE id = sqlc.arg(id) AND attempts = sqlc.arg(attempts) AND status = 'SENDING';
 
 -- name: ListCallChainMonitorAnomaliesForTask :many
-SELECT s.call_id, s.from_number, s.to_number, a.code, a.severity, a.title, a.summary, a.occurred_at
+SELECT s.call_id, s.from_number, s.to_number, a.code, a.severity, a.title, a.summary, a.occurred_at,
+       COALESCE(s.started_at, a.occurred_at) AS call_started_at
 FROM call_chain_summary AS s
 JOIN call_chain_anomalies AS a ON a.call_id = s.call_id
 WHERE s.updated_at > sqlc.arg(from_at) AND s.updated_at <= sqlc.arg(to_at)

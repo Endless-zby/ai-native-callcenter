@@ -32,8 +32,8 @@ func TestCallChainMonitorScanIsIncrementalAndDurable(t *testing.T) {
 	cursorTo := scanAt.Add(-30 * time.Second)
 	callID := uuid.New()
 	if _, err := db.ExecContext(ctx, `INSERT INTO call_chain_summary
-		(call_id, from_number, to_number, updated_at) VALUES ($1, '2123', '8003', $2)`,
-		callID, scanAt.Add(-2*time.Minute)); err != nil {
+		(call_id, from_number, to_number, started_at, updated_at) VALUES ($1, '2123', '8003', $2, $3)`,
+		callID, scanAt.Add(-3*time.Minute), scanAt.Add(-2*time.Minute)); err != nil {
 		t.Fatalf("insert summary: %v", err)
 	}
 	insertAnomaly := func(code, severity string, occurredAt time.Time) {
@@ -86,7 +86,8 @@ func TestCallChainMonitorScanIsIncrementalAndDurable(t *testing.T) {
 		t.Fatalf("first scan: %v", err)
 	}
 	if len(captured) != 1 || captured[0].Code != "SIP_UPSTREAM_FAILURE" ||
-		captured[0].FromNumber != "2123" || captured[0].ToNumber != "8003" {
+		captured[0].FromNumber != "2123" || captured[0].ToNumber != "8003" ||
+		!captured[0].CallStartedAt.Equal(scanAt.Add(-3*time.Minute)) {
 		t.Fatalf("first scan findings = %+v", captured)
 	}
 	if scanned.LastScannedAt == nil || !scanned.LastScannedAt.Equal(scanAt) ||
@@ -185,5 +186,39 @@ func TestCallChainMonitorScanIsIncrementalAndDurable(t *testing.T) {
 	if err != nil || len(dshOnly.SMSRecipients) != 0 || len(dshOnly.DSHRecipients) != 1 ||
 		dshOnly.Channels[0] != callchainmonitor.ChannelDSHWorkbench {
 		t.Fatalf("DSH-only monitor = %+v, %v", dshOnly, err)
+	}
+
+	filteredCall := uuid.New()
+	if _, err := db.ExecContext(ctx, `INSERT INTO call_chain_summary
+		(call_id, from_number, to_number, updated_at) VALUES ($1, '2123', '8003', $2)`,
+		filteredCall, scanAt.Add(4*time.Minute)); err != nil {
+		t.Fatalf("insert filtered summary: %v", err)
+	}
+	for _, code := range []string{"SIP_UPSTREAM_FAILURE", "CALLER_AUDIO_TOO_QUIET"} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO call_chain_anomalies
+			(call_id, code, category, stage, source, severity, user_impact, occurred_at, title, summary)
+			VALUES ($1, $2, 'SIP', 'HANGUP', 'FS', 'ERROR', 'OUTAGE', $3, $2, 'test reason')`,
+			filteredCall, code, scanAt.Add(4*time.Minute)); err != nil {
+			t.Fatalf("insert filtered anomaly %s: %v", code, err)
+		}
+	}
+	filtered, err := st.CallChainMonitors().Create(ctx, callchainmonitor.Task{
+		ID: uuid.New(), Name: "Quiet callers only",
+		Channels:      []callchainmonitor.Channel{callchainmonitor.ChannelSMS},
+		AnomalyCodes:  []string{"CALLER_AUDIO_TOO_QUIET"},
+		SMSRecipients: []string{"13800138000"}, ScanIntervalSec: 60,
+		IsEnabled: true, Status: callchainmonitor.StatusActive,
+		LastScannedAt: &cursorStart, ScanCursorAt: &cursorStart,
+	})
+	if err != nil {
+		t.Fatalf("create filtered monitor: %v", err)
+	}
+	captured = nil
+	_, err = st.CallChainMonitors().Scan(ctx, filtered, scanAt.Add(5*time.Minute), scanAt.Add(4*time.Minute+30*time.Second), build)
+	if err != nil {
+		t.Fatalf("filtered scan: %v", err)
+	}
+	if len(captured) != 1 || captured[0].Code != "CALLER_AUDIO_TOO_QUIET" || captured[0].CallID != filteredCall {
+		t.Fatalf("filtered scan findings = %+v", captured)
 	}
 }

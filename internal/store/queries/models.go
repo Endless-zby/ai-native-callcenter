@@ -203,6 +203,7 @@ type CallChainMonitorTask struct {
 	LastTestAt      pgtype.Timestamptz `json:"lastTestAt"`
 	CreatedAt       pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt       pgtype.Timestamptz `json:"updatedAt"`
+	AnomalyCodes    []string           `json:"anomalyCodes"`
 }
 
 type CallChainSummary struct {
@@ -268,6 +269,8 @@ type CallChainSummary struct {
 	WarnCount            int32              `json:"warnCount"`
 	ErrorCount           int32              `json:"errorCount"`
 	HangupSipStatus      int32              `json:"hangupSipStatus"`
+	CallerSpeechLevelDb  *float64           `json:"callerSpeechLevelDb"`
+	CallerNoiseFloorDb   *float64           `json:"callerNoiseFloorDb"`
 }
 
 type CallPlatformBinding struct {

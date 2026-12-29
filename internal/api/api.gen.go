@@ -2738,6 +2738,9 @@ type CallChainMonitorDSHNotificationTargetType string
 
 // CallChainMonitorTask A standalone call-chain monitor.
 type CallChainMonitorTask struct {
+	// AnomalyCodes Anomaly codes that trigger notifications; empty means all warning and error types.
+	AnomalyCodes []string `json:"anomalyCodes"`
+
 	// Channels Selected channels.
 	Channels []CallChainMonitorChannel `json:"channels"`
 
@@ -2771,6 +2774,9 @@ type CallChainMonitorTask struct {
 
 // CallChainMonitorTaskList Call-chain monitor tasks and the channels this deployment can send with.
 type CallChainMonitorTaskList struct {
+	// AvailableAnomalyCodes Anomaly codes that can trigger notifications in this deployment.
+	AvailableAnomalyCodes []string `json:"availableAnomalyCodes"`
+
 	// AvailableChannels Channels configured for sending.
 	AvailableChannels []CallChainMonitorChannel `json:"availableChannels"`
 
@@ -2783,6 +2789,9 @@ type CallChainMonitorTaskStatus string
 
 // CallChainMonitorTaskWrite A standalone call-chain monitor. It has no bot, flow, queue, threshold or daily window.
 type CallChainMonitorTaskWrite struct {
+	// AnomalyCodes Anomaly codes that trigger notifications. Omit or send an empty array to notify on every warning or error.
+	AnomalyCodes *[]string `json:"anomalyCodes,omitempty"`
+
 	// Channels Selected channels. SMS and DSH_WORKBENCH may be selected together.
 	Channels []CallChainMonitorChannel `json:"channels"`
 

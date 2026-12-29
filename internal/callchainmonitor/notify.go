@@ -16,7 +16,31 @@ const (
 	scanCursorOverlap = time.Minute
 	dshTitleLimit     = 200
 	dshTextLimit      = 2000
+	occurredAtLayout  = "2006-01-02 15:04:05"
 )
+
+// displayLocation is the time zone a notification shows occurrence times in:
+// the operators read them in local time, not UTC.
+var displayLocation = func() *time.Location {
+	if location, err := time.LoadLocation("Asia/Shanghai"); err == nil {
+		return location
+	}
+	return time.FixedZone("CST", 8*60*60)
+}()
+
+func occurredAtLabel(at time.Time) string {
+	if at.IsZero() {
+		return "—"
+	}
+	return at.In(displayLocation).Format(occurredAtLayout)
+}
+
+func callTimeLabel(finding Finding) string {
+	if !finding.CallStartedAt.IsZero() {
+		return occurredAtLabel(finding.CallStartedAt)
+	}
+	return occurredAtLabel(finding.OccurredAt)
+}
 
 func (s *Service) newDeliveries(task Task, findings []Finding, at time.Time, isTest bool) []Delivery {
 	if len(findings) == 0 {
@@ -88,13 +112,14 @@ func alertSMS(finding Finding, limit int, isTest bool) string {
 		prefix = "通话链路测试"
 	}
 	severity := severityLabel(finding.Severity)
+	callTime := callTimeLabel(finding)
 	code := ""
 	if finding.Code != "" {
 		code = "(" + finding.Code + ")"
 	}
 	build := func(title, code string) string {
-		return fmt.Sprintf("%s[%s] 主叫:%s 被叫:%s 通话:%s 类型:%s%s 原因:",
-			prefix, severity, finding.FromNumber, finding.ToNumber, finding.CallID, title, code)
+		return fmt.Sprintf("%s[%s] 通话时间:%s 主叫:%s 被叫:%s 通话:%s 类型:%s%s 原因:",
+			prefix, severity, callTime, finding.FromNumber, finding.ToNumber, finding.CallID, title, code)
 	}
 	base := build(finding.Title, code)
 	if full := base + finding.Summary; utf8.RuneCountInString(full) <= limit {
@@ -107,8 +132,8 @@ func alertSMS(finding Finding, limit int, isTest bool) string {
 	if available := limit - utf8.RuneCountInString(base); available > 0 {
 		return base + cutRunes(finding.Summary, available)
 	}
-	base = fmt.Sprintf("%s[%s] 主叫:%s 被叫:%s 通话:%s 类型:", prefix, severity,
-		finding.FromNumber, finding.ToNumber, finding.CallID)
+	base = fmt.Sprintf("%s[%s] 通话时间:%s 主叫:%s 被叫:%s 通话:%s 类型:", prefix, severity,
+		callTime, finding.FromNumber, finding.ToNumber, finding.CallID)
 	if available := limit - utf8.RuneCountInString(base); available > 0 {
 		title := cutRunes(finding.Title, available)
 		if suffix := " 原因:"; utf8.RuneCountInString(base+title+suffix) < limit {
@@ -136,7 +161,7 @@ func alertDSHText(finding Finding, isTest bool) string {
 	fmt.Fprintf(&text, "主叫：%s\n被叫：%s\n通话ID：%s\n", finding.FromNumber, finding.ToNumber, finding.CallID)
 	fmt.Fprintf(&text, "错误类型：%s %s（%s）\n", severityLabel(finding.Severity), finding.Title, finding.Code)
 	fmt.Fprintf(&text, "原因：%s\n", finding.Summary)
-	fmt.Fprintf(&text, "发生时间：%s\n", finding.OccurredAt.UTC().Format(time.RFC3339))
+	fmt.Fprintf(&text, "通话时间：%s\n", callTimeLabel(finding))
 	return cutRunes(text.String(), dshTextLimit)
 }
 

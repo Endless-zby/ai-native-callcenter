@@ -27,6 +27,7 @@ type MonitorDraft = {
   scanIntervalMinutes: string
   isEnabled: boolean
   channels: CallChainMonitorChannel[]
+  anomalyCodes: string[]
   smsRecipients: string
   dshRecipients: string
   dshNotification: CallChainMonitorDshNotification
@@ -39,6 +40,7 @@ function monitorDraft(task?: CallChainMonitorTask, channel?: CallChainMonitorCha
     scanIntervalMinutes: String((task?.scanIntervalSec ?? 300) / 60),
     isEnabled: task?.isEnabled ?? false,
     channels: task?.channels ?? (channel ? [channel] : []),
+    anomalyCodes: task?.anomalyCodes ?? [],
     smsRecipients: task?.smsRecipients.join(', ') ?? '',
     dshRecipients: task?.dshRecipients.join(', ') ?? '',
     dshNotification: task?.dshNotification ?? { targetType: 'USER', channelCode: '' },
@@ -58,6 +60,7 @@ export function CallChainMonitorSection() {
   const [selectedId, setSelectedId] = useState<string>()
   const rows = tasks.data?.items ?? []
   const availableChannels = tasks.data?.availableChannels ?? []
+  const availableAnomalyCodes = tasks.data?.availableAnomalyCodes ?? []
   const selected = rows.find((task) => task.taskId === selectedId)
   const canCreate = Boolean(tasks.data)
   const defaultChannel = availableChannels.includes('SMS') ? 'SMS' : availableChannels[0]
@@ -116,6 +119,7 @@ export function CallChainMonitorSection() {
       scanIntervalSec: Math.round(interval * 60),
       isEnabled: draft.isEnabled,
       channels,
+      anomalyCodes: draft.anomalyCodes,
       smsRecipients: channels.includes('SMS') ? smsRecipients : [],
       dshRecipients: channels.includes('DSH_WORKBENCH') ? dshRecipients : [],
       ...(channels.includes('DSH_WORKBENCH')
@@ -150,15 +154,16 @@ export function CallChainMonitorSection() {
           <Th>{t('callChainMonitor.name')}</Th>
           <Th>{t('callChainMonitor.scanInterval')}</Th>
           <Th>{t('callChainMonitor.channel')}</Th>
+          <Th>{t('callChainMonitor.anomalyTypes')}</Th>
           <Th>{t('callChainMonitor.recipients')}</Th>
           <Th>{t('callChainMonitor.state')}</Th>
           <Th align="right">{t('supervisor.actions')}</Th>
         </THead>
         <TBody>
-          {tasks.isPending && <TableMessage colSpan={6}>{t('common.loading')}</TableMessage>}
-          {tasks.isError && <TableMessage colSpan={6}>{describeError(tasks.error, t)}</TableMessage>}
+          {tasks.isPending && <TableMessage colSpan={7}>{t('common.loading')}</TableMessage>}
+          {tasks.isError && <TableMessage colSpan={7}>{describeError(tasks.error, t)}</TableMessage>}
           {tasks.isSuccess && rows.length === 0 && (
-            <TableMessage colSpan={6}>{t('callChainMonitor.noTasks')}</TableMessage>
+            <TableMessage colSpan={7}>{t('callChainMonitor.noTasks')}</TableMessage>
           )}
           {rows.map((task) => {
             const status = task.isEnabled ? task.status : 'DISABLED'
@@ -185,6 +190,13 @@ export function CallChainMonitorSection() {
                 <Td>
                   <CellText maxWidth="max-w-40">
                     {task.channels.map((channel) => t(`callChainMonitor.channels.${channel}`)).join(', ')}
+                  </CellText>
+                </Td>
+                <Td>
+                  <CellText maxWidth="max-w-44">
+                    {task.anomalyCodes.length === 0
+                      ? t('callChainMonitor.allAnomalyTypes')
+                      : task.anomalyCodes.map((code) => t(`callChain.codes.${code}`, { defaultValue: code })).join(', ')}
                   </CellText>
                 </Td>
                 <Td><CellText maxWidth="max-w-40">{recipients.join(' · ') || '—'}</CellText></Td>
@@ -240,6 +252,7 @@ export function CallChainMonitorSection() {
         <MonitorDialog
           draft={editing}
           availableChannels={availableChannels}
+          availableAnomalyCodes={availableAnomalyCodes}
           error={save.error}
           formError={formError}
           isSaving={save.isPending}
@@ -253,10 +266,11 @@ export function CallChainMonitorSection() {
 }
 
 function MonitorDialog({
-  draft, availableChannels, error, formError, isSaving, onChange, onClose, onSubmit,
+  draft, availableChannels, availableAnomalyCodes, error, formError, isSaving, onChange, onClose, onSubmit,
 }: {
   draft: MonitorDraft
   availableChannels: CallChainMonitorChannel[]
+  availableAnomalyCodes: string[]
   error: unknown
   formError?: string
   isSaving: boolean
@@ -268,6 +282,7 @@ function MonitorDialog({
   const field = (name: string) => fieldErrorText(error, name, t)
   const usesSMS = draft.channels.includes('SMS')
   const usesDSH = draft.channels.includes('DSH_WORKBENCH')
+  const anomalyOptions = [...new Set([...availableAnomalyCodes, ...draft.anomalyCodes])].toSorted()
 
   const toggleChannel = (channel: CallChainMonitorChannel) => {
     const next = draft.channels.includes(channel)
@@ -280,6 +295,13 @@ function MonitorDialog({
       smsRecipients: ordered.includes('SMS') ? draft.smsRecipients : '',
       dshRecipients: ordered.includes('DSH_WORKBENCH') ? draft.dshRecipients : '',
     })
+  }
+
+  const toggleAnomalyCode = (code: string) => {
+    const anomalyCodes = draft.anomalyCodes.includes(code)
+      ? draft.anomalyCodes.filter((entry) => entry !== code)
+      : [...draft.anomalyCodes, code]
+    onChange({ ...draft, anomalyCodes })
   }
 
   return (
@@ -317,6 +339,34 @@ function MonitorDialog({
         {draft.channels.some((channel) => !availableChannels.includes(channel)) && (
           <p className="text-xs text-muted-foreground">{t('callChainMonitor.channelUnavailable')}</p>
         )}
+      </fieldset>
+      <fieldset className="space-y-1">
+        <legend className="text-sm font-medium">{t('callChainMonitor.anomalyTypes')}</legend>
+        <p className="text-xs text-muted-foreground">{t('callChainMonitor.anomalyTypesHint')}</p>
+        <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border bg-card px-2 py-1.5">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={draft.anomalyCodes.length === 0}
+              onChange={() => onChange({ ...draft, anomalyCodes: [] })}
+            />
+            {t('callChainMonitor.allAnomalyTypes')}
+          </label>
+          {anomalyOptions.map((code) => (
+            <label key={code} className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={draft.anomalyCodes.includes(code)}
+                onChange={() => toggleAnomalyCode(code)}
+              />
+              <span className="wrap-anywhere">{t(`callChain.codes.${code}`, { defaultValue: code })}</span>
+            </label>
+          ))}
+        </div>
+        {field('anomalyCodes') ? (
+          <p role="alert" className="text-xs" style={{ color: 'var(--state-breach)' }}>{field('anomalyCodes')}</p>
+        ) : null}
       </fieldset>
       {usesSMS && (
         <Field label={t('callChainMonitor.smsRecipients')} hint={t('callChainMonitor.smsHint')} error={field('smsRecipients')}>

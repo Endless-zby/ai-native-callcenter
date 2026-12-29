@@ -3130,6 +3130,8 @@ export interface components {
             isEnabled?: boolean;
             /** @description Selected channels. SMS and DSH_WORKBENCH may be selected together. */
             channels: components["schemas"]["CallChainMonitorChannel"][];
+            /** @description Anomaly codes that trigger notifications. Omit or send an empty array to notify on every warning or error. */
+            anomalyCodes?: string[];
             /** @description Mainland China mobile numbers for SMS. Required when SMS is selected; empty otherwise. */
             smsRecipients?: string[];
             /** @description DSH audience: raw numeric employee UIDs (USER), exact department names (DEPARTMENT), or exactly [ALL] (ALL). Required when DSH_WORKBENCH is selected; empty otherwise. */
@@ -3152,6 +3154,8 @@ export interface components {
             scanIntervalSec: number;
             /** @description Selected channels. */
             channels: components["schemas"]["CallChainMonitorChannel"][];
+            /** @description Anomaly codes that trigger notifications; empty means all warning and error types. */
+            anomalyCodes: string[];
             /** @description SMS audience; empty when SMS is not selected. */
             smsRecipients: string[];
             /** @description DSH audience; empty when DSH_WORKBENCH is not selected. */
@@ -3169,6 +3173,8 @@ export interface components {
             items: components["schemas"]["CallChainMonitorTask"][];
             /** @description Channels configured for sending. */
             availableChannels: components["schemas"]["CallChainMonitorChannel"][];
+            /** @description Anomaly codes that can trigger notifications in this deployment. */
+            availableAnomalyCodes: string[];
         };
         /** @description One notification delivery for a call-chain finding. */
         CallChainMonitorDelivery: {
