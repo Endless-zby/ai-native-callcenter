@@ -45,6 +45,28 @@ func TestCallChainPrimaryIssueFilterUsesAny(t *testing.T) {
 	}
 }
 
+func TestCallChainCallIDIgnoresOtherFilters(t *testing.T) {
+	callID := uuid.MustParse("0199f3a2-7c41-7d22-9b1e-000000000001")
+	from := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	to := from.Add(24 * time.Hour)
+	hasError := true
+	where, args := summaryWhere(callchain.Filter{
+		CallID:   &callID,
+		From:     &from,
+		To:       &to,
+		Callers:  []string{"3501"},
+		Callees:  []string{"8003"},
+		Verdict:  "NO_SERVICE",
+		HasError: &hasError,
+	})
+	if len(args) != 1 || where != " WHERE s.call_id = $1" {
+		t.Fatalf("where = %q, args = %v; want only the call ID filter", where, args)
+	}
+	if args[0] != callID {
+		t.Fatalf("arg = %v, want %v", args[0], callID)
+	}
+}
+
 func TestCallChainStatCategoryAndCategoryFilters(t *testing.T) {
 	hasError := true
 	hasWarningOnly := true

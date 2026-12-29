@@ -5907,7 +5907,9 @@ type ListCallChainParams struct {
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
 
 	// To RFC 3339 window end, applied to the call start.
-	To        *time.Time          `form:"to,omitempty" json:"to,omitempty"`
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// CallID Exact call ID; when present every other filter, including the time window, is ignored.
 	CallID    *openapi_types.UUID `form:"callId,omitempty" json:"callId,omitempty"`
 	SIPCallID *string             `form:"sipCallId,omitempty" json:"sipCallId,omitempty"`
 
@@ -5965,7 +5967,9 @@ type GetCallChainStatsParams struct {
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
 
 	// To RFC 3339 window end, applied to the call start.
-	To        *time.Time          `form:"to,omitempty" json:"to,omitempty"`
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// CallID Exact call ID; when present every other filter, including the time window, is ignored.
 	CallID    *openapi_types.UUID `form:"callId,omitempty" json:"callId,omitempty"`
 	SIPCallID *string             `form:"sipCallId,omitempty" json:"sipCallId,omitempty"`
 

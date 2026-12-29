@@ -558,14 +558,16 @@ func summaryWhere(filter callchain.Filter) (string, []any) {
 		return fmt.Sprintf("$%d", len(args))
 	}
 	add := func(condition string) { where = append(where, condition) }
+	// A call ID identifies one call on its own: ignore the window and every
+	// other filter so a lookup still finds a call outside the current view.
+	if filter.CallID != nil {
+		return " WHERE s.call_id = " + next(*filter.CallID), args
+	}
 	if filter.From != nil {
 		add("s.started_at >= " + next(*filter.From))
 	}
 	if filter.To != nil {
 		add("s.started_at <= " + next(*filter.To))
-	}
-	if filter.CallID != nil {
-		add("s.call_id = " + next(*filter.CallID))
 	}
 	if filter.SIPCallID != "" {
 		add("s.sip_call_id = " + next(filter.SIPCallID))
