@@ -14,7 +14,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -257,10 +256,10 @@ func buildContent(callID uuid.UUID, room, message string) (string, error) {
 // chat API reported as created.  A request that may have reached the API but
 // whose answer cannot be read is UNKNOWN and is never sent again: a second
 // request would create the same work orders twice.
-func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskIDs []string, conversationID, result, reason string, httpStatus int) {
+func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room, message string) (taskIDs []string, conversationID, result, reason string, httpStatus int, errorDetail string) {
 	content, err := buildContent(callID, room, message)
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0, ""
 	}
 	body, err := json.Marshal(chatRequest{
 		AgentID: agentID, UserID: userIDPrefix + platformID, ChannelType: channelType,
@@ -268,11 +267,11 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		AdditionalMessages: []chatMessage{{Role: "user", Content: content, ContentType: "text"}},
 	})
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0, ""
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0
+		return nil, "", "UNKNOWN", "BUILD_REQUEST", 0, ""
 	}
 	// Prevent replay of the POST by net/http on a stale reused connection.
 	req.GetBody = nil
@@ -284,17 +283,9 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		slog.String("url", c.endpoint),
 		slog.Any("body", json.RawMessage(body)),
 	)
-	started := time.Now()
 	resp, err := c.http.Do(req)
 	if err != nil {
-		c.log.Warn("RClaw request failed",
-			slog.String("callId", callID.String()),
-			slog.String("method", http.MethodPost),
-			slog.String("url", c.endpoint),
-			slog.Int64("durationMs", time.Since(started).Milliseconds()),
-			slog.String("error", err.Error()),
-		)
-		return nil, "", "UNKNOWN", "REQUEST", 0
+		return nil, "", "UNKNOWN", "REQUEST", 0, err.Error()
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -315,15 +306,21 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 			attrs = append(attrs, "readError", readErr.Error())
 		}
 		c.log.Warn("RClaw error response", attrs...)
-		return nil, "", "UNKNOWN", "HTTP " + strconv.Itoa(resp.StatusCode), resp.StatusCode
+		return nil, "", "UNKNOWN", "HTTP " + strconv.Itoa(resp.StatusCode), resp.StatusCode, ""
 	}
 	reply, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil || len(reply) > maxResponseBytes {
-		return nil, "", "UNKNOWN", "READ_RESPONSE", resp.StatusCode
+		detail := ""
+		if err != nil {
+			detail = err.Error()
+		} else {
+			detail = "response exceeds " + strconv.Itoa(maxResponseBytes) + " bytes"
+		}
+		return nil, "", "UNKNOWN", "READ_RESPONSE", resp.StatusCode, detail
 	}
 	text, conversationID, reason, ok := replyText(resp.Header.Get("Content-Type"), reply)
 	if !ok {
-		return nil, conversationID, "UNKNOWN", reason, resp.StatusCode
+		return nil, conversationID, "UNKNOWN", reason, resp.StatusCode, ""
 	}
 	objects := taskReceipts(text)
 	for _, object := range objects {
@@ -340,14 +337,14 @@ func (c *Client) submit(ctx context.Context, callID uuid.UUID, platformID, room,
 		}
 	}
 	if len(ids) > 0 {
-		return ids, conversationID, "SUCCEEDED", "", resp.StatusCode
+		return ids, conversationID, "SUCCEEDED", "", resp.StatusCode, ""
 	}
 	if len(objects) > 0 {
 		// Tasks were named but none was created.
-		return nil, conversationID, "FAILED", "TASK_NOT_CREATED", resp.StatusCode
+		return nil, conversationID, "FAILED", "TASK_NOT_CREATED", resp.StatusCode, ""
 	}
 	// The API may still have created the tasks; the answer does not say.
-	return nil, conversationID, "UNKNOWN", "NO_TASK_RECEIPT", resp.StatusCode
+	return nil, conversationID, "UNKNOWN", "NO_TASK_RECEIPT", resp.StatusCode, ""
 }
 
 // replyText returns the text the chat API answered with.

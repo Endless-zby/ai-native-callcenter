@@ -70,7 +70,7 @@ func TestSyncSkipsWithoutCompleteContext(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.reason+tc.ledger.cdr.CallType, func(t *testing.T) {
 			s := &Syncer{ledger: tc.ledger}
-			if _, result, reason, _, _, _ := s.deliver(t.Context(), uuid.New()); result != "SKIPPED" || reason != tc.reason {
+			if _, result, reason, _, _, _, _ := s.deliver(t.Context(), uuid.New()); result != "SKIPPED" || reason != tc.reason {
 				t.Fatalf("result = %s, %s", result, reason)
 			}
 		})
@@ -111,7 +111,7 @@ func TestDeliverSendsTheWorkOrderRowsAndCountsThem(t *testing.T) {
 		},
 		client: client,
 	}
-	count, result, reason, taskIDs, _, httpStatus := s.deliver(t.Context(), uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d"))
+	count, result, reason, taskIDs, _, httpStatus, _ := s.deliver(t.Context(), uuid.MustParse("01a2974a-3d04-7100-afa3-e233c0c7135d"))
 	if count != 2 || result != "SUCCEEDED" || reason != "" || len(taskIDs) != 2 || httpStatus != http.StatusOK {
 		t.Fatalf("deliver = count %d, result %q, reason %q, tasks %v, status %d", count, result, reason, taskIDs, httpStatus)
 	}
@@ -132,21 +132,22 @@ func TestSyncRecord(t *testing.T) {
 		httpStatus int
 		wantLevel  string
 		wantTask   string
+		wantError  string
 	}{
-		{"skipped without a request", 0, "SKIPPED", "NO_WORK_ORDERS", nil, 0, "WARN", ""},
-		{"200 created as many tasks as needs", 2, "SUCCEEDED", "", []string{"1", "2"}, 200, "INFO", "1, 2"},
-		{"200 fewer tasks than needs", 2, "SUCCEEDED", "", []string{"1"}, 200, "INFO", "1"},
-		{"200 task not created", 2, "FAILED", "TASK_NOT_CREATED", nil, 200, "INFO", ""},
-		{"200 unknown answer", 2, "UNKNOWN", "NO_TASK_RECEIPT", nil, 200, "INFO", ""},
-		{"other 2xx is warning", 2, "SUCCEEDED", "", []string{"1", "2"}, 201, "WARN", "1, 2"},
-		{"500 is warning", 2, "UNKNOWN", "HTTP 500", nil, 500, "WARN", ""},
-		{"transport failure is warning", 2, "UNKNOWN", "REQUEST", nil, 0, "WARN", ""},
+		{"skipped without a request", 0, "SKIPPED", "NO_WORK_ORDERS", nil, 0, "WARN", "", ""},
+		{"200 created as many tasks as needs", 2, "SUCCEEDED", "", []string{"1", "2"}, 200, "INFO", "1, 2", ""},
+		{"200 fewer tasks than needs", 2, "SUCCEEDED", "", []string{"1"}, 200, "INFO", "1", ""},
+		{"200 task not created", 2, "FAILED", "TASK_NOT_CREATED", nil, 200, "INFO", "", ""},
+		{"200 unknown answer", 2, "UNKNOWN", "NO_TASK_RECEIPT", nil, 200, "INFO", "", ""},
+		{"other 2xx is warning", 2, "SUCCEEDED", "", []string{"1", "2"}, 201, "WARN", "1, 2", ""},
+		{"500 is warning", 2, "UNKNOWN", "HTTP 500", nil, 500, "WARN", "", ""},
+		{"transport failure is warning", 2, "UNKNOWN", "REQUEST", nil, 0, "WARN", "", "dial tcp: connection refused"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var output bytes.Buffer
 			s := &Syncer{log: slog.New(slog.NewJSONHandler(&output, nil))}
 
-			s.record(callID, tc.count, tc.result, tc.reason, tc.taskIDs, "c-1", tc.httpStatus)
+			s.record(callID, tc.count, tc.result, tc.reason, tc.taskIDs, "c-1", tc.httpStatus, tc.wantError)
 
 			var got struct {
 				Msg            string `json:"msg"`
@@ -159,6 +160,7 @@ func TestSyncRecord(t *testing.T) {
 				ConversationID string `json:"conversationId"`
 				Result         string `json:"result"`
 				Reason         string `json:"reason"`
+				Error          string `json:"error"`
 			}
 			if err := json.Unmarshal(output.Bytes(), &got); err != nil {
 				t.Fatalf("decode log: %v (%s)", err, output.String())
@@ -169,6 +171,9 @@ func TestSyncRecord(t *testing.T) {
 				t.Fatalf("log = %+v", got)
 			}
 			if got.HTTPStatus != tc.httpStatus {
+				t.Fatalf("log = %+v", got)
+			}
+			if got.Error != tc.wantError {
 				t.Fatalf("log = %+v", got)
 			}
 		})
