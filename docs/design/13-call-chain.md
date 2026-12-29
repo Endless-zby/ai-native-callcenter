@@ -142,9 +142,9 @@ The first catalog covers:
   `MEDIA_NEVER_STARTED` when no inbound call media arrives within the UAS's
   first-media timeout (`AI 30秒听不到话机声音`), and `MODEL_AUDIO_DROPPED` when
   the model-audio send queue dropped frames (`客户听到缺字、断句`);
-  `CALLER_AUDIO_TOO_QUIET` when `callerSpeechLevelDb < -30 dBFS`
+  `CALLER_AUDIO_TOO_QUIET` when `callerSpeechLevelDb < -35 dBFS`
   (`话机声音太小，ai听不到`) and `CALLER_NOISE_FLOOR_HIGH` when
-  `callerNoiseFloorDb >= -60 dBFS` (`客户上行持续存在底噪`) are independent
+  `callerNoiseFloorDb >= -45 dBFS` (`客户上行持续存在底噪`) are independent
   warning-level media findings;
 - model: no response, recoverable error, interrupted response, high first-audio
   latency, tool failure, guard refusal, unbacked claim, and
@@ -198,13 +198,14 @@ and a link to the original CDR/recording/transcript.
 The primary-issue share rows are drill-down controls: selecting one toggles that
 issue in the multi-select filter and scrolls to the list. The list exports the
 rows under its current filters as CSV (paging through the same API). The
-primary-issue card shows each issue as `count/windowTotal` against the
+primary-issue card shows each issue as `count/windowTotal · percent` against the
 unfiltered total calls of the current time window, and displays that window
 total beneath the rows; the anomaly-category and anomaly-type cards keep
 their within-card percentage and anomaly-row denominator, and the
 anomaly-type card filters by `anomalyCode` so a secondary finding is still
-searchable. The newest caller-audio issue codes stay selectable in the issue
-filter before their first occurrence. The screen never reads raw provider
+searchable. The issue filter lists only the issue codes that occur in the
+current window, never a fixed list. The calls card shows the filtered count as
+a share of the unfiltered window total. The screen never reads raw provider
 payloads.
 
 ## 6. Deferred work

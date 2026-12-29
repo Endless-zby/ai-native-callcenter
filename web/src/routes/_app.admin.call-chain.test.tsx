@@ -211,23 +211,52 @@ describe('call-chain overview', () => {
     expect(screen.getAllByText('SIP 503').length).toBeGreaterThan(0)
     // Primary issues start collapsed; expanding shows the share against the
     // current window's total call count.
-    expect(screen.queryByText('1/1')).not.toBeInTheDocument()
+    expect(screen.queryByText('1/1 · 100%')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Primary issues' }))
-    expect(screen.getAllByText('1/1').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Total calls in this window: 1').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('1/1 · 100%').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('100% · Total calls in this window: 1').length).toBeGreaterThan(0)
   })
 
-  it('lists the caller-audio issue types before any call has triggered them', async () => {
+  it('lists only the issue types that occur in the current window', async () => {
     renderApp('/admin/call-chain', backend())
     await screen.findByText('Caller → callee')
 
     fireEvent.click(screen.getByLabelText('Primary issue'))
     expect(await screen.findByRole('checkbox', {
+      name: 'AI opening finished, user heard nothing',
+    })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', {
       name: 'Phone audio too quiet for the AI to hear',
-    })).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', {
+    })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', {
       name: 'Persistent noise on the caller uplink',
-    })).toBeInTheDocument()
+    })).not.toBeInTheDocument()
+  })
+
+  it('shows the filtered calls as a percentage of the unfiltered window total', async () => {
+    const filteredStats: CallChainStats = {
+      ...stats, total: 9, primaryIssues: { SIP_UPSTREAM_FAILURE: 9 },
+    }
+    const windowStats: CallChainStats = { ...stats, total: 500 }
+    renderApp('/admin/call-chain', {
+      handle: ({ path, method }) => {
+        if (method !== 'GET') return undefined
+        if (path.startsWith('/call-chain/stats')) {
+          const params = new URL(path, 'http://x').searchParams
+          return params.getAll('primaryIssueCodes').length > 0 ? filteredStats : windowStats
+        }
+        if (path.startsWith('/call-chain')) return { items: [summary], total: 1 }
+        return undefined
+      },
+    })
+    await screen.findByText('Caller → callee')
+    expect(await screen.findByText('100% · Total calls in this window: 500')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('Primary issue'))
+    fireEvent.click(await screen.findByRole('checkbox', {
+      name: 'Upstream SIP / switch failure',
+    }))
+    expect(await screen.findByText('1.8% · Total calls in this window: 500')).toBeInTheDocument()
   })
 
   it('filters by an anomaly type from the anomaly types card', async () => {

@@ -14,7 +14,7 @@ import { CellText, DataTable, TBody, THead, TableMessage, Td, Th, Tr } from '@/c
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
-  ALWAYS_LISTED_ISSUE_CODES, callChainWindowRange, distributionRows, formatDb, formatMs,
+  callChainWindowRange, distributionRows, formatDb, formatMs, formatPercent,
   callChainApi, useCallChainList, useCallChainStats,
   type CallChainFilter, type CallChainStatsFilter, type CallChainSummary, type CallChainWindow,
 } from '@/lib/call-chain'
@@ -111,8 +111,7 @@ function CallChainList() {
     [statsData?.anomalyCodes],
   )
   const issueOptions = useMemo(() => {
-    const codes = new Set<string>(ALWAYS_LISTED_ISSUE_CODES)
-    for (const code of Object.keys(facetData?.primaryIssues ?? {})) codes.add(code)
+    const codes = new Set(Object.keys(facetData?.primaryIssues ?? {}))
     for (const code of issues) codes.add(code)
     return [...codes].map((code) => ({
       value: code,
@@ -449,7 +448,10 @@ function CallChainList() {
         <KpiCard
           label={t('callChain.totalCalls')}
           value={statsData ? calls : '—'}
-          note={t('callChain.totalCallsWindow', { count: windowTotal })}
+          note={t('callChain.totalCallsWindowShare', {
+            percent: statsData ? formatPercent(calls, windowTotal) : '—',
+            count: windowTotal,
+          })}
           onClick={clearFilters}
         />
         <KpiCard

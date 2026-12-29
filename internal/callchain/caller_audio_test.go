@@ -41,7 +41,7 @@ func TestBuildSummaryFlagsQuietCallerAndPersistentNoiseSeparately(t *testing.T) 
 	cdr := testCDR(testCallID(), base, 30, 0)
 	events := []Event{
 		testEvent(EventCallerAudioLevel, StageMedia, base.Add(30*time.Second), map[string]any{
-			"callerSpeechLevelDb": -36.2, "callerNoiseFloorDb": -58.5,
+			"callerSpeechLevelDb": -36.2, "callerNoiseFloorDb": -42.0,
 			"callerSpeechMs": 2000, "callerNoiseMs": 4000,
 		}),
 	}
@@ -49,8 +49,8 @@ func TestBuildSummaryFlagsQuietCallerAndPersistentNoiseSeparately(t *testing.T) 
 	if summary.CallerSpeechLevelDb == nil || math.Abs(*summary.CallerSpeechLevelDb-(-36.2)) > 1e-9 {
 		t.Fatalf("callerSpeechLevelDb = %v, want -36.2", summary.CallerSpeechLevelDb)
 	}
-	if summary.CallerNoiseFloorDb == nil || math.Abs(*summary.CallerNoiseFloorDb-(-58.5)) > 1e-9 {
-		t.Fatalf("callerNoiseFloorDb = %v, want -58.5", summary.CallerNoiseFloorDb)
+	if summary.CallerNoiseFloorDb == nil || math.Abs(*summary.CallerNoiseFloorDb-(-42.0)) > 1e-9 {
+		t.Fatalf("callerNoiseFloorDb = %v, want -42.0", summary.CallerNoiseFloorDb)
 	}
 	if !hasAnomaly(anomalies, CodeCallerAudioTooQuiet) {
 		t.Fatalf("anomalies = %v, want %s", anomalyCodes(anomalies), CodeCallerAudioTooQuiet)
@@ -92,7 +92,7 @@ func TestBuildSummaryFlagsNoiseAloneWithoutFlaggingSpeech(t *testing.T) {
 	cdr := testCDR(testCallID(), base, 30, 0)
 	events := []Event{
 		testEvent(EventCallerAudioLevel, StageMedia, base.Add(30*time.Second), map[string]any{
-			"callerSpeechLevelDb": -22.0, "callerNoiseFloorDb": -56.0,
+			"callerSpeechLevelDb": -22.0, "callerNoiseFloorDb": -44.0,
 			"callerSpeechMs": 2000, "callerNoiseMs": 4000,
 		}),
 	}
@@ -102,5 +102,23 @@ func TestBuildSummaryFlagsNoiseAloneWithoutFlaggingSpeech(t *testing.T) {
 	}
 	if !hasAnomaly(anomalies, CodeCallerNoiseFloorHigh) {
 		t.Fatalf("anomalies = %v, want %s", anomalyCodes(anomalies), CodeCallerNoiseFloorHigh)
+	}
+}
+
+func TestBuildSummaryToleratesSoftSpeechAndModerateLineNoise(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 5, 53, 0, time.UTC)
+	cdr := testCDR(testCallID(), base, 30, 0)
+	events := []Event{
+		testEvent(EventCallerAudioLevel, StageMedia, base.Add(30*time.Second), map[string]any{
+			"callerSpeechLevelDb": -33.5, "callerNoiseFloorDb": -55.0,
+			"callerSpeechMs": 2000, "callerNoiseMs": 4000,
+		}),
+	}
+	summary, anomalies := BuildSummary(testCallID(), events, cdr, nil)
+	if len(anomalies) != 0 {
+		t.Fatalf("anomalies = %v, want none", anomalyCodes(anomalies))
+	}
+	if summary.Verdict != VerdictNormal {
+		t.Fatalf("verdict = %q, want %q", summary.Verdict, VerdictNormal)
 	}
 }
