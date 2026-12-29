@@ -605,7 +605,7 @@
     "totalCalls": "通话量",
     "inWindow": "统计窗口内",
     "totalCallsWindow": "当前时间总通话量 {{count}} 通",
-    "totalCallsWindowShare": "占比 {{percent}} · 当前时间总通话量 {{count}} 通",
+    "totalCallsWindowShare": "当前时间总通话量 {{total}} 通 · 占比 {{part}}/{{total}} ({{percent}})",
     "errorCalls": "错误",
     "errorCallsNote": "{{count}} 通含错误",
     "postCallErrors": "通话后错误",

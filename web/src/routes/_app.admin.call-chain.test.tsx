@@ -214,7 +214,7 @@ describe('call-chain overview', () => {
     expect(screen.queryByText('1/1 · 100%')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Primary issues' }))
     expect(screen.getAllByText('1/1 · 100%').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('100% · Total calls in this window: 1').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Total calls in this window: 1 · 1/1 (100%) share').length).toBeGreaterThan(0)
   })
 
   it('lists only the issue types that occur in the current window', async () => {
@@ -250,13 +250,13 @@ describe('call-chain overview', () => {
       },
     })
     await screen.findByText('Caller → callee')
-    expect(await screen.findByText('100% · Total calls in this window: 500')).toBeInTheDocument()
+    expect(await screen.findByText('Total calls in this window: 500 · 500/500 (100%) share')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('Primary issue'))
     fireEvent.click(await screen.findByRole('checkbox', {
       name: 'Upstream SIP / switch failure',
     }))
-    expect(await screen.findByText('1.8% · Total calls in this window: 500')).toBeInTheDocument()
+    expect(await screen.findByText('Total calls in this window: 500 · 9/500 (1.8%) share')).toBeInTheDocument()
   })
 
   it('filters by an anomaly type from the anomaly types card', async () => {
