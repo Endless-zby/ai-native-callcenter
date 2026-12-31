@@ -81,8 +81,8 @@ func (a attemptAccounts) FirstEnabledAccount(context.Context, string) (modelconf
 }
 
 func TestReconcileKeepsEveryAttemptInputRawOutputAndError(t *testing.T) {
-	const firstAnswer = `{"expectedCount":1,"missingCallbacks":[{"message":"2瓶矿泉水","evidenceSeqs":[1],"policyEvidence":"矿泉水"}]}`
-	const secondAnswer = `{"expectedCount":1,"missingCallbacks":[{"message":"两瓶矿泉水","evidenceSeqs":[1],"policyEvidence":"矿泉水"}]}`
+	const firstAnswer = `{"expectedCount":1,"missingCallbacks":[{"message":"2瓶矿泉水","evidenceSeqs":[2],"policyEvidence":"矿泉水"}]}`
+	const secondAnswer = `{"expectedCount":1,"missingCallbacks":[{"message":"2瓶矿泉水","evidenceSeqs":[1],"policyEvidence":"矿泉水"}]}`
 	modelCalls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		modelCalls++
@@ -122,8 +122,8 @@ func TestReconcileKeepsEveryAttemptInputRawOutputAndError(t *testing.T) {
 	defer cancel()
 	claim := store.CallbackReconcileClaim{CallID: callID, Attempts: 1, FlowRevisionID: &revisionID}
 	if err := svc.reconcileAndNotify(ctx, claim); err == nil ||
-		!strings.Contains(err.Error(), `callback message contains unsupported number "2"`) {
-		t.Fatalf("first attempt error = %v, want unsupported number", err)
+		!strings.Contains(err.Error(), "evidence seq 2 is not a customer text line") {
+		t.Fatalf("first attempt error = %v, want invalid evidence seq", err)
 	}
 	claim.Attempts = 2
 	if err := svc.reconcileAndNotify(ctx, claim); err != nil {
@@ -137,7 +137,7 @@ func TestReconcileKeepsEveryAttemptInputRawOutputAndError(t *testing.T) {
 	}
 	first, second := ledger.attempts[0], ledger.attempts[1]
 	if first.Attempt != 1 || first.Status != "FAILED" ||
-		!strings.Contains(first.Error, `callback message contains unsupported number "2"`) ||
+		!strings.Contains(first.Error, "evidence seq 2 is not a customer text line") ||
 		len(first.ModelInput) == 0 || first.RawOutput == nil || *first.RawOutput != firstAnswer {
 		t.Fatalf("first attempt = %+v", first)
 	}
