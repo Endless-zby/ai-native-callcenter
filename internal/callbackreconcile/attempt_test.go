@@ -144,6 +144,13 @@ func TestReconcileKeepsEveryAttemptInputRawOutputAndError(t *testing.T) {
 	if !strings.Contains(string(first.ModelInput), "两瓶矿泉水") {
 		t.Fatalf("first input lacks the transcript: %s", first.ModelInput)
 	}
+	var request map[string]any
+	if err := json.Unmarshal(first.ModelInput, &request); err != nil {
+		t.Fatalf("first input is not JSON: %v", err)
+	}
+	if enabled, ok := request["enable_thinking"]; !ok || enabled != false {
+		t.Fatalf("first input enable_thinking = %v (present %t), want false", enabled, ok)
+	}
 	if second.Attempt != 2 || second.Status != "DONE" || second.Error != "" ||
 		len(second.ModelInput) == 0 || second.RawOutput == nil || *second.RawOutput != secondAnswer {
 		t.Fatalf("second attempt = %+v", second)

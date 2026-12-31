@@ -107,11 +107,38 @@ func TestSystemPromptCombinesSupportedItemsIntoOneMissingCallback(t *testing.T) 
 		"message 用逗号分隔",
 		"不得漏项、重复或拆分为多条",
 		"没有缺失事项时，missingCallbacks 必须为空",
-		"所有非送物事项的 policyEvidence 必须为空字符串",
-		"policyEvidence 为空时不做送物清单校验",
+		"所有事项的 policyEvidence 一律填写空字符串，不再用于送物清单校验。",
+		"message 中列出的每个送物项，都必须是 deliverableItems 中某个具体物品的语义等价物",
 	} {
 		if !strings.Contains(systemPrompt, want) {
 			t.Errorf("system prompt lacks %q", want)
+		}
+	}
+}
+
+func TestSystemPromptRequiresSpokenRegistrationAndTheFinalSelfCheck(t *testing.T) {
+	for _, want := range []string{
+		`BOT 在转写中口头说"已登记、已记录、已为您登记、稍后送到"等，只是口头确认，不代表回访工单已创建`,
+		`是否已创建只以 existingCallbackMessages 为准`,
+		`即使 BOT 口头说已登记，也必须生成 missingCallback`,
+		`输出前自检：先判断客户是否提出了可受理且未登记的具体服务事项`,
+		`expectedCount = existingCallbackMessages 的条数 + missingCallbacks 的条数`,
+		`同一通话中不同物品在 message 中用逗号分隔列出，但仍合并在同一条 missingCallback 内，不拆分为多条。`,
+		`不在清单中的物品、政策说明文字（如"超出收费""须先询问是否转人工确认费用"）不得写入 message`,
+		`"policyEvidence":""`,
+	} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Errorf("system prompt lacks %q", want)
+		}
+	}
+	for _, gone := range []string{
+		`"policyEvidence":"..."`,
+		`不同物品分别生成回访`,
+		`送物事项的 policyEvidence 必须原样填写`,
+		`policyEvidence 为空时不做送物清单校验`,
+	} {
+		if strings.Contains(systemPrompt, gone) {
+			t.Errorf("system prompt still contains old rule %q", gone)
 		}
 	}
 }
