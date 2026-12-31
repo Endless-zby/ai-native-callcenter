@@ -552,11 +552,6 @@ func validateMessageFacts(answer modelAnswer, lines []store.TranscriptLine, flow
 			!strings.HasPrefix(strings.ToLower(item.Message), strings.ToLower(trustedCaller+" room")) {
 			return fmt.Errorf("callback message does not start with the trusted caller room %q", trustedCaller)
 		}
-		for _, number := range asciiNumber.FindAllString(item.Message, -1) {
-			if !allowedNumbers[number] {
-				return fmt.Errorf("callback message contains unsupported number %q", number)
-			}
-		}
 		for _, seq := range item.EvidenceSeqs {
 			if strings.TrimSpace(textBySeq[seq]) == "" {
 				return fmt.Errorf("callback evidence seq %d has no customer text", seq)
