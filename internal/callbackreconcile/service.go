@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	PromptVersion  = "CALLBACK_RECONCILE_V7"
+	PromptVersion  = "CALLBACK_RECONCILE_V8"
 	textModelName  = "deepseek-v4.1-flash"
 	defaultTimeout = 30 * time.Second
 	// V2 sends only the deliverable list from the flow. Keep a conservative
@@ -304,7 +304,7 @@ func (s *Service) reconcile(ctx context.Context, j store.CallbackReconcileClaim)
 	if err != nil {
 		return fmt.Errorf("build text model: %w", err)
 	}
-	modelRequest := textllm.Request{System: systemPrompt, User: prompt, JSON: true}
+	modelRequest := textllm.Request{System: systemPrompt, User: prompt, JSON: true, DisableThinking: true}
 	modelInput, err := llm.RequestJSON(modelRequest)
 	if err != nil {
 		return fmt.Errorf("encode model input: %w", err)
