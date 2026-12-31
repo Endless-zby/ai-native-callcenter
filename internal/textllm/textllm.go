@@ -29,6 +29,10 @@ type Request struct {
 	// JSON asks for a JSON object as the answer (response_format json_object).
 	// Most compatible servers also insist the prompt itself mentions JSON.
 	JSON bool
+	// DisableThinking asks a hybrid-thinking model (for example DashScope's
+	// deepseek-v4.1-flash) to answer without a reasoning phase. It is sent as
+	// the non-standard top-level enable_thinking:false field.
+	DisableThinking bool
 }
 
 // Client makes one completion and returns the model's text. Implementations
@@ -84,6 +88,7 @@ type chatRequest struct {
 	Messages       []chatMessage     `json:"messages"`
 	Temperature    float64           `json:"temperature"`
 	ResponseFormat map[string]string `json:"response_format,omitempty"`
+	EnableThinking *bool             `json:"enable_thinking,omitempty"`
 }
 
 type chatResponse struct {
@@ -106,6 +111,10 @@ func (h *HTTP) RequestJSON(req Request) ([]byte, error) {
 	body.Messages = append(body.Messages, chatMessage{Role: "user", Content: req.User})
 	if req.JSON {
 		body.ResponseFormat = map[string]string{"type": "json_object"}
+	}
+	if req.DisableThinking {
+		disabled := false
+		body.EnableThinking = &disabled
 	}
 	return json.Marshal(body)
 }

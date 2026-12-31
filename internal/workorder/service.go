@@ -313,7 +313,7 @@ func (s *Service) ask(ctx context.Context, llm textllm.Client, input promptInput
 		return nil, fmt.Errorf("encode work order prompt: %w", err)
 	}
 	answer, err := llm.Complete(ctx, textllm.Request{
-		System: systemPrompt, User: string(rawInput), JSON: true,
+		System: systemPrompt, User: string(rawInput), JSON: true, DisableThinking: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("text model: %w", err)

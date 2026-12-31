@@ -77,6 +77,35 @@ func TestRequestJSONIsTheExactCredentialFreeBody(t *testing.T) {
 	}
 }
 
+func TestRequestJSONCanDisableThinking(t *testing.T) {
+	c, err := New(Config{Endpoint: "https://example.test/v1", Model: "deepseek-v4.1-flash", APIKey: "secret"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withThinking := Request{User: "u", JSON: true, DisableThinking: true}
+	var got struct {
+		EnableThinking *bool `json:"enable_thinking"`
+	}
+	raw, err := c.RequestJSON(withThinking)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.EnableThinking == nil || *got.EnableThinking {
+		t.Fatalf("enable_thinking = %v, want false", got.EnableThinking)
+	}
+
+	raw, err = c.RequestJSON(Request{User: "u", JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "enable_thinking") {
+		t.Fatalf("default request unexpectedly sets enable_thinking: %s", raw)
+	}
+}
+
 func TestNewRefusesAnIncompleteConfiguration(t *testing.T) {
 	for _, cfg := range []Config{{}, {Endpoint: "http://x", Model: "m"}, {Endpoint: "ftp://x", Model: "m", APIKey: "k"}} {
 		if _, err := New(cfg, nil); err == nil {
